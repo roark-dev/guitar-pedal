@@ -1,0 +1,15 @@
+# vendored libraries fetched by firmware/tools/fetch-libs.sh
+firmware/seed3/lib/
+# build outputs
+**/build/
+**/*.o
+**/*.elf
+**/*.map
+*.dfu
+# host tools
+.DS_Store
+# Xcode / SwiftPM
+app/**/.build/
+app/**/*.xcodeproj
+app/**/DerivedData/
+app/**/xcuserdata/

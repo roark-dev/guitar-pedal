@@ -280,9 +280,16 @@ final class VectorTests: XCTestCase {
         XCTAssertTrue(report.warnings.isEmpty, "\(report.warnings.map(\.message))")
         let commit = v.requests.first(where: { $0.in.hasPrefix("COMMIT") && $0.out.hasPrefix("OK COMMIT") })
         XCTAssertEqual(commit?.out, "OK COMMIT \(ex.id) \(report.cost)\n")
-        // Our own compact form differs in key order (sorted) but decodes to the same graph.
+        // Our own wire form differs from the example in key order (sorted) and drops the
+        // phone-side metadata (title/notes/created); it must decode to the same audio graph
+        // and re-encode byte-for-byte.
         let ours = try graph.wireData()
-        XCTAssertEqual(try EffectGraph.decode(ours), graph)
+        let back = try EffectGraph.decode(ours)
+        XCTAssertEqual(back.nodes, graph.nodes)
+        XCTAssertEqual(back.connections, graph.connections)
+        XCTAssertEqual(back.params, graph.params)
+        XCTAssertEqual(back.tempo, graph.tempo)
+        XCTAssertEqual(try back.wireData(), ours)
         XCTAssertLessThanOrEqual(ours.count, catalogue.limits.maxJSONBytes)
         // The example file on disk, if reachable, is the same graph.
         if let url = Self.locate("examples/wobbleverb.json") ?? Bundle.module.url(forResource: "wobbleverb", withExtension: "json") {

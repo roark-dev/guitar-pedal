@@ -42,7 +42,7 @@ constexpr bool kInvertOutput = true;
 constexpr uint32_t kHoldMs      = 1000; // footswitch hold = 1 s
 constexpr uint32_t kLongPushMs  = 600;  // encoder long push
 constexpr uint32_t kFrameMs     = 50;   // OLED refresh at most 20 fps
-constexpr uint32_t kLogPeriodMs = 2000; // CPU load print over USB serial
+constexpr uint32_t kLogPeriodMs = 1000; // DIAG line over USB serial (ADC raw, input peak, CPU)
 
 // QSPI flash layout (offsets into the 8 MB chip). With the Daisy bootloader
 // the firmware image itself is stored from offset 0x40000 (and the first

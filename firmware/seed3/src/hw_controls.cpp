@@ -95,6 +95,8 @@ void HwControls::Tick(uint32_t now_ms, Pedal& pedal, Ui& ui)
     // momentary switch on the tip (tap tempo).
     const float tip  = hw_->adc.GetFloat(4);
     const float ring = hw_->adc.GetFloat(5);
+    tip_raw_         = tip;
+    ring_raw_        = ring;
     if(ring > 0.5f)
     {
         float e   = tip / ring;

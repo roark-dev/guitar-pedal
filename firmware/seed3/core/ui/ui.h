@@ -48,6 +48,8 @@ class Ui
     // Provided by the main loop for the Settings page.
     void SetCpuLoad(float avg, float max) { cpu_avg_ = avg; cpu_max_ = max; }
     void SetFirmwareVersion(const char* v) { fw_version_ = v; }
+    // Input clip indicator (|in| >= 0.98 FS in the last 500 ms), shown on Home.
+    void SetClip(bool clip) { clip_ = clip; }
     // True once after the user confirmed "Update firmware"; the main loop then
     // calls System::ResetToBootloader(). Hardware-free here.
     bool TakeBootloaderRequest()
@@ -78,6 +80,7 @@ class Ui
     bool     confirm_dfu_   = false;
     bool     bootloader_request_ = false;
     float    cpu_avg_ = 0.f, cpu_max_ = 0.f;
+    bool     clip_    = false;
     const char* fw_version_ = "?";
 };
 

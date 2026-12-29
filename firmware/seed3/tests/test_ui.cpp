@@ -131,6 +131,12 @@ TEST_CASE("renders every screen to PNG")
     CHECK(rig.ui.Current() == Screen::Home);
     CHECK(rig.LitPixels() > 300);
 
+    // Home with the input CLIP marker (held 500 ms by the main loop)
+    rig.ui.SetClip(true);
+    rig.Save("home-clip");
+    CHECK(rig.fb.Get(89, 1)); // the inverse tag is lit
+    rig.ui.SetClip(false);
+
     // Home with both slots, B off, bypassed, custom-looking names
     rig.Line("FX 1 3");
     rig.Audio(30);

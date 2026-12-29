@@ -13,12 +13,12 @@ built with `BTP_BUILD_DIR=/home/claude/build`.
 | 1 DSP core | DONE — re-implemented on the chunk-7 graph engine | `BTP_BUILD_DIR=/tmp/b bash tools/test-host.sh` (suite `graph`) | the six built-ins are graphs; acceptance tests (tap-tempo accuracy ±0.5 %, reverb decay, bounded output, no denormals, no NaN) pass |
 | 2 Demo audio | DONE | same script (renders `demo-audio/`, exits non-zero on any peak > −0.5 dBFS) | 12 WAVs, 6.0 s, 48 kHz mono 16-bit; all peaks ≤ −3.2 dBFS; table below |
 | 3 Protocol (revised two-slot v1) | DONE | same script (suites `protocol`, `knobs`, `json`; ESP32 `bridge`) | **94 request vectors + 6 framing + 12 bridge vectors replay byte-exactly**; throttling, click-free swaps, modes, tap averaging, persistence tested |
-| 4 OLED UI | DONE (knob-map editor removed 2026-12-28 per Ben) | same script (suite `ui`; PNGs in `seed3/tests/out/`) | 8 screens rendered: Home ×3, effect list ×2, settings ×2, tuner; page cycle Home → list A → list B → Settings → Home |
-| 5 Seed3 hardware glue | DONE (compiles; not run on hardware) | `bash tools/build-seed3.sh` | `btpedal.bin` = **161,388 B** (Daisy bootloader image, runs from SRAM: 33 % of 480 KB), SDRAM 11.6 MB; `HARDWARE-BRINGUP.md` written |
+| 4 OLED UI | DONE (knob-map editor removed 2026-12-28 per Ben) | same script (suite `ui`; PNGs in `seed3/tests/out/`) | 9 screens rendered: Home ×4 (incl. CLIP), effect list ×2, settings ×2, tuner; page cycle Home → list A → list B → Settings → Home |
+| 5 Seed3 hardware glue | DONE (compiles; not run on hardware) | `bash tools/build-seed3.sh` | `btpedal.bin` = **162,156 B** (Daisy bootloader image, runs from SRAM: 33 % of 480 KB), SDRAM 11.6 MB; `HARDWARE-BRINGUP.md` written |
 | 6 ESP32-C3 bridge | DONE (compiles; not run on hardware) | `bash tools/build-esp32.sh` | `btpedal_bridge.ino.bin` = **600,560 B** (19 % of 3 MB app partition); `esp32c3/TEST-WITH-NRF-CONNECT.md` written |
 | 7 Custom effect graphs | DONE (pitch deferred) | same script (suite `graph` + `protocol` upload vectors) | WobbleVerb example parses/runs/renders; 27 malformed cases rejected with the exact `ERR GRAPH` reasons; chunked upload round-trips; `protocol/primitives.json` generated |
 
-Totals: Seed3 core 38 doctest cases / 3,179 assertions; ESP32 bridge 3 cases / 36 assertions.
+Totals: Seed3 core 38 doctest cases / 3,181 assertions; ESP32 bridge 3 cases / 36 assertions.
 
 ## Requirement changes received after chunks 0–2 (all absorbed)
 
@@ -80,6 +80,7 @@ listed here with a one-liner.
 
 **Firmware changelog:**
 - 2026-12-28 22:46 — knob-map editor removed from the OLED per Ben; map is app-configured. No protocol change: `vectors.json`/`primitives.json` are byte-identical after regeneration. Host suites re-run: 38 cases / 3,179 assertions pass (one assertion fewer: the editor test).
+- 2026-12-28 (electrical relay, final) — DIAG log line once a second with raw ADC (knobs 1–4, tip, ring), input peak dBFS and clip flag; `CLIP` marker on Home for 500 ms at |in| ≥ 0.98 FS; bring-up 1.2a/1.2b codec-level measurement, 0.6 power-up note, 3.2 ADC numbers. No protocol change: `vectors.json`/`primitives.json` byte-identical after regeneration. Host suites: 38 cases / 3,181 assertions pass. Seed3 image 162,156 B.
 
 Engine facts:
 - Per engine instance: pools of 5 delay lines (2.0 s), 10 moddelay lines (70 ms), 2 ReverbSc + predelay; sized from `budget / cost`, so any graph that passes the cost check always compiles. Two instances per slot (active + staging) × two slots = 11.6 MB, all in SDRAM on target (`BTP_BIG_BSS`, POD-only section).
@@ -141,7 +142,7 @@ ring → `LineBuffer`, TX FIFO (4 KB) → DMA. `hw_persist`: `PersistentStorage<
 at QSPI 0x7F0000 and a 16×8 KB custom-graph store at 0x700000 (top of the chip, clear of the
 bootloader's app image at 0x40000). `main.cpp`: 48 kHz / 48-sample blocks, FPU flush-to-zero,
 mono in → both outputs, polarity negated, 1 kHz control tick, OLED at ≤ 20 fps only when the
-frame changed, `CpuLoadMeter` printed every 2 s over USB serial (`BTP_DEBUG_LOG`).
+frame changed, one DIAG line per second over USB serial (`BTP_DEBUG_LOG`): input peak dBFS + clip flag, raw ADC ×6, CPU load, state.
 
 Flash: the image (161 KB) exceeds the 128 KB internal flash, so the default build is
 `APP_TYPE=BOOT_SRAM` (Daisy bootloader, image in QSPI, runs from SRAM). Procedure in
@@ -155,7 +156,20 @@ connected, restarts on disconnect), `Serial1` on GPIO4/5 at 115200 with a 1 KB R
 GPIO8 LED active-low = connected, RSSI polled every second for `ESP?`. All protocol
 behaviour is in `bridge_core.h` and tested against `vectors.json`'s `bridge` section.
 
-## Answers to the electrical agent (relay of 2026-12-28)
+## Electrical agent's final relay (answers received + five requests)
+
+Their answers to my three questions are noted (input ×1.16, no trim, 1 V pk humbucker →
+−3.8 dBFS with analog clipping at codec full scale; OLED is the only SPI1 device; ESP32
+bursts decoupled, ≈0.15 V dip). The three "open questions" below are therefore closed.
+All five requests were cheap and are done:
+
+1. **DIAG build** — not a separate build: the normal firmware (with `BTP_DEBUG_LOG=1`, the default) prints one line per second over USB serial: `in_peak <dBFS> clip <0/1> | adc k1 k2 k3 k4 tip <t> ring <r> | cpu avg max | fx a/b byp mode link`, raw values 0–1000 of the ADC full scale (3V3A).
+2. **Clip indicator** — `|in| ≥ 0.98 FS` sets `clip 1` in the log and an inverse `CLIP` tag on the Home screen for 500 ms (`seed3/tests/out/home-clip.png`). Detection is in the audio callback (peak per block), hold/decay in the 1 kHz tick.
+3. **Bring-up 1.2a** — 1 kHz tone at a metered level, read `in_peak`, compute full-scale input voltage, write it into `hardware/ANALOG.md`'s "measured" slot (Ben edits that file; I did not touch it). 1.2b checks that hard strumming never shows `CLIP`.
+4. **ADC numbers** — knobs are read by libDaisy's continuous DMA ADC: 16-bit result, 32× hardware oversampling (`OVS_32` default), 64.5-cycle sample time (PINMAP's request, up from 8.5), six channels; the firmware samples that at **1 kHz**, smooths with a one-pole of τ ≈ 6 ms, and publishes a change after ≥ 3 counts of 1000 = 0.3 % = **≈ 10 mV** at 3.3 V full scale, or after the smoothed reading has sat on a new count for 50 ms (settle-snap), end stops always reachable. So "no flicker" in bring-up 3.2 means < 10 mV of post-smoothing noise.
+5. **Boot-state note** — README §4 and bring-up 0.6: ~2 s of LED pulsing with codec not started (outputs at bias, silent, no pop), OLED dark, footswitch LEDs off; then Home.
+
+## Answers to the electrical agent (relay of 2026-12-28, earlier)
 
 1. **Bootloader menu item — done.** Settings page → *Update firmware (USB)* → push twice.
    `main.cpp::EnterBootloader()` saves settings, stops audio, shows "USB UPDATE MODE" and calls
@@ -190,9 +204,8 @@ behaviour is in `bridge_core.h` and tested against `vectors.json`'s `bridge` sec
 
 ## Open questions for the electrical agent
 
-1. Hardware NSS on SPI1 for the OLED CS (libDaisy default, `D7`): fine for a single device; if a second SPI device is ever added, CS must move to a GPIO.
-2. The Seed3's TAC5242 codec input level: PINMAP says the input buffer biases at 4.5 V into an AC-coupled pin — please confirm the buffer's gain so full-scale (0 dBFS) corresponds to a hot humbucker without clipping; the firmware has no input gain stage.
-3. ESP32 5 V rail via 1N5817: NimBLE at +3 dBm draws short ~100 mA bursts; the 100 µF at the module should ride them, flagging in case the thermal/power model wants it.
+All three earlier questions (OLED hardware NSS, codec input gain, ESP32 current bursts) were
+answered in `hardware/STATUS.md` "Answers to the firmware agent" — closed. Nothing open.
 
 ## Resolutions for the app agent (all encoded in vectors.json)
 

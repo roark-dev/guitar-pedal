@@ -13,7 +13,7 @@ x from the **left** edge, y from the **far** (top) edge. Panel outer = 175 × 10
 | OLED window | centred, x 87.5; window top y 10 (9.5 with margin) | 56 × 28.5 through (55 × 27.5 active + 0.5 mm margin per side), r1 corners, 0.8 mm × 45° chamfer on top | BEN size, ASM margin |
 | OLED glass recess (underside) | centred on window (x 87.5, y 23.75) | 58 × 30.5, **2.1 deep** (= glass 2.0 + 0.1) | ORCH "2 mm larger all round" → param `recess_margin` 1 mm beyond window; glass thickness TYP |
 | OLED module screws | 56.5 × 34.5 pattern about (87.5, 23.75) → x 59.25 / 115.75, y 6.5 / 41 | Ø2.0 pilot × 3 deep (M2.5 self-tapping) | ORCH "~56 × 34", ASM pilot |
-| Encoder EC11 | (150, 23.75) | Ø7 (+clr); underside pocket Ø20 × 1.5 → panel 2.5 mm at bushing | BEN; pocket ASM |
+| Encoder EC11 | (150, 23.75) | Ø7 (+clr); underside pocket Ø20 × 2.0 → **panel 2.0 mm** at the bushing (`enc_panel_t`; EC11 bushings are often 5 mm — set 2.5 if Ben's measures 7 mm) | BEN; thickness per electrical |
 | Pots ×4 (Alpha 16 mm) | y 57; x 35 / 70 / 105 / 140 (pitch 35 = 175/5) | Ø7 (+clr); underside pocket Ø18 × 1.5 → panel 2.5 mm at bushing | BEN; pocket ASM |
 | Anti-rotation tab holes | 8.5 mm toward far edge from each pot | Ø1.5 (+clr), **suppressed** (`//off`) until measured | TYP |
 | Footswitches ×2 | y 90; x 45 / 130 (85 apart) | Ø12 (+clr); panel 4 mm thick there | BEN |
@@ -61,6 +61,10 @@ Option A (`layout = 0`): 150 wide, pots 37.5/75/112.5, encoder (128, 23.75), swi
 | `vents = 0` | both patterns become 0.05 mm marks and the pad a 0.05 mm film (no through cut, no errors) | |
 
 **Placement constraint for the electrical agent — 7805 regulator:** put it at the DC-jack end of the perfboard, rear-right quadrant, board X +12…+40 (global X 12–40), board Y +17…+35 (global Y 28–46), tab or clip-on heatsink standing up toward the slots, ≥ 5 mm from the far wall. Not at X ±7: the DC jack body occupies X −7…+7, Y 29.5–49.5, Z 23–37, so parts there must stay under 9 mm tall. The ESP32 stays rear-left, away from the heat.
+
+**Jack pockets (`jack_pocket`, default 0):** the base wall is 3 mm thick everywhere at the jack holes ("4 walls" in PRINT.md is the slicer perimeter count, not the thickness), so a 7 mm NYS229-class thread leaves ~4 mm for the nut and no pocket is needed. If a measured thread is under 6.5 mm, set `jack_pocket = 1`: Ø16 × 1 mm inside pockets at J1 (right), J2/J3 (left) and J5 TRS (far wall, X +60, outside the vent pad zone) leave 2 mm of wall at the hole; checks still pass with it on. The DC-099 (~7.5 mm thread) needs none.
+
+**7805 placement (confirmed by electrical):** X ≈ +24, Y ≈ +35 on the board, ≈ 13 mm from the far wall, fins vertical, directly under the exhaust slots.
 
 Why Z 30: jack bodies (modelled 16 × 12 × 25) then sit at Z 22–38, below every pot/encoder body (≥ 42.5) and above the perfboard edge (≤ 12.6), so jack Y positions can move freely without clashes.
 

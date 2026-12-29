@@ -19,6 +19,8 @@ class HwControls
     // Raw knob values 0..1 (kKnobCount) and expression wire value.
     const float* KnobRaw() const { return knob_raw_; }
     int          ExpressionWire() const { return exp_wire_; }
+    float        ExpTipRaw() const { return tip_raw_; }
+    float        ExpRingRaw() const { return ring_raw_; }
 
   private:
     struct FootState
@@ -33,6 +35,8 @@ class HwControls
     bool              enc_long_fired_ = false;
     float             knob_raw_[kMaxKnobs] = {};
     int               exp_wire_            = 0;
+    float             tip_raw_             = 0.f;
+    float             ring_raw_            = 0.f;
     bool              ext_sw_pressed_      = false;
     uint8_t           ext_sw_debounce_     = 0;
 };

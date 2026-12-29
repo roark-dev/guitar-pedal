@@ -1,7 +1,7 @@
 # Enclosure — STATUS
 
 **Model (3D Builds artifact):** https://claude.ai/artifact/3popbcx96Bp5JgBc7n8J2v
-Artifact slug `16df16b8-766f-4f8c-b802-8efb9168113b`, saved version `1798516212-c8ac`.
+Artifact slug `16df16b8-766f-4f8c-b802-8efb9168113b`, saved version `1798518368-134d`.
 Partdown sources are mirrored locally in `/mnt/user-data/outputs/artifacts/16df16b8-766f-4f8c-b802-8efb9168113b/project/` (main.asm, base.part, lid.part, gauge.part + 13 bought-part files, three stress tests, Try it tab, saved views).
 
 ## Chunk status
@@ -31,7 +31,12 @@ Partdown sources are mirrored locally in `/mnt/user-data/outputs/artifacts/16df1
 11. Feet: Ø1.5 × 0.4 dimples mark the 12.7 mm bumper centres (a recess would bridge over the bed); feet are stick-on.
 12. Badge recess and pot anti-rotation holes are in the lid file but suppressed (`//off`).
 
-## Vents — what changed and why (latest edit)
+## Changelog (latest first)
+
+- v`1798518368-134d` — Electrical's final relay: encoder panel now 2.0 mm (`enc_panel_t`, separate pocket); parametric Ø16 × 1 inside pockets at the four 1/4" jack holes (`jack_pocket`, `jack_pocket_d`, `jack_pocket_depth`) **left OFF by default — deviation from the request:** the wall is 3 mm (the "4 walls" was the perimeter count), so the jacks already have 3 mm at the hole and ~4 mm of thread for the nut; turning the pockets on would leave 2 mm. One-line switch if a measured thread is < 6.5 mm (builds and checks pass either way; the modelled jack bodies then sit 1 mm proud of the pocket floor, cosmetic). TRS at +60 and the 7805 at (24, 35) confirmed and recorded. Exact checks pass; base/lid/assembly STEP+STL and both 3MF plates refreshed. No stress rerun (TRS pocket is outside the vent pad zone).
+- v`1798516212-c8ac` — vents (below).
+
+## Vents — what changed and why
 
 - Exhaust: six 2 × 14 mm stadium slots, pitch 5 (2 mm webs even after the 0.5 mm outside chamfers), Z 31–45 on the far wall, row centred at X 30 between the DC jack (centre) and the expression jack (now X +60). With ≥ 6 mm clearance to both nuts only 3 slots fitted at the old +40 position; moving the TRS jack to +60 (15 mm clear of the corner post, and now fully clear of the perfboard) allows 6.
 - Intake: six 2.4 × 12 mm slots in the floor at X 8–33, Y 30–42, inside the 3 mm gap under the rubber feet, directly under where the 7805 goes. Chosen over front-wall slots because the air path is short and vertical (in under the hot corner, out just above it), nothing shows on the visible faces, and the front wall keeps its full section under the switch zone where the stomp posts and cradles fuse into it. Trade-off: carpet fluff can reach floor slots; the 2.4 mm width and the feet gap limit it.

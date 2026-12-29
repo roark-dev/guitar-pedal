@@ -6,6 +6,7 @@
 #include "dev/oled_ssd130x.h"
 #include "util/CpuLoadMeter.h"
 #include "daisysp-lgpl.h"
+#include <cmath>
 #include "effect_bank.h"
 #include "pedal.h"
 #include "ui/ui.h"
@@ -65,10 +66,25 @@ Framebuffer  g_fb;
 uint8_t      g_last_frame[Framebuffer::kBytes];
 CpuLoadMeter g_load;
 float        g_tmp[kBlock];
+// Input peak meter for the DIAG log and the CLIP marker. Written in the audio
+// callback, read + reset from the main loop (single float, no tearing).
+volatile float g_in_peak      = 0.f;
+uint32_t       g_clip_until   = 0;
+float          g_log_peak     = 0.f; // max since the last log line
+constexpr float kClipLevel    = 0.98f;
+constexpr uint32_t kClipHoldMs = 500;
 
 void AudioCallback(AudioHandle::InputBuffer in, AudioHandle::OutputBuffer out, size_t size)
 {
     g_load.OnBlockStart();
+    float peak = g_in_peak;
+    for(size_t i = 0; i < size; i++)
+    {
+        const float a = in[0][i] < 0.f ? -in[0][i] : in[0][i];
+        if(a > peak)
+            peak = a;
+    }
+    g_in_peak = peak;
     // Mono: process IN L; IN R is tied to AGND (PINMAP v1). Same signal to both outputs.
     g_pedal.ProcessAudio(in[0], g_tmp, size);
     for(size_t i = 0; i < size; i++)
@@ -156,6 +172,14 @@ int main(void)
             last_ms = now;
             g_controls.Tick(now, g_pedal, g_ui);
             g_pedal.Tick(now);
+            // Input meter: take the peak since the last tick, hold CLIP for 500 ms.
+            const float pk = g_in_peak;
+            g_in_peak      = 0.f;
+            if(pk > g_log_peak)
+                g_log_peak = pk;
+            if(pk >= kClipLevel)
+                g_clip_until = now + kClipHoldMs;
+            g_ui.SetClip(static_cast<int32_t>(g_clip_until - now) > 0);
             g_ui.SetCpuLoad(g_load.GetAvgCpuLoad(), g_load.GetMaxCpuLoad());
             g_ui.Tick(now);
             if(g_ui.TakeBootloaderRequest())
@@ -182,7 +206,20 @@ int main(void)
         if(now - last_log_ms >= hwcfg::kLogPeriodMs)
         {
             last_log_ms = now;
-            hw.PrintLine("cpu avg %d%% max %d%%  fx %d/%d  byp %d  mode %s  link %d",
+            // DIAG line, once a second (no float printf on newlib-nano):
+            //   in_peak in dBFS x10 (-999 = silence), clip flag, raw ADC 0..1000 for
+            //   knobs 1-4, expression tip and ring sense, then CPU and state.
+            const float pkl   = g_log_peak;
+            g_log_peak        = 0.f;
+            const int   db10  = pkl > 1e-5f ? static_cast<int>(20.f * std::log10(pkl) * 10.f) : -999;
+            const float* raw  = g_controls.KnobRaw();
+            hw.PrintLine("in_peak %d.%ddBFS clip %d | adc %d %d %d %d tip %d ring %d | cpu avg %d%% max %d%% | fx %d/%d byp %d mode %s link %d",
+                         db10 / 10, (db10 < 0 ? -db10 : db10) % 10,
+                         static_cast<int32_t>(g_clip_until - now) > 0 ? 1 : 0,
+                         static_cast<int>(raw[0] * 1000.f), static_cast<int>(raw[1] * 1000.f),
+                         static_cast<int>(raw[2] * 1000.f), static_cast<int>(raw[3] * 1000.f),
+                         static_cast<int>(g_controls.ExpTipRaw() * 1000.f),
+                         static_cast<int>(g_controls.ExpRingRaw() * 1000.f),
                          static_cast<int>(g_load.GetAvgCpuLoad() * 100.f),
                          static_cast<int>(g_load.GetMaxCpuLoad() * 100.f), g_pedal.SlotFx(0), g_pedal.SlotFx(1),
                          g_pedal.Bypassed() ? 1 : 0, SwModeName(g_pedal.Mode()), g_pedal.LinkUp() ? 1 : 0);

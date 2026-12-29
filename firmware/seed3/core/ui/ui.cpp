@@ -202,6 +202,12 @@ void Ui::RenderHome(Framebuffer& fb, uint32_t now_ms)
     }
     if(pedal_.LinkUp())
         DrawIcon(fb, 120, 0, kBleIcon, 7);
+    if(clip_)
+    {
+        // Input clipping: inverse "CLIP" tag between the slot-A name and the BLE icon.
+        fb.FillRect(88, 0, 28, 9, true);
+        fb.Text(90, 1, "CLIP", 1, false);
+    }
     if(pedal_.Bypassed())
     {
         fb.FillRect(104, 10, 24, 9, true);

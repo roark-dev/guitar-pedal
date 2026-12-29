@@ -871,7 +871,7 @@ Modules: Seed3 pins 40…21 in holes 6R…25R (rear row), pins 1…20 in 6X…25
 ## Part 3 — panel parts into lid and base, and the harness
 
 
-Solder the wires to each panel part **before** mounting it (easier on the bench, heat-shrink on every lug), cut to the lengths in the table, and label each wire's free end with a flag of masking tape ("RV1 lug 2"). Mount the parts, route the bundles, then solder the wire ends to the board pads listed. Hole sizes and thread data (from the enclosure agent's DIMENSIONS.md — lid 4 mm with pockets, base walls 4 mm — and the parts' datasheets). Thread lengths marked TYP are typical for the part class: measure yours (enclosure MUST-MEASURE 3, 6, 8, 9, 10, 11) before trusting a tight row:
+Solder the wires to each panel part **before** mounting it (easier on the bench, heat-shrink on every lug), cut to the lengths in the table, and label each wire's free end with a flag of masking tape ("RV1 lug 2"). Mount the parts, route the bundles, then solder the wire ends to the board pads listed. Hole sizes and thread data (from the enclosure agent's DIMENSIONS.md — lid 4 mm with pockets, base walls 3 mm — and the parts' datasheets). Thread lengths marked TYP are typical for the part class: measure yours (enclosure MUST-MEASURE 3, 6, 8, 9, 10, 11) before trusting a tight row:
 
 
 | Part | Hole | Thread / bushing | Panel it can clamp | Our panel | Mounting order (outside → inside) |
@@ -880,8 +880,8 @@ Solder the wires to each panel part **before** mounting it (easier on the bench,
 | EC11 encoder | 7 mm | M7 × 0.75, **5 mm** on most EC11s (7 mm on some) | ≤ 2.5 mm with the 5 mm bushing | 2.0–2.5 mm pocket — **measure first** | nut, lid, encoder |
 | SPST footswitch ×2 | 12 mm | M12 × 1, 10–11 mm long | ≤ 6 mm | 4 mm ✓ | nut + flat washer, lid, lock washer/second nut, switch |
 | 5 mm LED bezel ×2 | 8 mm | ≈ M8 × 0.75, ≈ 6 mm long | ≤ 3.5 mm | 3 mm (lid pocket) ✓ | bezel from outside, nut inside, then the LED pushed into the bezel from inside with its clip |
-| 1/4" TS jack ×3, TRS ×1 | 9.5 mm (3/8") | 3/8"-32, 7–9.5 mm long depending on type | ≤ 4.5 mm (7 mm bushing) / ≤ 6 mm (Switchcraft 11) | **4 mm walls: OK only if the bushing is ≥ 7.5 mm; otherwise ask the enclosure agent for a 3 mm pocket at each jack** (MUST-MEASURE 10) | nut, (washer), wall, jack |
-| DC-099 | 12 mm (some are 11 mm — the gauge plate tells) | M12 × 0.75 or M11, ≈ 7.5 mm | ≤ 4.5 mm | 4 mm ✓ (tight: check with the nut before gluing anything) | nut, wall, jack |
+| 1/4" TS jack ×3, TRS ×1 | 9.5 mm (3/8") | 3/8"-32, 7–9.5 mm long depending on type | ≤ 4.5 mm (7 mm bushing) / ≤ 6 mm (Switchcraft 11) | 3 mm walls ✓ (≈ 4 mm of a 7 mm bushing left for the nut; a 1 mm inside pocket is modelled in the enclosure but switched off — MUST-MEASURE 10) | nut, (washer), wall, jack |
+| DC-099 | 12 mm (some are 11 mm — the gauge plate tells) | M12 × 0.75 or M11, ≈ 7.5 mm | ≤ 4.5 mm | 3 mm ✓ | nut, wall, jack |
 | OLED 2.42" | window + 4 pilot holes | M2.5 self-tappers into the lid's pilots | — | — | glass down into the recess, screws from inside |
 
 

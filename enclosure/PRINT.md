@@ -7,7 +7,7 @@ The same files are under **Build it** in the model page: https://claude.ai/artif
 
 1. **Gauge plate first** (~20–25 min, ~9 g). Test-fit a pot, LED bezel, jack and footswitch bushing, an M3 screw, and melt two inserts into its bosses. Adjust `clr` (default +0.3 mm) in `main.asm` if holes are tight or sloppy, and `insert_d` if the inserts are loose or split the boss. Re-export before printing the box.
 2. **Lid** (2.5–4 h, ~89 g). Check the knob-row pockets come out 2.5 mm thick and the OLED recess floor 1.9 mm.
-3. **Base** (4–6 h, ~167 g). Fit inserts while the lid prints.
+3. **Base** (4–6 h, ~178 g). Fit inserts while the lid prints.
 
 Time estimates are for 0.2 mm layers at Bambu "standard" PETG speeds on an X1C/P1S; H2D similar; the A1 Mini is slower.
 
@@ -21,7 +21,7 @@ The box is now **175 mm wide**. That is inside the A1 Mini's 180 mm bed only by 
 |---|---|---|---|
 | Material | PETG (any brand; matte PETG hides layer lines) | PETG | PETG |
 | Layer height | 0.20 mm | **0.16 mm** (better countersinks and window chamfer) | 0.20 mm |
-| Walls | 3 | 4 | 3 |
+| Walls | **4** (makes the 3 mm wall fully solid; the vent test wanted it) | 4 | 3 |
 | Infill | 25 % gyroid | **100 %** (the switch zone takes the stomp; 25 % failed the stress test badly) | 25 % |
 | Top/bottom layers | 5 / 4 | n/a (solid) | 4 / 4 |
 | Orientation | **open side up**, as exported | **top face down**, as exported | flat, bosses up |
@@ -66,6 +66,10 @@ Where: 4 corner posts (lid screws), 4 board standoffs, 2 gauge bosses (practice)
 4. Perfboard onto the standoffs with M3 × 6 screws; plug in the Seed3 (centre-front) and ESP32 (rear-left, antenna toward the far wall).
 5. Lid hardware from underneath: OLED (M2.5 × 5 self-tapping into the pilot holes — go gently, PETG strips if over-torqued), pots and encoder (nut + washer on top, lockwasher below if supplied), LED bezels, footswitches last (their bodies drop into the cradles only when the lid closes).
 6. Wire, then close with 4 × M3 × 10 countersunk screws. Hand-tight only.
+
+## Vent wall test (base, as printed, PETG 4 walls / 25 %)
+
+Tab "Kick at the vents": 100 N boot push on the slot zone plus 30 kg on the ledge above it, base held by its four feet with the lid bracing the lip, target ×2. Result with vents: **factor 1.68, deflection 0.33 mm** (finished solve). The same load on a no-vent copy of the base gave ≈ 2.5. So the slots cost about a third of the wall's reserve against a kick, most of it recovered by the inner pad; the weakest spot is the bottom end of the first slot on the inside. Fine for the loads a back wall sees; don't stand on the back edge of an open base.
 
 ## What the stress test says (lid, as printed, PETG solid)
 

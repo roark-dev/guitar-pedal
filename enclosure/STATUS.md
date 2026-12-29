@@ -1,8 +1,8 @@
 # Enclosure — STATUS
 
 **Model (3D Builds artifact):** https://claude.ai/artifact/3popbcx96Bp5JgBc7n8J2v
-Artifact slug `16df16b8-766f-4f8c-b802-8efb9168113b`, saved version `1798513879-7430`.
-Partdown sources are mirrored locally in `/mnt/user-data/outputs/artifacts/16df16b8-766f-4f8c-b802-8efb9168113b/project/` (main.asm, base.part, lid.part, gauge.part + 13 bought-part files, two stress tests, Try it tab, saved views).
+Artifact slug `16df16b8-766f-4f8c-b802-8efb9168113b`, saved version `1798516212-c8ac`.
+Partdown sources are mirrored locally in `/mnt/user-data/outputs/artifacts/16df16b8-766f-4f8c-b802-8efb9168113b/project/` (main.asm, base.part, lid.part, gauge.part + 13 bought-part files, three stress tests, Try it tab, saved views).
 
 ## Chunk status
 
@@ -13,6 +13,7 @@ Partdown sources are mirrored locally in `/mnt/user-data/outputs/artifacts/16df1
 | 2 Hole-gauge plate | **done** — 70 × 45 × 3, holes 7/8/9.5/12 (+clr), Ø3.4, Ø2.0 pilot, two insert bosses, engraved labels; `exports/gauge.stl` + `.step`; in the assembly in front of the pedal and on plate 2 of the 3MF |
 | 3 Exports + PRINT.md | **done** — `exports/`: base/lid/gauge `.step` + `.stl`, `pedal_assembly.step` (everything, for Fusion), `pedal_prints_bambu-plate-1.3mf` (base + lid with per-part settings) and `-plate-2.3mf` (gauge). PRINT.md written |
 | 4 STATUS.md | this file |
+| Vents (Ben's request) | **done** — `vents = 1` switch in base.part: 6 exhaust slots 2 × 14 high on the far wall between the DC and expression jacks (≥ 8 mm from both nuts), 2 mm webs after chamfers, inner 2.5 mm pad behind them; 6 intake slots 2.4 × 12 in the floor under the regulator corner. Expression jack moved from X +40 to +60 to make room. Base re-exported, 3MF plates regenerated, rear render added, kick test saved as a tab |
 | Safety check | done by me (no reviewer agent allowed in this run). Findings below. `risks: []`, `couldInjure: true` |
 
 ## Decisions and assumptions (recorded, all parametric)
@@ -22,13 +23,21 @@ Partdown sources are mirrored locally in `/mnt/user-data/outputs/artifacts/16df1
 3. **Lid screws from the top**, countersunk M3 × 10 into heat-set inserts in corner posts of the base. Reasons: Ben will open it often during development (no peeling feet), posts print as part of the base walls open-side up, flush heads at the corners read as deliberate hardware. (Screws-from-below would hide heads but needs 44 mm posts hanging from the lid and feet over the screws.)
 4. **Lid sits inside a 1.5 × 1.5 mm lip** (rebate) and stands 2.5 mm proud with a 1.5 mm chamfer → the "slight step" look; 0.2 mm gap per side.
 5. **Stomp load path** (added after testing): 5 mm underside pad across the switch zone with a 1.5 mm root fillet; three Ø8 posts from the floor under the switch row; a cradle tube under each footswitch body (OD 26 / ID 19, slot toward the board) that takes over after 0.3 mm of lid flex. Cradle height = `fs_body_h` (25, **measure**) − 0.3.
-6. **Jacks at Z 30** so their bodies pass under the pot bodies (≥ 42.5) and over the board edge: input right wall, output + out 2 left wall, DC centred on the far wall, expression at X +40 on the far wall (kept away from the ESP32 corner).
+6. **Jacks at Z 30** so their bodies pass under the pot bodies (≥ 42.5) and over the board edge: input right wall, output + out 2 left wall, DC centred on the far wall, expression at X +60 on the far wall (kept away from the ESP32 corner; moved from +40 for the vents).
 7. **Board** 90 × 70 centred at Y +11 (front edge 2.5 mm behind the switch bodies), **Seed3 centre-front** under the knob row (14.9 mm clearance to pot bodies), **ESP32 rear-left** with its antenna end toward the plastic far wall; nearest metal is the output jack body 20 mm away and 10 mm lower.
 8. **Standoffs Ø8** (not 7) for a 2 mm wall around the Ø4.0 insert hole. Insert holes 4.0 × 6.5 everywhere.
 9. **OLED**: window = active area + 0.5 mm per side with a 0.8 mm chamfer; glass recess = window + 1 mm per side × 2.1 deep (glass assumed 2.0 above the PCB, so it sits 1.9 mm below the lid top); module held by M2.5 self-tappers in Ø2.0 pilots on the 56.5 × 34.5 pattern. The web between a pilot hole and the recess is **1.0 mm** at these guesses. If the real module's holes fall under the glass, fallback = a printed clip frame on two M3 insert bosses beside the module (not modelled).
 10. Colours: teal PETG box, cream knobs, chrome bezels — placeholders for Ben.
 11. Feet: Ø1.5 × 0.4 dimples mark the 12.7 mm bumper centres (a recess would bridge over the bed); feet are stick-on.
 12. Badge recess and pot anti-rotation holes are in the lid file but suppressed (`//off`).
+
+## Vents — what changed and why (latest edit)
+
+- Exhaust: six 2 × 14 mm stadium slots, pitch 5 (2 mm webs even after the 0.5 mm outside chamfers), Z 31–45 on the far wall, row centred at X 30 between the DC jack (centre) and the expression jack (now X +60). With ≥ 6 mm clearance to both nuts only 3 slots fitted at the old +40 position; moving the TRS jack to +60 (15 mm clear of the corner post, and now fully clear of the perfboard) allows 6.
+- Intake: six 2.4 × 12 mm slots in the floor at X 8–33, Y 30–42, inside the 3 mm gap under the rubber feet, directly under where the 7805 goes. Chosen over front-wall slots because the air path is short and vertical (in under the hot corner, out just above it), nothing shows on the visible faces, and the front wall keeps its full section under the switch zone where the stomp posts and cradles fuse into it. Trade-off: carpet fluff can reach floor slots; the 2.4 mm width and the feet gap limit it.
+- Wall strength: a new tab "Kick at the vents" (100 N on the slot zone + 30 kg on the ledge, base on its feet, lid bracing the lip, target ×2). Vented wall **1.68** (finished solve, 0.33 mm) vs ≈ 2.5 on a no-vent copy. The slots alone halved the figure (1.19); 4 walls instead of 3 and a 2.5 mm inner pad with a filleted top brought it back to 1.68. Not a pass against my ×2 target; adequate for a back wall. Lid tests unchanged (40 kg: 1.49; 100 kg: 0.60).
+- Regulator placement constraint recorded in DIMENSIONS.md for the electrical agent: 7805 on the board's rear-right quadrant (X 12–40, Y 28–46), heatsink up, ≥ 5 mm from the wall, not under the DC jack body.
+- All exact checks still pass (no collisions, 14.9 mm Seed3 clearance, min walls, widths). `vents = 0` builds clean.
 
 ## Checks run
 
@@ -41,7 +50,7 @@ Partdown sources are mirrored locally in `/mnt/user-data/outputs/artifacts/16df1
 ## Safety review (my pass; a fresh reviewer may find more)
 
 - Electrical: 9 V DC only, no mains, low energy; plastic box gives no shielding (hum, not safety). Nothing to change in the enclosure.
-- **Thermal (flag for electrical):** the PINMAP's 7805 feeding the ESP32 from 9 V dissipates ~0.4 W average, ~1.2 W on radio bursts, in a closed PETG box with no vents. PETG softens around 75–80 °C. Keep the regulator ≥ 5 mm from walls with a clip-on heatsink, or use a small buck module. If a vent is wanted, slots on the far wall are a two-line edit; none drawn.
+- **Thermal (flag for electrical):** the PINMAP's 7805 feeding the ESP32 from 9 V dissipates ~0.4 W average, ~1.2 W on radio bursts. PETG softens around 75–80 °C. The box now has exhaust slots high on the far wall and an intake in the floor under the regulator corner; still keep the regulator ≥ 5 mm from walls with a clip-on heatsink, or use a small buck module.
 - Mechanical: a full-weight stomp may yield the lid around a switch (above). A cracked PETG lid leaves sharp edges and exposes 9 V wiring — nuisance, not injury. All outer edges chamfered/filleted; screw tips end inside the posts.
 - Stability/use: light pedal walks under cable pull; screen glass can be hit by a slipped boot (window is 33 mm from the switches, as on commercial screen pedals).
 - Build: soldering-iron inserts (burns), drilling the perfboard — covered in PRINT.md.
@@ -52,7 +61,7 @@ This check can miss things; someone qualified should look the design over before
 **For the electrical agent**
 1. Final jack count: is output 2 really wanted (left wall, 68.5 mm from the far edge)? Expression jack stays on the far wall at X +40? Removing either = delete one hole line + one `use` line.
 2. Panel thickness limits you can accept: 2.5 mm at pots/encoder (6.5 / 7 mm bushings), 4 mm at footswitches (needs ≥ 9 mm of thread), 3 mm at LED bezels, 3 mm walls at jacks and DC. Confirm the actual parts match.
-3. 7805 heat as above — buck module or heatsink? Any vent requirement?
+3. 7805 heat — buck module or heatsink? Place it at the DC-jack end of the board under the slots (constraint in DIMENSIONS.md). Is the expression jack at X +60 acceptable?
 4. Where do the OLED header and the Seed3 USB-C need access? No USB cut-out is drawn (programming with the lid off assumed).
 5. Perfboard corner holes 4 mm in from the edges are hand-drilled — OK?
 

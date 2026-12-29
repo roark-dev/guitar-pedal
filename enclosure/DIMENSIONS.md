@@ -54,10 +54,11 @@ Option A (`layout = 0`): 150 wide, pots 37.5/75/112.5, encoder (128, 23.75), swi
 
 | Feature | Value | Notes |
 |---|---|---|
-| Exhaust slots | 6 × (2 wide × 14 tall, round ends), pitch 5 → **2.0 mm webs after the 0.5 mm outside chamfers**; centres X 17.5…42.5 (row centre `vent_cx` 30), Z 34–48 (top 3 mm under the ledge) | far wall, between the DC jack (nut edge X 8 → 8.5 mm clear) and the expression jack (nut corner X 51.9 → 8.4 mm clear). Arched tops print without support |
+| Exhaust slots | 6 × (2 wide × 14 tall, round ends), pitch 5 → **2.0 mm webs after the 0.5 mm outside chamfers**; centres X 17.5…42.5 (row centre `vent_cx` 30), Z 31–45 (top 6 mm under the ledge) | far wall, between the DC jack (nut edge X 8 → 8.5 mm clear) and the expression jack (nut corner X 51.9 → 8.4 mm clear). Arched tops print without support |
+| Inner vent pad | wall thickened to 5.5 mm on the inside behind the slot zone (X 12.5–47.5), floor to Z 48 with a 1.5 mm fillet on its top edge | restores most of the wall's kick stiffness lost to the slots; stays 1 mm clear of the board's rear edge and 1.4 mm under the OLED PCB |
 | Intake slots | 6 × (2.4 wide × 12 long along Y, round ends), pitch 5 → 2.0 mm webs after 0.3 mm chamfers; centres X 8…33, Y 30–42 | in the floor under the regulator corner, inside the 3 mm gap the rubber feet leave; 2.8 mm clear of the rear-right standoff. Chosen over front-wall slots: shortest, vertical air path (in under the hot corner, out just above it), nothing on the visible faces, front wall keeps full strength under the switch zone |
 | Open area | exhaust ≈ 160 mm², intake ≈ 165 mm² | |
-| `vents = 0` | both patterns become 0.05 mm marks (no through cut, no errors) | |
+| `vents = 0` | both patterns become 0.05 mm marks and the pad a 0.05 mm film (no through cut, no errors) | |
 
 **Placement constraint for the electrical agent — 7805 regulator:** put it at the DC-jack end of the perfboard, rear-right quadrant, board X +12…+40 (global X 12–40), board Y +17…+35 (global Y 28–46), tab or clip-on heatsink standing up toward the slots, ≥ 5 mm from the far wall. Not at X ±7: the DC jack body occupies X −7…+7, Y 29.5–49.5, Z 23–37, so parts there must stay under 9 mm tall. The ESP32 stays rear-left, away from the heat.
 

@@ -49,36 +49,9 @@ int Ui::ListIdAt(int index) const
     return (index >= 0 && index < n) ? tmp[index].id : 0;
 }
 
-int Ui::TargetCount() const
-{
-    return 1 + pedal_.Ctl(0)->NumParams() + pedal_.Ctl(1)->NumParams();
-}
-
-KnobMap Ui::TargetAt(int index) const
-{
-    if(index <= 0)
-        return KnobMap{-1, -1};
-    index--;
-    const int na = pedal_.Ctl(0)->NumParams();
-    if(index < na)
-        return KnobMap{0, static_cast<int8_t>(index)};
-    index -= na;
-    if(index < pedal_.Ctl(1)->NumParams())
-        return KnobMap{1, static_cast<int8_t>(index)};
-    return KnobMap{-1, -1};
-}
-
-int Ui::TargetIndexOf(KnobMap m) const
-{
-    if(!m.Assigned())
-        return 0;
-    return m.slot == 0 ? 1 + m.param : 1 + pedal_.Ctl(0)->NumParams() + m.param;
-}
-
 void Ui::GoHome()
 {
     screen_      = Screen::Home;
-    editing_     = false;
     confirm_dfu_ = false;
     cursor_      = 0;
     scroll_      = 0;
@@ -107,15 +80,6 @@ void Ui::OnEncoder(int delta, uint32_t now_ms)
                 scroll_ = cursor_ - kListRows + 1;
             break;
         }
-        case Screen::Mapping:
-            if(editing_)
-            {
-                const int n  = TargetCount();
-                edit_target_ = (edit_target_ + delta % n + n) % n;
-            }
-            else
-                cursor_ = (cursor_ + delta % kKnobCount + kKnobCount) % kKnobCount;
-            break;
         case Screen::Settings:
             confirm_dfu_ = false;
             cursor_      = (cursor_ + delta % kSettingsRows + kSettingsRows) % kSettingsRows;
@@ -155,19 +119,6 @@ void Ui::OnPush(uint32_t now_ms)
             pedal_.SelectEffect(list_slot_, ListIdAt(cursor_));
             GoHome();
             break;
-        case Screen::Mapping:
-            if(!editing_)
-            {
-                editing_     = true;
-                edit_target_ = TargetIndexOf(pedal_.Knobs().MapOf(cursor_));
-            }
-            else
-            {
-                GraphInstance* ctl[kNumSlots] = {pedal_.Ctl(0), pedal_.Ctl(1)};
-                pedal_.Knobs().Map(cursor_, TargetAt(edit_target_), ctl);
-                editing_ = false;
-            }
-            break;
         case Screen::Settings:
             if(cursor_ == kRowMode)
                 pedal_.SetSwMode(pedal_.Mode() == SwMode::AB ? SwMode::BypassTap : SwMode::AB);
@@ -186,7 +137,7 @@ void Ui::OnPush(uint32_t now_ms)
 void Ui::OnLongPush(uint32_t now_ms)
 {
     Touch(now_ms);
-    editing_ = false;
+    confirm_dfu_ = false;
     switch(screen_)
     {
         case Screen::Home:
@@ -202,13 +153,9 @@ void Ui::OnLongPush(uint32_t now_ms)
             }
             else
             {
-                screen_ = Screen::Mapping;
+                screen_ = Screen::Settings;
                 cursor_ = 0;
             }
-            break;
-        case Screen::Mapping:
-            screen_ = Screen::Settings;
-            cursor_ = 0;
             break;
         case Screen::Settings: GoHome(); break;
         case Screen::Tuner: break;
@@ -233,7 +180,6 @@ void Ui::Render(Framebuffer& fb, uint32_t now_ms)
     {
         case Screen::Home: RenderHome(fb, now_ms); break;
         case Screen::EffectList: RenderList(fb); break;
-        case Screen::Mapping: RenderMapping(fb); break;
         case Screen::Settings: RenderSettings(fb); break;
         case Screen::Tuner: RenderTuner(fb); break;
     }
@@ -327,33 +273,6 @@ void Ui::RenderList(Framebuffer& fb)
         const int h = 54 * kListRows / n;
         const int y = 10 + (54 - h) * scroll_ / (n - kListRows);
         fb.FillRect(125, y, 3, h < 4 ? 4 : h, true);
-    }
-}
-
-void Ui::RenderMapping(Framebuffer& fb)
-{
-    fb.FillRect(0, 0, 128, 9, true);
-    fb.Text(0, 1, " KNOB MAP", 1, false);
-    for(int k = 0; k < kKnobCount; k++)
-    {
-        const int y = 12 + k * 12;
-        char      line[40];
-        KnobMap   m = (editing_ && k == cursor_) ? TargetAt(edit_target_) : pedal_.Knobs().MapOf(k);
-        if(!m.Assigned())
-            std::snprintf(line, sizeof line, "%d  -", k + 1);
-        else
-            std::snprintf(line, sizeof line, "%d  %c:%s", k + 1, 'A' + m.slot, pedal_.Ctl(m.slot)->ParamAt(m.param).name);
-        fb.Text(8, y, line);
-        if(k == cursor_)
-        {
-            if(editing_)
-            {
-                fb.Text(0, y, ">");
-                fb.Rect(6, y - 2, 120, 11, true);
-            }
-            else
-                fb.InvertRect(0, y - 2, 128, 11);
-        }
     }
 }
 

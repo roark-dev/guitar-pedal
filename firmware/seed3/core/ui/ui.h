@@ -6,10 +6,10 @@
 // Navigation (the phone is primary, this is the fallback):
 //   Home        short push: BYPASS_TAP mode -> effect list for slot A;
 //                           AB mode         -> tap tempo (PROTOCOL.md)
-//               long push : next page (Home -> List A -> List B -> Map -> Home)
+//               long push : next page (Home -> List A -> List B -> Settings -> Home)
 //   Effect list rotate: move cursor; short push: load it and return Home
-//   Knob map    rotate: choose knob; short push: edit; rotate: choose target
-//               ("-", A params, B params); short push: apply, back to row
+//   (Knob mapping is configured from the phone app only — Ben's decision
+//    2026-12-28; the Home screen shows the current map read-only.)
 //   Settings    rotate: choose row; push: toggle footswitch mode / request
 //               "Update firmware (USB)" (push twice: the second push confirms);
 //               rows also show CPU load, link and firmware version
@@ -27,7 +27,6 @@ enum class Screen : uint8_t
 {
     Home,
     EffectList,
-    Mapping,
     Settings,
     Tuner,
 };
@@ -59,20 +58,15 @@ class Ui
     }
     int    ListSlot() const { return list_slot_; }
     int    Cursor() const { return cursor_; }
-    bool   Editing() const { return editing_; }
 
   private:
     void RenderHome(Framebuffer& fb, uint32_t now_ms);
     void RenderList(Framebuffer& fb);
-    void RenderMapping(Framebuffer& fb);
     void RenderSettings(Framebuffer& fb);
     void RenderTuner(Framebuffer& fb);
     void GoHome();
     int  ListCount() const;                      // effects available (built-ins + customs)
     int  ListIdAt(int index) const;              // effect id at list index
-    int  TargetCount() const;                    // "-" + A params + B params
-    KnobMap TargetAt(int index) const;
-    int  TargetIndexOf(KnobMap m) const;
     void Touch(uint32_t now_ms) { last_input_ms_ = now_ms; }
 
     Pedal&   pedal_;
@@ -80,8 +74,6 @@ class Ui
     int      list_slot_     = 0;
     int      cursor_        = 0;
     int      scroll_        = 0;
-    bool     editing_       = false;
-    int      edit_target_   = 0;
     uint32_t last_input_ms_ = 0;
     bool     confirm_dfu_   = false;
     bool     bootloader_request_ = false;

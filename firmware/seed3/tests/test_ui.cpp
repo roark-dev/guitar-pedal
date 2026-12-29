@@ -162,15 +162,6 @@ TEST_CASE("renders every screen to PNG")
     rig.ui.OnEncoder(2, rig.now);
     rig.Save("effect-list-b");
 
-    // Mapping page, editing knob 2
-    rig.ui.OnLongPush(rig.now);
-    CHECK(rig.ui.Current() == Screen::Mapping);
-    rig.ui.OnEncoder(1, rig.now);
-    rig.ui.OnPush(rig.now);
-    CHECK(rig.ui.Editing());
-    rig.ui.OnEncoder(3, rig.now);
-    rig.Save("mapping-editing");
-
     // Settings page: mode toggle, CPU readout, firmware update confirm flow
     rig.ui.OnLongPush(rig.now);
     CHECK(rig.ui.Current() == Screen::Settings);
@@ -207,7 +198,7 @@ TEST_CASE("renders every screen to PNG")
     CHECK(rig.ui.Current() == Screen::Home);
 }
 
-TEST_CASE("encoder navigation: select an effect, map a knob, idle timeout")
+TEST_CASE("encoder navigation: select an effect, page cycle, idle timeout")
 {
     Rig rig;
     rig.ui.OnPush(rig.now); // list A, cursor on Delay (index 1)
@@ -229,39 +220,23 @@ TEST_CASE("encoder navigation: select an effect, map a knob, idle timeout")
     CHECK(rig.ui.Current() == Screen::Home);
     CHECK(rig.pedal.SlotFx(0) == 3);
 
-    // mapping: knob 1 -> "-" (target index 0)
+    // long-push page cycle: Home -> List A -> List B -> Settings -> Home
+    // (no knob-map editor: mapping is configured from the phone app)
     rig.ui.OnLongPush(rig.now);
+    CHECK(rig.ui.Current() == Screen::EffectList);
+    CHECK(rig.ui.ListSlot() == 0);
     rig.ui.OnLongPush(rig.now);
-    rig.ui.OnLongPush(rig.now);
-    CHECK(rig.ui.Current() == Screen::Mapping);
+    CHECK(rig.ui.Current() == Screen::EffectList);
+    CHECK(rig.ui.ListSlot() == 1);
     rig.ui.OnLongPush(rig.now);
     CHECK(rig.ui.Current() == Screen::Settings);
     rig.ui.OnLongPush(rig.now);
     CHECK(rig.ui.Current() == Screen::Home);
-    rig.ui.OnLongPush(rig.now);
-    rig.ui.OnLongPush(rig.now);
-    rig.ui.OnLongPush(rig.now);
-    CHECK(rig.ui.Current() == Screen::Mapping);
-    rig.ui.OnPush(rig.now);                       // edit knob 1
-    rig.ui.OnEncoder(-rig.ui.Cursor() - 1, rig.now); // whatever: go to index 0 by wrapping below
-    for(int i = 0; i < 10 && rig.ui.Editing(); i++)
-    {
-        // rotate until target "-" (index 0): we detect by applying and checking
-        rig.ui.OnEncoder(-1, rig.now);
-    }
-    // apply current candidate and check it is a legal map
-    rig.ui.OnPush(rig.now);
-    CHECK_FALSE(rig.ui.Editing());
-    KnobMap m = rig.pedal.Knobs().MapOf(0);
-    if(m.Assigned())
-    {
-        CHECK(m.slot >= 0);
-        CHECK(m.param < rig.pedal.Ctl(m.slot)->NumParams());
-    }
+    // the map set over the protocol is what the Home screen shows
+    rig.Line("MAP 1 0 2");
+    CHECK(rig.pedal.Knobs().MapOf(0).param == 2);
 
     // AB mode: push on Home taps tempo instead of opening the list
-    rig.ui.OnLongPush(rig.now); // Mapping -> Settings
-    rig.ui.OnLongPush(rig.now); // Settings -> Home
     CHECK(rig.ui.Current() == Screen::Home);
     rig.Line("SWMODE AB");
     rig.sink.out.clear();

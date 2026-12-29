@@ -81,7 +81,7 @@ timing, so follow the order:
    After this the Seed's user LED pulses for 2 s at every power-up while the bootloader
    waits for DFU, then it starts the app.
 2. **Every firmware update.** Either
-   - from the pedal: encoder long-push to the **Settings** page → *Update firmware (USB)* →
+   - from the pedal: encoder long-push three times to the **Settings** page → *Update firmware (USB)* →
      push twice. The OLED says "USB UPDATE MODE" and the bootloader waits indefinitely; or
    - tap RESET and act within the 2 s window.
    Then:

@@ -49,7 +49,7 @@ Pin numbers refer to `hardware/PINMAP.md` v1.
 |---|---|---|---|
 | 4.1 | Power up. | Home screen: `A Delay`, `B -`, four knob cells. | Blank: VCC must be 3V3D (pin 38) per PINMAP v1; check RES on D11 (not D12 as in v0) and DC on D9 (not D11). Garbage/offset: the module is wired for I2C — it needs the SPI solder-jumper configuration. |
 | 4.2 | Push the encoder, turn it, push again. | Effect list for slot A; selection loads the effect; Home shows the new name. | Turning does nothing: swap A/B encoder wires if the direction is wrong; if neither turn registers, check the encoder common is on GND. |
-| 4.3 | Long-push the encoder (0.6 s) repeatedly. | Pages cycle: list A → list B → knob map → Home. | — |
+| 4.3 | Long-push the encoder (0.6 s) repeatedly. | Pages cycle: list A → list B → Settings → Home. (Knob mapping is done from the phone app; the Home cells show the current map read-only.) | — |
 
 ## 5. ESP32-C3 link (do `esp32c3/TEST-WITH-NRF-CONNECT.md` first)
 

@@ -11,7 +11,7 @@ public enum GraphExamples {
     private static func s(_ v: String) -> G.ParamValue { .string(v) }
 
     /// The example from EFFECT_GRAPH.md: chorus into a dark hall.
-    public static let wobbleVerb = G(
+    public static let wobbleVerb: EffectGraph = G(
         id: UUID(uuidString: "6F1C2D3E-0000-4000-8000-000000000001")!,
         name: "WobbleVerb",
         title: "Wobble Verb",
@@ -43,7 +43,7 @@ public enum GraphExamples {
     )
 
     /// Classic amplitude tremolo: gain modulated by an LFO.
-    public static let tremolo = G(
+    public static let tremolo: EffectGraph = G(
         id: UUID(uuidString: "6F1C2D3E-0000-4000-8000-000000000002")!,
         name: "Trem",
         title: "Tremolo",
@@ -68,7 +68,7 @@ public enum GraphExamples {
     )
 
     /// Envelope follower sweeping a band-pass filter.
-    public static let autoWah = G(
+    public static let autoWah: EffectGraph = G(
         id: UUID(uuidString: "6F1C2D3E-0000-4000-8000-000000000003")!,
         name: "AutoWah",
         title: "Auto Wah",
@@ -95,7 +95,7 @@ public enum GraphExamples {
     )
 
     /// Short single-repeat delay.
-    public static let slapback = G(
+    public static let slapback: EffectGraph = G(
         id: UUID(uuidString: "6F1C2D3E-0000-4000-8000-000000000004")!,
         name: "Slapback",
         title: "Slapback Delay",

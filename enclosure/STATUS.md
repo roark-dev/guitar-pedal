@@ -1,12 +1,73 @@
-# Enclosure — STATUS (checkpoint, in progress)
+# Enclosure — STATUS
 
-Artifact (3D Builds): https://claude.ai/artifact/3popbcx96Bp5JgBc7n8J2v
-Artifact slug: 16df16b8-766f-4f8c-b802-8efb9168113b
+**Model (3D Builds artifact):** https://claude.ai/artifact/3popbcx96Bp5JgBc7n8J2v
+Artifact slug `16df16b8-766f-4f8c-b802-8efb9168113b`, saved version `1798513879-7430`.
+Partdown sources are mirrored locally in `/mnt/user-data/outputs/artifacts/16df16b8-766f-4f8c-b802-8efb9168113b/project/` (main.asm, base.part, lid.part, gauge.part + 13 bought-part files, two stress tests, Try it tab, saved views).
+
+## Chunk status
 
 | Chunk | Status |
 |---|---|
-| 0 DIMENSIONS.md | pending |
-| 1 Parametric model | started — artifact created, kernel download next |
-| 2 Hole-gauge plate | pending |
-| 3 Exports + PRINT.md | pending |
+| 0 DIMENSIONS.md | **done** — every size with source + 16-item MUST-MEASURE table |
+| 1 Parametric model | **done** — base, lid, gauge + all hardware as bought parts (34 bodies). Option B default (4 knobs, 175 × 105 × 55). `layout = 0` → Option A (150, 3 knobs), `option_c = 1` → encoder in the knob row. Exact checks pass: no collisions, Seed3→pot bodies 14.9 mm, min walls, part widths ≤ 180. Saved views: Exploded, Inside lid-off, Section at knobs. Try it scene (stomp / tap / cable tug). Two stress tests saved as tabs |
+| 2 Hole-gauge plate | **done** — 70 × 45 × 3, holes 7/8/9.5/12 (+clr), Ø3.4, Ø2.0 pilot, two insert bosses, engraved labels; `exports/gauge.stl` + `.step`; in the assembly in front of the pedal and on plate 2 of the 3MF |
+| 3 Exports + PRINT.md | **done** — `exports/`: base/lid/gauge `.step` + `.stl`, `pedal_assembly.step` (everything, for Fusion), `pedal_prints_bambu-plate-1.3mf` (base + lid with per-part settings) and `-plate-2.3mf` (gauge). PRINT.md written |
 | 4 STATUS.md | this file |
+| Safety check | done by me (no reviewer agent allowed in this run). Findings below. `risks: []`, `couldInjure: true` |
+
+## Decisions and assumptions (recorded, all parametric)
+
+1. **Layout** per Ben's Option B mockup, coordinates kept in panel terms (`pot_row_y`, `fs_row_y`, `oled_top`, …) so they read like the mockup. Switch/LED/encoder insets follow `layout` (A: 38/58/22, B: 45/65/25).
+2. **Lid 4 mm, printed solid**, not 3 mm: the first stress run at 25 % infill failed a stomp by 2.5×; 4 mm solid is ~2.4× stiffer than 3 mm and still passes the thread lengths with 1.5 mm pockets at pots/encoder (2.5 mm panel) and 1 mm at LEDs (3 mm panel). Footswitch zone unpocketed (4 mm).
+3. **Lid screws from the top**, countersunk M3 × 10 into heat-set inserts in corner posts of the base. Reasons: Ben will open it often during development (no peeling feet), posts print as part of the base walls open-side up, flush heads at the corners read as deliberate hardware. (Screws-from-below would hide heads but needs 44 mm posts hanging from the lid and feet over the screws.)
+4. **Lid sits inside a 1.5 × 1.5 mm lip** (rebate) and stands 2.5 mm proud with a 1.5 mm chamfer → the "slight step" look; 0.2 mm gap per side.
+5. **Stomp load path** (added after testing): 5 mm underside pad across the switch zone with a 1.5 mm root fillet; three Ø8 posts from the floor under the switch row; a cradle tube under each footswitch body (OD 26 / ID 19, slot toward the board) that takes over after 0.3 mm of lid flex. Cradle height = `fs_body_h` (25, **measure**) − 0.3.
+6. **Jacks at Z 30** so their bodies pass under the pot bodies (≥ 42.5) and over the board edge: input right wall, output + out 2 left wall, DC centred on the far wall, expression at X +40 on the far wall (kept away from the ESP32 corner).
+7. **Board** 90 × 70 centred at Y +11 (front edge 2.5 mm behind the switch bodies), **Seed3 centre-front** under the knob row (14.9 mm clearance to pot bodies), **ESP32 rear-left** with its antenna end toward the plastic far wall; nearest metal is the output jack body 20 mm away and 10 mm lower.
+8. **Standoffs Ø8** (not 7) for a 2 mm wall around the Ø4.0 insert hole. Insert holes 4.0 × 6.5 everywhere.
+9. **OLED**: window = active area + 0.5 mm per side with a 0.8 mm chamfer; glass recess = window + 1 mm per side × 2.1 deep (glass assumed 2.0 above the PCB, so it sits 1.9 mm below the lid top); module held by M2.5 self-tappers in Ø2.0 pilots on the 56.5 × 34.5 pattern. The web between a pilot hole and the recess is **1.0 mm** at these guesses. If the real module's holes fall under the glass, fallback = a printed clip frame on two M3 insert bosses beside the module (not modelled).
+10. Colours: teal PETG box, cream knobs, chrome bezels — placeholders for Ben.
+11. Feet: Ø1.5 × 0.4 dimples mark the 12.7 mm bumper centres (a recess would bridge over the bed); feet are stick-on.
+12. Badge recess and pot anti-rotation holes are in the lid file but suppressed (`//off`).
+
+## Checks run
+
+- `no_collisions`, `clearance(seed, lid) ≥ 12` (19.7), `clearance(seed, pots) ≥ 12` (14.9), base `min_wall ≥ 1.4` (1.5 = lip), lid `min_wall ≥ 0.9` (1.0 = pilot-to-recess web), `size.x ≤ 180` (175 / 171.6) — all PASS.
+- Supports: none needed for base (open side up), lid (face down), gauge (flat).
+- Variants built clean: Option A (150, 32 bodies), Option C.
+- Try it: pedal stays upright under a 15 kg stomp readout; a 4 N cable tug walks it 40 mm (it is 521 g) → tell Ben: velcro / pedalboard.
+- Stress (lid as printed, PETG solid, target ×2 chosen before solving): **40 kg stomp → factor 1.49, 0.37 mm** (deflection within 0.5); **100 kg stomp → factor 0.60, 0.92 mm**. Both tabs say "Too weak" against the ×2 target; weakest at the pad's front corner beside a switch. The cradles (meant to cap what the lid carries) cannot be credited by a single-part test. Options if Ben stomps hard: 22–25 mm OD × 1.5 mm steel washer under each footswitch nut, or PETG-CF/PC for the lid.
+
+## Safety review (my pass; a fresh reviewer may find more)
+
+- Electrical: 9 V DC only, no mains, low energy; plastic box gives no shielding (hum, not safety). Nothing to change in the enclosure.
+- **Thermal (flag for electrical):** the PINMAP's 7805 feeding the ESP32 from 9 V dissipates ~0.4 W average, ~1.2 W on radio bursts, in a closed PETG box with no vents. PETG softens around 75–80 °C. Keep the regulator ≥ 5 mm from walls with a clip-on heatsink, or use a small buck module. If a vent is wanted, slots on the far wall are a two-line edit; none drawn.
+- Mechanical: a full-weight stomp may yield the lid around a switch (above). A cracked PETG lid leaves sharp edges and exposes 9 V wiring — nuisance, not injury. All outer edges chamfered/filleted; screw tips end inside the posts.
+- Stability/use: light pedal walks under cable pull; screen glass can be hit by a slipped boot (window is 33 mm from the switches, as on commercial screen pedals).
+- Build: soldering-iron inserts (burns), drilling the perfboard — covered in PRINT.md.
+This check can miss things; someone qualified should look the design over before it is used.
+
+## Questions
+
+**For the electrical agent**
+1. Final jack count: is output 2 really wanted (left wall, 68.5 mm from the far edge)? Expression jack stays on the far wall at X +40? Removing either = delete one hole line + one `use` line.
+2. Panel thickness limits you can accept: 2.5 mm at pots/encoder (6.5 / 7 mm bushings), 4 mm at footswitches (needs ≥ 9 mm of thread), 3 mm at LED bezels, 3 mm walls at jacks and DC. Confirm the actual parts match.
+3. 7805 heat as above — buck module or heatsink? Any vent requirement?
+4. Where do the OLED header and the Seed3 USB-C need access? No USB cut-out is drawn (programming with the lid off assumed).
+5. Perfboard corner holes 4 mm in from the edges are hand-drilled — OK?
+
+**For Ben**
+1. Option B (4 knobs) is the default now; A and C remain one-line switches. Confirm B is final before the lid print.
+2. Knob style/colour (cream drawn) and whether the LEDs should be inboard (as drawn, 20 mm from the switches) — an LED ring look later would change the lid pockets.
+3. Teal placeholder colour; textured-PEI top finish assumed.
+4. Please run the MUST-MEASURE list (below) with calipers before the final prints; the gauge plate first.
+
+## MUST-MEASURE (short form; full table with params in DIMENSIONS.md §6)
+
+1. Gauge plate fit on your printer → `clr`. 2. Insert OD/length → `insert_d`. 3. Pot bushing length/Ø, body Ø/depth. 4. Pot anti-rotation tab. 5. Shaft lengths (pot, encoder) vs knob bore. 6. Encoder body/bushing. 7. **OLED**: PCB, glass outline + thickness above PCB, hole pattern/Ø, header side and pin length. 8. **Footswitch**: thread length, nut, body Ø and **depth** (cradle height). 9. LED bezel thread/nut. 10. Jack body length/W/H and thread. 11. DC-099 thread Ø (11 vs 12) and body. 12. Seed3 height in sockets. 13. ESP32 height. 14. Perfboard size and hole positions. 15. Knob Ø/skirt/bore. 16. Printed lid thickness at pockets after the first print.
+
+## Blocked / not done
+
+- No reviewer sub-agent for the safety check (agents disallowed in this run) — done as a self-review.
+- Build it has the print files but no written assembly steps (PRINT.md carries them).
+- The stress tests do not meet the ×2 target I set; reported as-is rather than loosened.

@@ -1,0 +1,51 @@
+BT-pedal AFE -- 03 bias references: PSRR from the +9 V rail to VBIAS_IN, VBIAS_OUT, and to the audio outputs
+* Run:  ngspice -b 03_bias_psrr.cir
+.include afe_common.inc
+
+* quiet signal sources; 1 V AC ripple injected on the +9 V rail via V9 (altered below)
+Vin JACK_IN 0 DC 0 AC 0
+Vcodec CODEC_SRC 0 DC 0 AC 0
+Rcodec CODEC_SRC SEED_OUT {RSEEDOUT}
+RL  JACK_OUT 0 {RLOAD}
+CL  JACK_OUT 0 {CLOAD}
+
+* Optional buffered VBIAS_OUT (spare half U3A) -- a copy of the output stage (U2B
+* position) fed from it, so the two can be compared on the same run.
+XU3A VBIAS_OUT VBIAS_OUT_B P9V 0 VBIAS_OUT_B TL072
+C32 OINB SEED_OUT 10u
+R27  OINB INNB 10k
+R28 INNB OUTBB 10k
+XU2B VBIAS_OUT_B INNB P9V 0 OUTBB TL072
+R29 OUTBB OCB 100
+C34 OCB JACK_OUT_B 10u
+R30 JACK_OUT_B 0 100k
+RLB  JACK_OUT_B 0 {RLOAD}
+
+.control
+set wr_singlescale
+set wr_vecnames
+set filetype=ascii
+
+alter @v9[acmag] = 1
+ac dec 40 0.1 1meg
+let psrr_vdiv_in   = db(v(VDIV_IN))
+let psrr_vbias_in  = db(v(VBIAS_IN))
+let psrr_vbias_out = db(v(VBIAS_OUT))
+let psrr_vbias_out_buf = db(v(VBIAS_OUT_B))
+let psrr_seed_in   = db(v(SEED_IN))
+let psrr_jack_out  = db(v(JACK_OUT))
+let psrr_jack_out_buf = db(v(JACK_OUT_B))
+wrdata out/03_psrr.txt psrr_vdiv_in psrr_vbias_in psrr_vbias_out psrr_vbias_out_buf psrr_seed_in psrr_jack_out psrr_jack_out_buf
+
+* time domain: 100 Hz, 50 mVpp ripple (a poor SMPS pedal supply) on the rail
+alter @v9[acmag] = 0
+alter @v9[sin] = [ 8.6 0.025 100 ]
+tran 20u 60m 0 10u
+linearize v(P9V) v(VBIAS_IN) v(VBIAS_OUT) v(SEED_IN) v(JACK_OUT)
+wrdata out/03_ripple_tran.txt v(P9V) v(VBIAS_IN) v(VBIAS_OUT) v(SEED_IN) v(JACK_OUT)
+
+* (power-up settling is computed analytically in ANALOG.md: the TI Boyle macromodel
+*  does not converge from a 0 V supply, so no SPICE run for it.)
+quit
+.endc
+.end

@@ -1,0 +1,56 @@
+BT-pedal AFE -- 01 input stage: jack -> TL072 buffer (x1.21) -> clamps -> Seed3 audio in
+* Run:  ngspice -b 01_input_stage.cir   (from hardware/spice/)
+* Outputs in out/01_*.txt, plotted by plot_results.py
+.include afe_common.inc
+
+* guitar / phone source on the input jack (ideal; a real pickup is ~10k + henries, see ANALOG.md)
+Vin JACK_IN 0 DC 0 AC 1 SIN(0 1.0 1k)
+
+* codec output model so the shared include has a complete circuit (unused here)
+Vcodec CODEC_SRC 0 DC 0 AC 0
+Rcodec CODEC_SRC SEED_OUT {RSEEDOUT}
+RL  JACK_OUT 0 {RLOAD}
+CL  JACK_OUT 0 {CLOAD}
+
+.options reltol=1e-5 abstol=1e-12 vntol=1e-8 chgtol=1e-16 gmin=1e-13 itl4=200
+
+.control
+set wr_singlescale
+set wr_vecnames
+set filetype=ascii
+
+* ---- DC operating point -------------------------------------------------
+op
+echo "=== 01 DC operating point ===" > out/01_op.txt
+print v(P9V) v(VDIV_IN) v(VBIAS_IN) v(INP) v(OUTA) v(CIN) v(SEED_IN) v(VBIAS_OUT) >> out/01_op.txt
+print i(v9) >> out/01_op.txt
+
+* ---- AC: gain jack->Seed pin, input impedance ------------------------------
+ac dec 40 0.1 10meg
+let gain_db = db(v(SEED_IN))
+let gain_ph = ph(v(SEED_IN))*180/pi
+let zin     = -1/i(vin)
+let zin_mag = mag(zin)
+let zin_ph  = ph(zin)*180/pi
+let gopa_db = db(v(OUTA))
+wrdata out/01_ac.txt gain_db gain_ph zin_mag zin_ph gopa_db
+
+* ---- Transient: THD and clipping onset vs input amplitude ------------------
+foreach amp 0.1 0.3 0.5 0.75 1.0 1.25 1.5 1.6 1.75 2.0 2.5 3.0
+  alter @vin[sin] = [ 0 $amp 1k ]
+  tran 2u 24m 0 1u
+  linearize v(JACK_IN) v(INP) v(OUTA) v(SEED_IN)
+  wrdata out/01_tran_{$amp}.txt v(JACK_IN) v(INP) v(OUTA) v(SEED_IN)
+end
+
+* ---- Transient: 20 kHz full-level to show slew/HF behaviour ----------------
+alter @vin[sin] = [ 0 1.0 20k ]
+tran 0.1u 1m 0 0.05u
+linearize v(JACK_IN) v(SEED_IN)
+wrdata out/01_tran_20k.txt v(JACK_IN) v(SEED_IN)
+
+* ---- Power-up pop: how long until SEED_IN settles after switch-on ---------
+alter @vin[sin] = [ 0 0 1k ]
+quit
+.endc
+.end

@@ -1,0 +1,50 @@
+BT-pedal AFE -- 04 pass-through: jack in -> input stage -> [Seed3 modelled as unity] -> output stage -> jack out
+* Run:  ngspice -b 04_passthrough.cir
+* This is exactly what BREADBOARD.md stage D measures with the pass-through firmware.
+.include afe_common.inc
+
+* source on the input jack: phone headphone output (~0.3 Vrms) or guitar
+Vin JACK_IN 0 DC 0 AC 1 SIN(0 0.424 1k)
+
+* Seed3 = ideal unity gain (digital pass-through), AC-coupled in, 100R out, 0 V DC out.
+* The codec's own high-pass/anti-alias filters are not modelled.
+Eseed CODEC_SRC 0 SEED_IN 0 1
+Rcodec CODEC_SRC SEED_OUT {RSEEDOUT}
+
+RL  JACK_OUT 0 {RLOAD}
+CL  JACK_OUT 0 {CLOAD}
+
+.options reltol=1e-5 abstol=1e-12 vntol=1e-8 chgtol=1e-16 gmin=1e-13 itl4=200
+
+.control
+set wr_singlescale
+set wr_vecnames
+set filetype=ascii
+
+op
+echo "=== 04 DC operating point ===" > out/04_op.txt
+print v(VBIAS_IN) v(OUTA) v(SEED_IN) v(SEED_OUT) v(VBIAS_OUT) v(OUTB) v(JACK_OUT) >> out/04_op.txt
+
+ac dec 40 0.1 10meg
+let g_total_db = db(v(JACK_OUT))
+let g_total_ph = ph(v(JACK_OUT))*180/pi
+let g_in_db    = db(v(SEED_IN))
+wrdata out/04_ac.txt g_total_db g_total_ph g_in_db
+
+* 1 kHz at phone level (0.3 Vrms = 0.424 Vpk) and at hot-guitar level (1 Vpk)
+foreach amp 0.1 0.424 1.0
+  alter @vin[sin] = [ 0 $amp 1k ]
+  tran 2u 24m 0 1u
+  linearize v(JACK_IN) v(SEED_IN) v(JACK_OUT)
+  wrdata out/04_tran_{$amp}.txt v(JACK_IN) v(SEED_IN) v(JACK_OUT)
+end
+
+* 100 Hz and 10 kHz at 0.424 Vpk for the multimeter table (DMM AC range is only
+* accurate ~40 Hz - 1 kHz on cheap meters; see BREADBOARD.md)
+alter @vin[sin] = [ 0 0.424 100 ]
+tran 20u 100m 0 10u
+linearize v(JACK_IN) v(SEED_IN) v(JACK_OUT)
+wrdata out/04_tran_100Hz.txt v(JACK_IN) v(SEED_IN) v(JACK_OUT)
+quit
+.endc
+.end

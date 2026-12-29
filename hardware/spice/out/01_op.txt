@@ -1,0 +1,10 @@
+=== 01 DC operating point ===
+v(p9v) = 8.600000e+00
+v(vdiv_in) = 5.155313e+00
+v(vbias_in) = 5.155297e+00
+v(inp) = 5.155266e+00
+v(outa) = 5.155240e+00
+v(cin) = 1.650000e+00
+v(seed_in) = 1.650000e+00
+v(vbias_out) = 4.300000e+00
+i(v9) = -1.30540e-02

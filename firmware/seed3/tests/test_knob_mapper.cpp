@@ -1,6 +1,7 @@
 #include "doctest.h"
 #include "knob_mapper.h"
-#include "effects.h"
+#include "effect_bank.h"
+#include "test_util.h"
 #include <cstdint>
 
 using namespace btp;
@@ -9,7 +10,7 @@ TEST_SUITE_BEGIN("knobs");
 
 namespace
 {
-struct Rng
+struct NoiseRng
 {
     uint32_t s = 0xC0FFEEu;
     float    Unit()
@@ -18,140 +19,155 @@ struct Rng
         return (s >> 8) / 16777216.f;
     }
 };
+
+struct TwoSlots
+{
+    RamGraphStore  store;
+    EffectBank     bank;
+    TestPools      pa, pb;
+    GraphInstance  a, b;
+    GraphInstance* slots[kNumSlots] = {&a, &b};
+    TwoSlots(int fxa, int fxb)
+    {
+        REQUIRE(bank.Init(&store));
+        a.BindPools(pa.pools);
+        b.BindPools(pb.pools);
+        if(fxa)
+            REQUIRE(a.Compile(*bank.Desc(fxa), kSampleRate));
+        else
+            a.CompileEmpty(kSampleRate);
+        if(fxb)
+            REQUIRE(b.Compile(*bank.Desc(fxb), kSampleRate));
+        else
+            b.CompileEmpty(kSampleRate);
+    }
+};
 } // namespace
 
-TEST_CASE("loading an effect adopts its default map and applies knob positions")
+TEST_CASE("default map rule")
 {
-    DelayFx    fx;
-    KnobMapper km;
-    fx.Init(kSampleRate);
-    float raw[kMaxKnobs] = {0.1f, 0.2f, 0.3f, 0.4f};
-    km.Update(raw, fx); // prime
-    km.LoadDefaults(fx);
-    CHECK(km.MapOf(0) == DelayFx::kTime);
-    CHECK(km.MapOf(1) == DelayFx::kFeedback);
-    CHECK(km.MapOf(2) == DelayFx::kMix);
-    CHECK(km.MapOf(3) == -1); // only 3 knobs fitted
-    CHECK(fx.GetParam(DelayFx::kTime) == doctest::Approx(0.1f));
-    CHECK(fx.GetParam(DelayFx::kFeedback) == doctest::Approx(0.2f));
-    CHECK(fx.GetParam(DelayFx::kMix) == doctest::Approx(0.3f));
+    KnobMap m[kMaxKnobs];
+    KnobMapper::DefaultMap(4, 0, m);
+    CHECK((m[0].slot == 0 && m[0].param == 0));
+    CHECK((m[3].slot == 0 && m[3].param == 3));
+    KnobMapper::DefaultMap(0, 3, m);
+    CHECK((m[0].slot == 1 && m[0].param == 0));
+    CHECK((m[2].slot == 1 && m[2].param == 2));
+    CHECK_FALSE(m[3].Assigned());
+    KnobMapper::DefaultMap(4, 4, m);
+    CHECK((m[0].slot == 0 && m[0].param == 0));
+    CHECK((m[2].slot == 0 && m[2].param == 2));
+    CHECK((m[3].slot == 1 && m[3].param == 0));
+    KnobMapper::DefaultMap(2, 4, m);
+    CHECK((m[1].slot == 0 && m[1].param == 1));
+    CHECK_FALSE(m[2].Assigned());
+    CHECK((m[3].slot == 1 && m[3].param == 0));
+    KnobMapper::DefaultMap(0, 0, m);
+    for(int k = 0; k < kMaxKnobs; k++)
+        CHECK_FALSE(m[k].Assigned());
 }
 
-TEST_CASE("Map validates ranges and applies immediately (no soft takeover)")
+TEST_CASE("setting a map applies the current knob positions (no soft takeover)")
 {
-    DelayFx    fx;
+    TwoSlots   ts(1, 3);
     KnobMapper km;
-    fx.Init(kSampleRate);
-    float raw[kMaxKnobs] = {0.9f, 0.5f, 0.5f, 0.5f};
-    km.Update(raw, fx);
-    km.LoadDefaults(fx);
-    CHECK(km.Map(0, DelayFx::kMix, fx));
-    CHECK(fx.GetParam(DelayFx::kMix) == doctest::Approx(0.9f)); // knob 0 position, right away
-    CHECK(km.MapOf(0) == DelayFx::kMix);
-    CHECK(km.Map(1, -1, fx)); // unassign is legal
-    CHECK(km.MapOf(1) == -1);
-    CHECK_FALSE(km.Map(0, DelayFx::kNumParams, fx)); // NOPARAM
-    CHECK_FALSE(km.Map(0, -2, fx));
-    CHECK_FALSE(km.Map(3, 0, fx)); // 4th knob not fitted
-    CHECK_FALSE(km.Map(-1, 0, fx));
-    km.SetKnobCount(4);
-    CHECK(km.Map(3, 0, fx));
-}
-
-TEST_CASE("unmapped knobs leave the parameter at its default")
-{
-    TremoloFx  fx;
-    KnobMapper km;
-    fx.Init(kSampleRate);
-    float raw[kMaxKnobs] = {0.5f, 0.5f, 0.5f, 0.5f};
-    km.Update(raw, fx);
-    km.LoadDefaults(fx);
-    km.Map(2, -1, fx);
-    fx.ResetParams();
-    raw[2] = 0.99f;
+    float      raw[kMaxKnobs] = {0.1f, 0.2f, 0.3f, 0.4f};
+    km.Update(raw, ts.slots); // prime
+    KnobMap m[kMaxKnobs];
+    KnobMapper::DefaultMap(4, 4, m);
+    km.SetMap(m, ts.slots);
+    CHECK(ts.a.GetParam(0) == doctest::Approx(0.1f));
+    CHECK(ts.a.GetParam(1) == doctest::Approx(0.2f));
+    CHECK(ts.a.GetParam(2) == doctest::Approx(0.3f));
+    CHECK(ts.b.GetParam(0) == doctest::Approx(0.4f));
+    // remap knob 1 to B Mix: B Mix jumps to 0.1 at once
+    km.Map(0, KnobMap{1, 2}, ts.slots);
+    CHECK(ts.b.GetParam(2) == doctest::Approx(0.1f));
+    // unassigned knob leaves the param alone
+    km.Map(3, KnobMap{-1, -1}, ts.slots);
+    raw[3] = 0.99f;
     for(int i = 0; i < 100; i++)
-        km.Update(raw, fx);
-    CHECK(fx.GetParam(TremoloFx::kShape) == doctest::Approx(fx.ParamAt(TremoloFx::kShape).def));
+        km.Update(raw, ts.slots);
+    CHECK(ts.b.GetParam(0) == doctest::Approx(0.4f));
 }
 
 TEST_CASE("ADC noise below the hysteresis band produces no events")
 {
-    DelayFx    fx;
+    TwoSlots   ts(1, 0);
     KnobMapper km;
-    fx.Init(kSampleRate);
-    Rng   rng;
-    float raw[kMaxKnobs] = {0.5f, 0.5f, 0.5f, 0.5f};
-    km.Update(raw, fx);
-    km.LoadDefaults(fx);
-    // settle
+    NoiseRng   rng;
+    float      raw[kMaxKnobs] = {0.5f, 0.5f, 0.5f, 0.5f};
+    km.Update(raw, ts.slots);
     for(int i = 0; i < 200; i++)
-        km.Update(raw, fx);
-    // +/- 2 LSB of a 12-bit ADC = +/- 0.0005
+        km.Update(raw, ts.slots);
     int events = 0;
     for(int i = 0; i < 5000; i++)
     {
-        for(int k = 0; k < 3; k++)
-            raw[k] = 0.5f + (rng.Unit() - 0.5f) * 0.002f;
-        if(km.Update(raw, fx))
+        for(int k = 0; k < kKnobCount; k++)
+            raw[k] = 0.5f + (rng.Unit() - 0.5f) * 0.002f; // +/- 2 LSB of 12 bits
+        if(km.Update(raw, ts.slots))
             events++;
     }
     CHECK(events == 0);
     CHECK(km.Value(0) == 500);
 }
 
-TEST_CASE("a real knob move is tracked, smoothed and reaches the end stops exactly")
+TEST_CASE("a real knob move is tracked, smoothed, snaps when settled, and reaches the end stops")
 {
-    DelayFx    fx;
+    TwoSlots   ts(1, 0);
     KnobMapper km;
-    fx.Init(kSampleRate);
-    float raw[kMaxKnobs] = {0.f, 0.f, 0.f, 0.f};
-    km.Update(raw, fx);
-    km.LoadDefaults(fx);
+    float      raw[kMaxKnobs] = {0.f, 0.f, 0.f, 0.f};
+    km.Update(raw, ts.slots);
+    KnobMap m[kMaxKnobs];
+    KnobMapper::DefaultMap(4, 0, m);
+    km.SetMap(m, ts.slots);
     CHECK(km.Value(0) == 0);
-
-    // Sweep knob 0 from 0 to 1 over 500 updates; values must be monotonic.
     int last = 0, events = 0;
     for(int i = 1; i <= 500; i++)
     {
         raw[0] = i / 500.f;
-        if(km.Update(raw, fx) & 1u)
+        if(km.Update(raw, ts.slots) & 1u)
         {
             events++;
             CHECK(km.Value(0) >= last);
             last = km.Value(0);
         }
     }
-    // Hold at 1.0; the smoother must land exactly on 1000 (end stop rule).
     for(int i = 0; i < 300; i++)
-        km.Update(raw, fx);
+        km.Update(raw, ts.slots);
     CHECK(km.Value(0) == 1000);
-    CHECK(fx.GetParam(DelayFx::kTime) == doctest::Approx(1.f));
-    CHECK(events > 50);  // not stuck
-    CHECK(events < 500); // but hysteresis thins the stream
-    // Back to zero lands on exactly 0.
+    CHECK(ts.a.GetParam(0) == doctest::Approx(1.f));
+    CHECK(events > 50);
+    CHECK(events < 500);
+    // stop at 0.8 exactly: hysteresis alone would park at 798/799, settle-snap lands on 800
+    raw[0] = 0.8f;
+    for(int i = 0; i < 300; i++)
+        km.Update(raw, ts.slots);
+    CHECK(km.Value(0) == 800);
     raw[0] = 0.f;
     for(int i = 0; i < 300; i++)
-        km.Update(raw, fx);
+        km.Update(raw, ts.slots);
     CHECK(km.Value(0) == 0);
 }
 
 TEST_CASE("Update reports a bitmask of changed knobs")
 {
-    DelayFx    fx;
+    TwoSlots   ts(1, 0);
     KnobMapper km;
-    fx.Init(kSampleRate);
-    float raw[kMaxKnobs] = {0.2f, 0.2f, 0.2f, 0.2f};
-    uint32_t first = km.Update(raw, fx); // priming publishes all fitted knobs
-    CHECK(first == 0b111u);
-    km.LoadDefaults(fx);
+    float      raw[kMaxKnobs] = {0.2f, 0.2f, 0.2f, 0.2f};
+    uint32_t   first = km.Update(raw, ts.slots);
+    CHECK(first == 0b1111u);
+    KnobMap m[kMaxKnobs];
+    KnobMapper::DefaultMap(4, 0, m);
+    km.SetMap(m, ts.slots);
     for(int i = 0; i < 100; i++)
-        km.Update(raw, fx);
+        km.Update(raw, ts.slots);
     raw[1] = 0.8f;
-    uint32_t m = 0;
+    uint32_t mask = 0;
     for(int i = 0; i < 100; i++)
-        m |= km.Update(raw, fx);
-    CHECK(m == 0b010u);
-    CHECK(fx.GetParam(DelayFx::kFeedback) == doctest::Approx(0.8f));
+        mask |= km.Update(raw, ts.slots);
+    CHECK(mask == 0b0010u);
+    CHECK(ts.a.GetParam(1) == doctest::Approx(0.8f));
 }
 
 TEST_SUITE_END();

@@ -25,8 +25,8 @@ far end, 40 = GND and 39 = VIN are next to pin 1). Same as every Daisy Seed pino
 |---|---|---|---|---|
 | Footswitch 1 (bypass) | `seed::D0` | PB12 | 1 | SPST momentary to GND. `Switch` class, internal pull-up (STM32 ≈ 40 kΩ). Active low. |
 | Footswitch 2 (tap/aux) | `seed::D1` | PC11 | 2 | as above |
-| LED 1 (bypass, red) | `seed::D2` | PC10 | 3 | GPIO → 1 kΩ → red LED → GND. ≈1.3 mA (see POWER.md). Active high. |
-| LED 2 (tap, blue) | `seed::D3` | PC9 | 4 | GPIO → 220 Ω → blue LED → GND (≈1.8 mA). 1 kΩ works but is dim (≈0.5 mA). Active high. |
+| LED 1 (left, red) | `seed::D2` | PC10 | 3 | GPIO → **680 Ω** → red LED → GND ≈ 1.9 mA. Active high. Both LEDs are sized for the same current (≈2 mA) because the firmware can assign either LED to bypass/tap or to slot A/B state. 1 kΩ (on hand) gives 1.3 mA — usable for bring-up. |
+| LED 2 (right, blue) | `seed::D3` | PC9 | 4 | GPIO → **220 Ω** → blue LED → GND ≈ 2.0 mA. Active high. 1 kΩ gives only ≈0.45 mA (dim, but lights for bring-up). If blue still looks brighter than red at equal current (InGaN LEDs usually do), use 330 Ω. |
 | Encoder A | `seed::D4` | PC8 | 5 | `Encoder::Init(D4, D5, D6)`; internal pull-ups; common to GND |
 | Encoder B | `seed::D5` | PD2 | 6 | |
 | Encoder push | `seed::D6` | PC12 | 7 | |
@@ -43,11 +43,11 @@ far end, 40 = GND and 39 = VIN are next to pin 1). Same as every Daisy Seed pino
 | Audio Out L | AUDIO_OUT_1 | — | 18 | To output buffer L |
 | Audio Out R | AUDIO_OUT_2 | — | 19 | To output buffer R → second jack (optional; firmware should write `out[1]` = `out[0]` when no stereo effect). |
 | AGND | AGND | — | 20 | Analog ground. Tie to DGND (datasheet Fig 1.1 requires it). |
-| 3V3A | +3V3A | — | 21 | Pot top ends, expression ring (via 1 kΩ), expression tip pull-up (1 MΩ), clamp diode reference. ≈1.3 mA pots + ≤3.3 mA expression. |
+| 3V3A | +3V3A | — | 21 | Pot top ends (4 × 10 kΩ = 1.3 mA), expression ring (via 1 kΩ), expression tip pull-up (1 MΩ), clamp diode reference. ≈1.3 mA pots + ≤3.3 mA expression. |
 | Knob 1 | `seed::D15` / `A0` | PC0 | 22 | 10 kΩ linear, ends to 3V3A/AGND, wiper → pin, 100 nF wiper→AGND. 5 V-tolerant pin. |
 | Knob 2 | `seed::D16` / `A1` | PA3 | 23 | as above. 5 V-tolerant pin. |
 | Knob 3 | `seed::D17` / `A2` | PB1 | 24 | as above. **3.3 V-only pin** (fine: internal pot from 3V3A). |
-| Knob 4 (optional) | `seed::D18` / `A3` | PA7 | 25 | **CHANGED (was expression).** 3.3 V-only pin, fine for an internal pot. |
+| Knob 4 | `seed::D18` / `A3` | PA7 | 25 | **CHANGED (was expression).** Standard part (Ben: four knobs). 3.3 V-only pin, fine for an internal pot from 3V3A. |
 | Expression TIP | `seed::D19` / `A4` | PA6 | 26 | **CHANGED (was knob 4).** Tip → 10 kΩ → pin; 1 MΩ pull-up to 3V3A and 100 nF to AGND at the pin. 5 V-tolerant pin — chosen because the jack is external. |
 | Expression RING sense | `seed::D20` / `A5` | PC1 | 27 | **NEW.** Ring → 10 kΩ → pin; 100 nF to AGND. Ring is also fed from 3V3A through 1 kΩ. 5 V-tolerant pin. Lets firmware read the pedal ratiometrically and detect what is plugged in (see below). |
 | (free) | `D21`…`D28` | — | 28–35 | A6–A8 (pins 28–30) are 3.3 V-only; A9–A11 are 5 V-tolerant. |
@@ -59,7 +59,7 @@ far end, 40 = GND and 39 = VIN are next to pin 1). Same as every Daisy Seed pino
 ADC note for firmware: libDaisy's default sample time is `SPEED_8CYCLES_5`. With a 10 kΩ pot
 (≤2.5 kΩ wiper impedance) plus the 100 nF wiper cap this is fine, but Electrosmith's own
 pedal kit uses `AdcChannelConfig::ConversionSpeed::SPEED_810CYCLES_5`; use that or at least
-`SPEED_64CYCLES_5`. Full-scale is 3V3A, so a pot gives 0 … 65535 (16-bit `GetAdcValue`) /
+`SPEED_64CYCLES_5`. Four pots (A0–A3). Full-scale is 3V3A, so a pot gives 0 … 65535 (16-bit `GetAdcValue`) /
 0.0 … 1.0 (`GetAdcFloat`) end to end.
 
 ## ESP32-C3 Super Mini
@@ -94,6 +94,31 @@ an instant, expose a menu setting `EXP jack: Expression / 1 switch / 2 switches`
 table only as the default guess. Maximum continuous current drawn from 3V3A if a TS plug
 shorts the ring: 3.3 V / 1 kΩ = 3.3 mA.
 
+### Recommended external two-button footswitch wiring (what to tell the user to build/buy)
+
+**Preferred — two switches on a TRS cable (works with any "dual momentary" box such as a
+Boss FS-6 set to momentary, or a DIY box):**
+
+```
+ TRS plug          box
+  TIP   ───────── SW_A (momentary, normally open) ───┐
+  RING  ───────── SW_B (momentary, normally open) ───┤
+  SLEEVE ─────────────────────────────────────────────┘ (common)
+```
+Reading: A pressed → V(A4) 0 V; B pressed → V(A5) 0 V; both independent. No resistors needed in
+the box. Pressing B sinks 3.3 mA from 3V3A through the 1 kΩ — harmless.
+
+**Alternative — single-conductor (TS) cable, resistor ladder on the tip:**
+```
+  TIP ──┬── SW_A ───────────────┬── SLEEVE
+        └── SW_B ── 470 kΩ ─────┘
+```
+With the 1 MΩ pull-up: idle 3.30 V, B = 3.3·470k/(1M+470k) = **1.05 V**, A (or A+B) = **0 V**.
+Thresholds for firmware: > 2.4 V idle, 0.5–1.8 V = B, < 0.3 V = A. The 100 nF node cap makes
+the B transition slow (τ ≈ 47 ms) — debounce at ≥ 60 ms in this mode. A TS plug grounds the
+ring, so V(A5) ≈ 0 tells firmware a TS device is present. Use the preferred TRS wiring when
+possible; the ladder exists so a plain guitar cable plus a two-button box also works.
+
 ## Changelog
 
 - **v1 (2026-12-28, electrical agent)**
@@ -104,12 +129,13 @@ shorts the ring: 3.3 V / 1 kΩ = 3.3 mA.
   - **Expression tip: A3/D18 (pin 25) → A4/D19 (pin 26)** — A3 is a 3.3 V-only pin
     (datasheet: pins 24, 25, 28, 29, 30 are 3.3 V-only); an external jack deserves a
     5 V-tolerant pin.
-  - **Knob 4 (optional): A4/D19 → A3/D18 (pin 25)** — swapped with the above.
+  - **Knob 4: A4/D19 → A3/D18 (pin 25)** — swapped with the above. Knob 4 is a standard part (Ben's decision, 2026-12-28), not optional.
   - **New: expression ring sense on A5/D20 (pin 27)** for ratiometric reading and
     plug detection.
   - **ESP32-C3 UART: GPIO20/21 → GPIO4 (RX) / GPIO5 (TX)**, UART1, to stay off the ROM
     boot-log console. 1 kΩ series resistors in both lines.
   - Audio In R (pin 17) now explicitly tied to AGND through 10 kΩ.
   - OLED powered from 3V3D (pin 38); ESP32 from the 7805 5 V rail (POWER.md).
-  - LED resistor values stated (red 1 kΩ, blue 220 Ω — 220 Ω is on the shopping delta).
+  - LED resistor values stated (red 680 Ω, blue 220 Ω — both on the shopping delta; sized for equal ≈2 mA because either LED may show a slot state).
+  - TRS jack doubles as a two-button external footswitch input: detection table + recommended box wiring added.
 - **v0** — initial draft from the planning agent.

@@ -49,7 +49,7 @@ public final class PedalSession {
     @ObservationIgnored private var reconnectTask: Task<Void, Never>?
     @ObservationIgnored private var handshakeTask: Task<Void, Never>?
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
-    @ObservationIgnored private var refreshInFlight: (effectID: Int, startedAt: Date)?
+    @ObservationIgnored private var refreshStartedAt: Date?
     @ObservationIgnored private var espPollTask: Task<Void, Never>?
 
     /// One command awaiting its reply.
@@ -211,41 +211,67 @@ public final class PedalSession {
 
     // MARK: High-level actions used by the screens
 
-    /// Load an effect. The pedal answers `OK FX` and then (per spec) `EV FX`; either way
-    /// we re-read params, map and knobs for the new effect.
-    public func loadEffect(id: Int) async {
+    /// Load an effect into a slot (0 = None). The pedal answers `OK FX` and then `EV FX`
+    /// + `EV MAP`s; either way we re-read params, map and knobs.
+    public func loadEffect(id: Int, into slot: Slot) async {
         do {
-            try await send(.loadEffect(id: id))
-            scheduleRefresh(effectID: id)
+            try await send(.loadEffect(slot: slot, id: id))
+            scheduleRefresh()
         } catch {
             report(error)
         }
     }
 
-    public func mapKnob(_ knob: Int, toParam param: Int) async {
-        do {
-            try await send(.map(knob: knob, param: param))
-        } catch {
-            report(error)
-        }
+    public func setSlot(_ slot: Slot, on: Bool) async {
+        do { try await send(.setOn(slot: slot, on: on)) } catch { report(error) }
     }
 
-    /// The protocol has no "reset map" command; re-loading the current effect is the
-    /// documented way to get the firmware's default map back (PROTOCOL.md `FX`). Note
-    /// this restarts the effect, which may be audible.
+    public func setBypass(_ on: Bool) async {
+        do { try await send(.setBypass(on)) } catch { report(error) }
+    }
+
+    public func setSwitchMode(_ mode: FootswitchMode) async {
+        do { try await send(.setSwitchMode(mode)) } catch { report(error) }
+    }
+
+    /// Tap tempo from the app (`TEMPO`). Clamped to the protocol's range by the caller.
+    public func setTempo(ms: Int) async {
+        do { try await send(.setTempo(ms: ms)) } catch { report(error) }
+    }
+
+    public func mapKnob(_ knob: Int, to slot: Slot, param: Int) async {
+        do { try await send(.map(knob: knob, slot: slot, param: param)) } catch { report(error) }
+    }
+
+    public func unmapKnob(_ knob: Int) async {
+        do { try await send(.unmap(knob: knob)) } catch { report(error) }
+    }
+
+    /// The protocol has no "reset map" command; re-loading the slots' effects is the
+    /// documented way to get the firmware's default map back (PROTOCOL.md `FX`). This
+    /// restarts the effects, which may be audible.
     public func resetMapToDefault() async {
-        guard let id = model.currentEffectID else { return }
-        await loadEffect(id: id)
+        for slot in Slot.allCases {
+            let id = model.slot(slot).effectID
+            do { try await send(.loadEffect(slot: slot, id: id)) } catch { report(error) }
+        }
+        scheduleRefresh()
     }
 
     /// Re-read the live state (pull-to-refresh on Home).
     public func refresh() async {
-        for command in [Command.currentEffect, .state, .mapQuery, .knobs] {
+        for command in [Command.currentEffects, .state, .knobs] {
             _ = await run(command)
         }
-        if let id = model.currentEffectID, model.paramsByEffect[id] == nil {
-            _ = await run(.params(effectID: id))
-        }
+        await loadMissingParams()
+    }
+
+    /// `PRIMS` from the pedal; the bundled draft catalogue when the pedal cannot answer
+    /// (simulator-less previews, old firmware).
+    public func loadPrimitives() async -> PrimitiveCatalogue {
+        if let cached = model.primitives { return cached }
+        if isConnected, await run(.primitives), let fetched = model.primitives { return fetched }
+        return .bundled
     }
 
     /// Run the handshake again, e.g. after powering the Seed3 while the bridge was
@@ -298,7 +324,7 @@ public final class PedalSession {
             handshakeTask?.cancel()
             refreshTask?.cancel()
             espPollTask?.cancel()
-            refreshInFlight = nil
+            refreshStartedAt = nil
             isRefreshing = false
             busyCommand = nil
             linkRSSI = nil
@@ -343,9 +369,9 @@ public final class PedalSession {
 
     private func react(to event: Event) {
         switch event {
-        case .effectChanged(let id):
-            scheduleRefresh(effectID: id)
-        case .mapChanged, .bypass, .tap, .knob, .link, .unknown:
+        case .effectChanged:
+            scheduleRefresh()
+        case .slotOn, .bypass, .switchModeChanged, .mapChanged, .tap, .knob, .link, .unknown:
             break
         }
     }
@@ -441,10 +467,9 @@ public final class PedalSession {
             failed.append("VER?")
         }
 
-        // 4. Catalogue and live state.
+        // 4. Catalogue and live state. STATE? carries slots, bypass, mode, tempo and map.
         let steps: [(String, Command)] = [
-            ("FXLIST", .effectList), ("FX?", .currentEffect), ("STATE?", .state),
-            ("MAP?", .mapQuery), ("KNOBS?", .knobs),
+            ("FXLIST", .effectList), ("STATE?", .state), ("KNOBS?", .knobs),
         ]
         for (name, command) in steps {
             if Task.isCancelled { return }
@@ -452,11 +477,9 @@ public final class PedalSession {
             let ok = await run(command)
             if !ok { failed.append(name) }
         }
-        if let id = model.currentEffectID, model.paramsByEffect[id] == nil {
-            handshake = .running(step: "PARAMS")
-            let ok = await run(.params(effectID: id))
-            if !ok { failed.append("PARAMS") }
-        }
+        handshake = .running(step: "PARAMS")
+        let paramsOK = await loadMissingParams()
+        if !paramsOK { failed.append("PARAMS") }
 
         handshake = failed.isEmpty ? .complete : .degraded(failedSteps: failed)
         startESPPolling()
@@ -473,32 +496,43 @@ public final class PedalSession {
         }
     }
 
+    /// `PARAMS` for every effect sitting in a slot whose parameter list we do not have.
+    @discardableResult
+    private func loadMissingParams() async -> Bool {
+        var ok = true
+        for slot in Slot.allCases {
+            let id = model.slot(slot).effectID
+            guard id != PedalProtocol.noEffectID, model.paramsByEffect[id] == nil else { continue }
+            if Task.isCancelled { return ok }
+            let fetched = await run(.params(effectID: id))
+            if !fetched { ok = false }
+        }
+        return ok
+    }
+
     // MARK: Refresh after an effect change
 
     /// Coalesces the refresh triggered by our own `FX` with the one triggered by the
-    /// pedal's `EV FX` for the same effect.
-    private func scheduleRefresh(effectID id: Int) {
-        if let inFlight = refreshInFlight, inFlight.effectID == id,
-           Date().timeIntervalSince(inFlight.startedAt) < 1.0 {
+    /// pedal's `EV FX` a few milliseconds later.
+    private func scheduleRefresh() {
+        if let started = refreshStartedAt, Date().timeIntervalSince(started) < 0.5 {
             return
         }
         refreshTask?.cancel()
-        refreshInFlight = (id, Date())
+        refreshStartedAt = Date()
         isRefreshing = true
         refreshTask = Task { [weak self] in
             guard let self else { return }
-            await self.refreshAfterEffectChange(id)
-            if self.refreshInFlight?.effectID == id {
-                self.refreshInFlight = nil
+            await self.refreshAfterEffectChange()
+            if !Task.isCancelled {
+                self.refreshStartedAt = nil
                 self.isRefreshing = false
             }
         }
     }
 
-    private func refreshAfterEffectChange(_ id: Int) async {
-        if model.paramsByEffect[id] == nil {
-            _ = await run(.params(effectID: id))
-        }
+    private func refreshAfterEffectChange() async {
+        await loadMissingParams()
         if Task.isCancelled { return }
         _ = await run(.mapQuery)
         if Task.isCancelled { return }
@@ -549,7 +583,7 @@ public final class PedalSession {
 
     // MARK: Errors
 
-    private func report(_ error: Error) {
+    func report(_ error: Error) {
         let e: SessionError
         if let s = error as? SessionError {
             e = s
@@ -561,6 +595,143 @@ public final class PedalSession {
         lastError = e
         errorSerial += 1
         console.append(.note, "error: \(e.localizedDescription)")
+    }
+}
+
+// MARK: - Graph upload pipeline (EFFECT_GRAPH.md "Protocol additions")
+
+public enum GraphUploadError: Error, LocalizedError, Equatable, Sendable {
+    case invalidGraph([String])
+    /// The pedal said `ERR GRAPH <reason>` (or another ERR) at some stage.
+    case rejected(stage: String, reason: String)
+    case protocolMismatch(String)
+
+    public var errorDescription: String? {
+        switch self {
+        case .invalidGraph(let problems): return "Graph is not valid: " + problems.joined(separator: "; ")
+        case .rejected(let stage, let reason): return "Pedal refused the upload at \(stage): \(reason)"
+        case .protocolMismatch(let what): return what
+        }
+    }
+}
+
+public struct UploadProgress: Equatable, Sendable {
+    public enum Stage: Equatable, Sendable {
+        case preparing
+        case sending(chunk: Int, of: Int)
+        case committing
+        case done(cost: Int)
+    }
+
+    public let stage: Stage
+
+    public init(stage: Stage) {
+        self.stage = stage
+    }
+
+    /// 0…1 for progress bars.
+    public var fraction: Double {
+        switch stage {
+        case .preparing: return 0
+        case .sending(let i, let n): return n == 0 ? 0 : Double(i) / Double(n) * 0.9
+        case .committing: return 0.95
+        case .done: return 1
+        }
+    }
+
+    public var label: String {
+        switch stage {
+        case .preparing: return "Preparing…"
+        case .sending(let i, let n): return "Sending \(i)/\(n)…"
+        case .committing: return "Pedal is compiling…"
+        case .done(let cost): return "On the pedal (cost \(cost))"
+        }
+    }
+}
+
+extension PedalSession {
+
+    /// Validates, then streams a graph to the pedal as `UPLOAD` / `DATA`… / `COMMIT`.
+    /// Returns the cost the pedal reported. On any refusal the partial upload is aborted.
+    @discardableResult
+    public func uploadGraph(_ graph: EffectGraph,
+                            id: Int,
+                            progress: @MainActor (UploadProgress) -> Void = { _ in }) async throws -> Int {
+        progress(UploadProgress(stage: .preparing))
+        let catalogue = await loadPrimitives()
+        let report = GraphValidator.validate(graph, catalogue: catalogue)
+        guard report.isValid else {
+            throw GraphUploadError.invalidGraph(report.errors.map(\.message))
+        }
+        guard !model.effectIDsInUse.contains(id) else {
+            throw GraphUploadError.rejected(stage: "UPLOAD", reason: "effect \(id) is loaded in a slot — load something else first")
+        }
+        let data = try graph.wireData()
+        let crc = CRC32.checksum(data)
+        let chunks = Self.base64Chunks(data)
+
+        _ = try await uploadStage("UPLOAD", .uploadBegin(id: id, name: graph.name, bytes: data.count))
+        for (i, chunk) in chunks.enumerated() {
+            progress(UploadProgress(stage: .sending(chunk: i + 1, of: chunks.count)))
+            _ = try await uploadStage("DATA", .uploadData(chunk))
+        }
+        progress(UploadProgress(stage: .committing))
+        let reply = try await uploadStage("COMMIT", .uploadCommit(crc32: crc))
+        guard case .ok(let args) = reply, args.count >= 3, args[0] == "COMMIT", let cost = Int(args[2]) else {
+            throw GraphUploadError.protocolMismatch("unexpected COMMIT reply: \(reply)")
+        }
+        progress(UploadProgress(stage: .done(cost: cost)))
+        // The pedal's definition of this id changed: forget cached params and re-read
+        // the effect list so the new name shows up.
+        model.paramsByEffect[id] = nil
+        _ = await run(.effectList)
+        return cost
+    }
+
+    /// One step of the upload; any refusal aborts the partial upload before rethrowing.
+    private func uploadStage(_ name: String, _ command: Command) async throws -> Reply {
+        do {
+            return try await send(command)
+        } catch SessionError.pedalError(let code, let text) {
+            _ = try? await send(.uploadAbort)
+            throw GraphUploadError.rejected(stage: name, reason: text.isEmpty ? code : "\(code) \(text)")
+        } catch {
+            _ = try? await send(.uploadAbort)
+            throw error
+        }
+    }
+
+    /// Upload to the scratch id and load it into `slot` ("Try on pedal").
+    public func tryGraphOnPedal(_ graph: EffectGraph, in slot: Slot,
+                                progress: @MainActor (UploadProgress) -> Void = { _ in }) async throws {
+        let id = PedalProtocol.scratchEffectID
+        if model.slot(slot).effectID == id {
+            // Scratch is already playing in this slot: empty it so the upload is allowed.
+            try await send(.loadEffect(slot: slot, id: PedalProtocol.noEffectID))
+        }
+        try await uploadGraph(graph, id: id, progress: progress)
+        try await send(.loadEffect(slot: slot, id: id))
+        scheduleRefresh()
+    }
+
+    /// Remove a custom effect from the pedal.
+    public func deleteGraphOnPedal(id: Int) async throws {
+        try await send(.deleteGraph(id: id))
+        _ = await run(.effectList)
+    }
+
+    /// Base64 of `data` split into ≤ 48-char pieces (multiples of 4, so each piece is
+    /// independently decodable if the firmware decodes incrementally).
+    public static func base64Chunks(_ data: Data) -> [String] {
+        let text = data.base64EncodedString()
+        var out: [String] = []
+        var start = text.startIndex
+        while start < text.endIndex {
+            let end = text.index(start, offsetBy: PedalProtocol.uploadChunkChars, limitedBy: text.endIndex) ?? text.endIndex
+            out.append(String(text[start..<end]))
+            start = end
+        }
+        return out
     }
 }
 
@@ -585,7 +756,7 @@ extension PedalSession {
         session.console.append(.rx, "PONG", at: t.addingTimeInterval(0.04))
         session.console.append(.tx, "FXLIST", at: t.addingTimeInterval(0.05))
         for fx in V1Effects.all {
-            session.console.append(.rx, "FXL \(fx.id) \(fx.name) \(fx.params.count)", at: t.addingTimeInterval(0.08))
+            session.console.append(.rx, "FXL \(fx.id) \(fx.name) \(fx.params.count) \(fx.usesTempo ? 1 : 0)", at: t.addingTimeInterval(0.08))
         }
         session.console.append(.rx, "END", at: t.addingTimeInterval(0.09))
         session.console.append(.rx, "EV KNOB 2 512", at: t.addingTimeInterval(0.4))
@@ -594,21 +765,25 @@ extension PedalSession {
 }
 
 extension PedalModel {
-    /// Delay loaded, default map, mid-travel knobs — what Home looks like in use.
+    /// Delay in A, Reverb in B, default map, mid-travel knobs — what Home looks like in use.
     public static var previewConnected: PedalModel {
         var m = PedalModel()
         m.effects = V1Effects.all.map(\.summary)
         for fx in V1Effects.all { m.paramsByEffect[fx.id] = fx.params }
-        m.currentEffectID = V1Effects.delay.id
-        m.reportedEffectName = V1Effects.delay.name
-        m.knobMap = [0, 1, 2]
-        m.knobValues = [420, 650, 300]
+        m.slots = [SlotState(effectID: V1Effects.delay.id, isOn: true),
+                   SlotState(effectID: V1Effects.reverb.id, isOn: true)]
+        m.knobCount = 4
+        m.knobMap = [KnobMapping(slot: .a, paramIndex: 0), KnobMapping(slot: .a, paramIndex: 1),
+                     KnobMapping(slot: .a, paramIndex: 2), KnobMapping(slot: .b, paramIndex: 0)]
+        m.knobValues = [420, 650, 300, 780]
         m.bypass = false
+        m.switchMode = .bypassTap
         m.tempoMS = 500
         m.versions = [VersionEntry(board: "seed3", semver: V1Effects.seed3Version),
                       VersionEntry(board: "esp32", semver: V1Effects.esp32Version)]
         m.espVersion = V1Effects.esp32Version
         m.espRSSI = -61
+        m.primitives = .compiledIn
         m.hasSnapshot = true
         return m
     }

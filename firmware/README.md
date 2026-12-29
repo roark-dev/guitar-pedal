@@ -1,0 +1,131 @@
+# BT-Pedal firmware
+
+Two programs:
+
+| Board | Dir | Build output | Role |
+|---|---|---|---|
+| Electrosmith Daisy Seed3 | `seed3/` | `seed3/build/btpedal.bin` | audio DSP, OLED, knobs, footswitches, protocol |
+| ESP32-C3 Super Mini | `esp32c3/` | `esp32c3/build/btpedal_bridge.ino.bin` | BLE (Nordic UART Service) ⇄ UART bridge |
+
+Everything that does not touch hardware (`seed3/core/`, `esp32c3/btpedal_bridge/bridge_core.h`)
+also compiles on a Mac/Linux host and is covered by unit tests. Read `STATUS.md` for what
+is done, tested and assumed.
+
+## 1. Install tools (macOS)
+
+```sh
+brew install cmake python3 dfu-util
+brew install --cask gcc-arm-embedded      # arm-none-eabi-gcc 13 (any 10+ works)
+brew install arduino-cli                   # or let tools/setup-esp32-core.sh fetch it
+```
+
+Linux: `apt install gcc-arm-none-eabi cmake dfu-util python3`.
+
+Then from this directory:
+
+```sh
+bash tools/fetch-libs.sh        # libDaisy + DaisySP (+LGPL) at pinned commits, builds them
+bash tools/setup-esp32-core.sh  # arduino-cli + esp32 core 3.3.13 (ESP32-C3 tools only)
+```
+
+Both scripts are idempotent. They pull everything from github.com (the sandbox that
+produced this repo could not reach the official Arduino/Espressif index hosts; the scripts
+use the identical files attached to the GitHub releases, see `STATUS.md`).
+
+## 2. Host tests, demo audio, OLED screenshots — one command
+
+```sh
+bash tools/test-host.sh
+```
+
+This builds the host tools, regenerates `../protocol/primitives.json` and
+`../protocol/vectors.json` from the firmware's own tables, runs every test suite
+(`param json graph knobs protocol ui` for the Seed3 core, `bridge` for the ESP32),
+renders `demo-audio/*.wav` (fails if anything would clip) and `seed3/tests/out/*.png`
+(every OLED screen, 3× scale).
+
+If the repository sits on a mount that forbids executing binaries, point the build
+elsewhere: `BTP_BUILD_DIR=/tmp/btp bash tools/test-host.sh`.
+
+Run one suite by hand:
+
+```sh
+cmake -S seed3/tests -B /tmp/btp/t && cmake --build /tmp/btp/t -j && /tmp/btp/t/core_tests --test-suite=protocol
+```
+
+## 3. Build the firmware
+
+```sh
+bash tools/build-seed3.sh          # -> seed3/build/btpedal.bin        (Daisy bootloader image)
+bash tools/build-seed3.sh blink    # -> seed3/build/btpedal-blink.bin  (chunk-0 pass-through + blink)
+bash tools/build-esp32.sh          # -> esp32c3/build/btpedal_bridge.ino.bin
+bash tools/build-esp32.sh blink    # -> esp32c3/build-blink/blink_c3.ino.bin
+```
+
+Build options (`make` variables in `seed3/`): `BTP_DEBUG_LOG=0` silences the USB-serial
+CPU-load log; `BTP_KNOB_COUNT=3` (add `C_DEFS += -DBTP_KNOB_COUNT=3`) builds for three
+knobs; `APP_TYPE=BOOT_NONE` is only possible for images under 128 KB (the blink).
+
+## 4. Flash the Seed3
+
+The full firmware is ~160 KB, larger than the Seed's 128 KB internal flash, so it runs
+through the **Daisy bootloader**: the image is stored in the Seed's 8 MB QSPI flash and
+executed from SRAM. Two different DFU targets exist; `dfu-util` tells them apart only by
+timing, so follow the order:
+
+1. **Once per board — install the bootloader.** Hold **BOOT**, tap **RESET**, release
+   BOOT (the Seed is now the STM32 ROM DFU device, `dfu-util -l` shows `0483:df11`), then
+   ```sh
+   cd seed3 && make program-boot
+   ```
+   After this the Seed's user LED pulses for 2 s at every power-up while the bootloader
+   waits for DFU, then it starts the app.
+2. **Every firmware update.** Either
+   - from the pedal: encoder long-push to the **Settings** page → *Update firmware (USB)* →
+     push twice. The OLED says "USB UPDATE MODE" and the bootloader waits indefinitely; or
+   - tap RESET and act within the 2 s window.
+   Then:
+   ```sh
+   cd seed3 && make program-dfu        # = dfu-util -a 0 -s 0x90040000:leave -D build/btpedal.bin
+   ```
+   The pedal restarts into the new firmware by itself.
+
+No terminal? The [Daisy Web Programmer](https://electro-smith.github.io/Programmer/)
+(Chrome) can flash both the bootloader ("Flash Bootloader Image") and `btpedal.bin`
+("Flash to Bootloader"); pick `seed3/build/btpedal.bin`.
+
+The chunk-0 blink is an internal-flash image: BOOT+RESET, then `make BLINK=1 program-dfu`
+(address `0x08000000`). Flashing it overwrites the bootloader; redo step 1 afterwards.
+
+## 5. Flash the ESP32-C3
+
+```sh
+arduino-cli upload --fqbn esp32:esp32:esp32c3:CDCOnBoot=cdc -p /dev/cu.usbmodem* \
+    --input-dir esp32c3/build esp32c3/btpedal_bridge
+```
+
+If the port is not found, hold BOOT, tap RESET, release BOOT, retry. Test the bridge on
+its own with `esp32c3/TEST-WITH-NRF-CONNECT.md` before wiring it to the Seed3, then
+follow `HARDWARE-BRINGUP.md`.
+
+## 6. Layout
+
+```
+firmware/
+  README.md, STATUS.md, HARDWARE-BRINGUP.md
+  tools/            fetch-libs.sh setup-esp32-core.sh build-seed3.sh build-esp32.sh
+                    test-host.sh gen-vectors.py
+  seed3/
+    Makefile        wraps libDaisy's core Makefile (APP_TYPE=BOOT_SRAM by default)
+    core/           hardware-independent: param, json, codec_util, primitives (DSP),
+                    graph (parser/validator/runtime), builtin_graphs, effect_bank,
+                    knob_mapper, tap_tempo, line_buffer, pedal (+protocol.cpp), ui/
+    src/            target glue: main.cpp, hw_config.h (PINMAP v1), hw_controls, hw_persist
+    tests/          doctest suites; out/ holds the rendered OLED screens
+    demo/           render_demo (WAVs), prims_dump (primitives.json / PRIMS text)
+    lib/            libDaisy, DaisySP (gitignored; fetch-libs.sh)
+  esp32c3/
+    btpedal_bridge/ sketch + bridge_core.h    tests/ host tests    blink_c3/ chunk-0 blink
+    TEST-WITH-NRF-CONNECT.md
+  demo-audio/       dry.wav + one WAV per effect setting + wobbleverb.wav
+```

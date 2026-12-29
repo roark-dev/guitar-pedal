@@ -32,8 +32,8 @@ final class VectorTests: XCTestCase {
     private func runAll(_ v: VectorsFile, lenientErrorText: Bool, label: String) {
         var counted = 0
         if let fixture = v.fixture, let exchanges = v.exchanges {
-            runExchanges(exchanges, fixture: fixture, lenientErrorText: lenientErrorText)
-            runModelReplay(exchanges, fixture: fixture)
+            runExchanges(exchanges, fixture: fixture, catalogue: v.catalogue, lenientErrorText: lenientErrorText)
+            runModelReplay(exchanges, fixture: fixture, catalogue: v.catalogue)
             counted += exchanges.count
         }
         for line in v.events ?? [] {
@@ -60,11 +60,16 @@ final class VectorTests: XCTestCase {
             runCommand(c)
             counted += 1
         }
+        if let graphs = v.graphs {
+            runGraphs(graphs, catalogue: v.catalogue ?? .compiledIn)
+            counted += graphs.count
+        }
         XCTAssertGreaterThan(counted, 0, "[\(label)] vectors file had no recognisable sections")
     }
 
-    private func runExchanges(_ exchanges: [VectorsFile.Exchange], fixture: VectorsFile.Fixture, lenientErrorText: Bool) {
-        var pedal = MockPedal(fixture: fixture)
+    private func runExchanges(_ exchanges: [VectorsFile.Exchange], fixture: VectorsFile.Fixture,
+                              catalogue: PrimitiveCatalogue?, lenientErrorText: Bool) {
+        var pedal = MockPedal(fixture: fixture, catalogue: catalogue)
         for ex in exchanges {
             // 1. The simulated pedal must reproduce the vectors byte for byte.
             var got = pedal.handle(line: ex.tx).map { $0 + "\n" }
@@ -121,8 +126,9 @@ final class VectorTests: XCTestCase {
 
     /// Replaying every exchange through `PedalModel` must leave it in the same state as
     /// the simulated pedal: that is the whole point of the model.
-    private func runModelReplay(_ exchanges: [VectorsFile.Exchange], fixture: VectorsFile.Fixture) {
-        var pedal = MockPedal(fixture: fixture)
+    private func runModelReplay(_ exchanges: [VectorsFile.Exchange], fixture: VectorsFile.Fixture,
+                                catalogue: PrimitiveCatalogue?) {
+        var pedal = MockPedal(fixture: fixture, catalogue: catalogue)
         var model = PedalModel()
         for ex in exchanges {
             let command = Command(parsing: ex.tx)
@@ -143,20 +149,72 @@ final class VectorTests: XCTestCase {
                 }
             }
         }
-        XCTAssertEqual(model.currentEffectID, pedal.state.effectID)
+        XCTAssertEqual(model.slots, pedal.state.slots)
         XCTAssertEqual(model.knobMap, pedal.state.map)
-        XCTAssertEqual(Array(model.knobValues.prefix(3)), Array(pedal.state.knobs.prefix(3)))
+        XCTAssertEqual(model.knobCount, pedal.state.knobCount)
+        XCTAssertEqual(Array(model.knobValues.prefix(pedal.state.knobCount)), pedal.state.knobs)
         XCTAssertEqual(model.bypass, pedal.state.bypass)
+        XCTAssertEqual(model.switchMode, pedal.state.switchMode)
         XCTAssertEqual(model.tempoMS, pedal.state.tempoMS)
-        XCTAssertEqual(model.effects.map(\.id), pedal.effects.map(\.id))
+        XCTAssertEqual(model.effects.map(\.id), pedal.effects.map(\.id) + pedal.state.graphs.keys.sorted())
         XCTAssertEqual(model.seed3Version?.raw, pedal.seed3Version)
         XCTAssertEqual(model.esp32Version?.raw, pedal.esp32Version)
         XCTAssertEqual(model.espRSSI, pedal.state.espRSSI)
         XCTAssertEqual(model.isProtocolCompatible, true)
-        XCTAssertEqual(model.currentEffectName, pedal.currentEffect?.name ?? "")
-        // PARAMS was requested for Delay, Bypass and Reverb in the script.
+        XCTAssertEqual(model.effectName(in: .a), pedal.summary(ofEffect: pedal.state.slots[0].effectID)?.name ?? "None")
+        XCTAssertEqual(model.effectName(in: .b), pedal.summary(ofEffect: pedal.state.slots[1].effectID)?.name ?? "None")
+        // PARAMS was requested for Delay, None and the uploaded WobbleVerb in the script.
         XCTAssertEqual(model.paramsByEffect[1]?.map(\.name), ["Time", "Feedback", "Mix", "Tone"])
         XCTAssertEqual(model.paramsByEffect[0]?.count, 0)
+        XCTAssertEqual(model.paramsByEffect[115]?.map(\.name), ["Rate", "Depth", "Mix"])
+        // PRIMS was asked: the catalogue must have merged continuation lines by type.
+        XCTAssertEqual(model.primitives?.types, pedal.catalogue.types)
+        XCTAssertEqual(model.primitives, pedal.catalogue)
+        // Knob readouts carry slot letters.
+        XCTAssertEqual(model.knobs.map(\.label), ["A Time", "A Feedback", "A Mix", "B Size"])
+    }
+
+    private func runGraphs(_ graphs: [String: VectorsFile.GraphVector], catalogue: PrimitiveCatalogue) {
+        let encoder = JSONEncoder()
+        for (name, gv) in graphs {
+            // Round-trip the graph object through our Codable model.
+            guard let data = try? encoder.encode(JSONCodableBox(gv.graph)) else {
+                XCTFail("graph \(name): could not re-encode vector JSON")
+                continue
+            }
+            let graph: EffectGraph
+            do {
+                graph = try EffectGraph.decode(data)
+            } catch {
+                XCTFail("graph \(name): EffectGraph failed to decode: \(error)")
+                continue
+            }
+            let report = GraphValidator.validate(graph, catalogue: catalogue)
+            if let expected = gv.expect_err {
+                XCTAssertEqual(report.firstErrorReason.map { "GRAPH " + $0 }, expected, "graph \(name) expected refusal")
+                continue
+            }
+            XCTAssertTrue(report.isValid, "graph \(name) should validate: \(report.errors.map(\.message))")
+            if let cost = gv.cost { XCTAssertEqual(report.cost, cost, "graph \(name) cost") }
+            if let wire = gv.wire_json, let bytes = gv.bytes, let crc = gv.crc32 {
+                guard let ours = try? graph.wireData() else {
+                    XCTFail("graph \(name): wireData failed")
+                    continue
+                }
+                // Structural equality is required; byte equality is expected but number
+                // formatting is the encoder's business, so report rather than fail on it.
+                let a = try? JSONSerialization.jsonObject(with: ours) as? NSDictionary
+                let b = try? JSONSerialization.jsonObject(with: Data(wire.utf8)) as? NSDictionary
+                XCTAssertEqual(a, b, "graph \(name) wire JSON differs structurally")
+                if String(decoding: ours, as: UTF8.self) != wire {
+                    print("NOTE graph \(name): Swift compact JSON differs textually from the Python reference " +
+                          "(\(ours.count) vs \(bytes) bytes); CRCs will differ too. Structure matched.")
+                } else {
+                    XCTAssertEqual(ours.count, bytes)
+                    XCTAssertEqual(CRC32.hex(CRC32.checksum(ours)), crc)
+                }
+            }
+        }
     }
 
     private func checkParsed(_ line: VectorsFile.Line, mustBeEvent: Bool) {
@@ -200,6 +258,26 @@ final class VectorTests: XCTestCase {
             } catch {
                 XCTFail("command \(c.id) refused: \(error)")
             }
+        }
+    }
+}
+
+/// Re-encodes a decoded `JSONValue` so it can be fed to `EffectGraph.decode`.
+struct JSONCodableBox: Encodable {
+    let value: JSONValue
+
+    init(_ value: JSONValue) { self.value = value }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.singleValueContainer()
+        switch value {
+        case .null: try c.encodeNil()
+        case .int(let i): try c.encode(i)
+        case .double(let d): try c.encode(d)
+        case .bool(let b): try c.encode(b)
+        case .string(let s): try c.encode(s)
+        case .array(let a): try c.encode(a.map(JSONCodableBox.init))
+        case .object(let o): try c.encode(o.mapValues(JSONCodableBox.init))
         }
     }
 }

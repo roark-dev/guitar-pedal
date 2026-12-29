@@ -1,0 +1,8 @@
+=== 02 DC operating point ===
+v(seed_out) = 0.000000e+00
+v(oin) = 4.300011e+00
+v(inn) = 4.300011e+00
+v(vbias_out) = 4.300000e+00
+v(outb) = 4.300011e+00
+v(oc) = 4.300011e+00
+v(jack_out) = 0.000000e+00

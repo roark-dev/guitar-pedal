@@ -10,4 +10,8 @@ endif()
 add_subdirectory(../core core)
 add_executable(render_demo render_demo.cpp)
 target_link_libraries(render_demo PRIVATE btpedal_core)
+target_compile_definitions(render_demo PRIVATE BTP_REPO_ROOT="${CMAKE_CURRENT_LIST_DIR}/../../..")
 target_compile_options(render_demo PRIVATE -Wall -Wextra -Wno-unused-parameter)
+
+add_executable(prims_dump prims_dump.cpp)
+target_link_libraries(prims_dump PRIVATE btpedal_core)

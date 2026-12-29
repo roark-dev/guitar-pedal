@@ -1,6 +1,6 @@
 import Foundation
 
-/// The scripted demo from the brief: connect → list → load Delay → map knob 2 to
+/// The scripted demo from the brief: connect → list → load Delay into A → map knob 2 to
 /// Feedback → knobs move. Runs against `MockTransport` from the app (Settings → Run
 /// demo) *and* from the test suite, so "the demo works" is a unit test, not a claim.
 @MainActor
@@ -37,35 +37,52 @@ public enum DemoScript {
 
         // Start from a different effect so the load is visible.
         if let tremolo = session.model.effects.first(where: { $0.name == "Tremolo" }) {
-            narrate("Loading Tremolo first…")
-            await session.loadEffect(id: tremolo.id)
-            try await waitUntil("Tremolo", stepTimeout) { session.model.currentEffectID == tremolo.id }
+            narrate("Loading Tremolo into A first…")
+            await session.loadEffect(id: tremolo.id, into: .a)
+            try await waitUntil("Tremolo in A", stepTimeout) { session.model.slot(.a).effectID == tremolo.id }
         }
 
-        narrate("Loading Delay (FX)…")
+        narrate("Loading Delay into A (FX 0 1)…")
         guard let delay = session.model.effects.first(where: { $0.name == "Delay" }) else {
             throw DemoError.unexpected("Delay disappeared")
         }
-        await session.loadEffect(id: delay.id)
+        await session.loadEffect(id: delay.id, into: .a)
         try await waitUntil("Delay loaded + params + map", stepTimeout) {
-            session.model.currentEffectID == delay.id
+            session.model.slot(.a).effectID == delay.id
                 && session.model.paramsByEffect[delay.id] != nil
-                && session.model.knobMap.prefix(3).elementsEqual([0, 1, 2])
+                && session.model.mapping(forKnob: 1) == KnobMapping(slot: .a, paramIndex: 0)
+                && !session.isRefreshing
         }
-        narrate("Delay loaded; default map is knob1→Time, knob2→Feedback, knob3→Mix")
+        narrate("Delay loaded; default map is knob1→A Time, knob2→A Feedback, knob3→A Mix")
 
-        narrate("Mapping knob 2 → Feedback (MAP 2 …)…")
-        guard let feedback = session.model.currentParams.first(where: { $0.name == "Feedback" }) else {
+        narrate("Loading Reverb into B…")
+        if let reverb = session.model.effects.first(where: { $0.name == "Reverb" }) {
+            await session.loadEffect(id: reverb.id, into: .b)
+            try await waitUntil("Reverb in B + knob 4 → B Size", stepTimeout) {
+                session.model.slot(.b).effectID == reverb.id
+                    && session.model.paramsByEffect[reverb.id] != nil
+                    && session.model.mapping(forKnob: session.model.knobCount) == KnobMapping(slot: .b, paramIndex: 0)
+                    && !session.isRefreshing
+            }
+            narrate("Knob \(session.model.knobCount) now drives B Size")
+        }
+
+        narrate("Mapping knob 2 → A Feedback (MAP 2 0 …)…")
+        guard let feedback = session.model.params(in: .a).first(where: { $0.name == "Feedback" }) else {
             throw DemoError.unexpected("Delay has no Feedback param")
         }
         // Move it away first so the MAP is observable, then back.
-        if let mix = session.model.currentParams.first(where: { $0.name == "Mix" }) {
-            await session.mapKnob(2, toParam: mix.index)
-            try await waitUntil("knob 2 → Mix", stepTimeout) { session.model.knobMap[1] == mix.index }
+        if let mix = session.model.params(in: .a).first(where: { $0.name == "Mix" }) {
+            await session.mapKnob(2, to: .a, param: mix.index)
+            try await waitUntil("knob 2 → A Mix", stepTimeout) {
+                session.model.mapping(forKnob: 2) == KnobMapping(slot: .a, paramIndex: mix.index)
+            }
         }
-        await session.mapKnob(2, toParam: feedback.index)
-        try await waitUntil("knob 2 → Feedback", stepTimeout) { session.model.knobMap[1] == feedback.index }
-        narrate("Knob 2 now drives Feedback")
+        await session.mapKnob(2, to: .a, param: feedback.index)
+        try await waitUntil("knob 2 → A Feedback", stepTimeout) {
+            session.model.mapping(forKnob: 2) == KnobMapping(slot: .a, paramIndex: feedback.index)
+        }
+        narrate("Knob 2 now drives A Feedback")
 
         narrate("Turning knobs on the pedal (EV KNOB)…")
         await mock.simulate(.turnKnob(2, to: 800))
@@ -73,14 +90,24 @@ public enum DemoScript {
         try await waitUntil("knob 2 = 800", stepTimeout) { session.model.value(forKnob: 2) == 800 }
         try await waitUntil("knob 1 = 120", stepTimeout) { session.model.value(forKnob: 1) == 120 }
 
-        narrate("Footswitch 1: bypass (EV BYPASS)…")
+        narrate("Left footswitch: bypass (EV BYP)…")
         let bypassBefore = session.model.bypass
         await mock.simulate(.toggleBypass)
         try await waitUntil("bypass toggled", stepTimeout) { session.model.bypass != bypassBefore }
 
-        narrate("Footswitch 2: tap tempo 120 BPM (EV TAP 500)…")
+        narrate("Right footswitch: tap tempo 120 BPM (EV TAP 500)…")
         await mock.simulate(.tap(tempoMS: 500))
         try await waitUntil("tempo 500 ms", stepTimeout) { session.model.tempoMS == 500 }
+
+        narrate("Switching footswitch mode to A/B (SWMODE AB)…")
+        await session.setSwitchMode(.ab)
+        try await waitUntil("AB mode, bypass off", stepTimeout) {
+            session.model.switchMode == .ab && !session.model.bypass
+        }
+        await mock.simulate(.toggleSlot(.b))
+        try await waitUntil("B toggled off by footswitch", stepTimeout) { !session.model.slot(.b).isOn }
+        await session.setSwitchMode(.bypassTap)
+        try await waitUntil("back to BYPASS_TAP", stepTimeout) { session.model.switchMode == .bypassTap }
 
         narrate("Demo complete — knobs keep drifting; watch Home.")
     }

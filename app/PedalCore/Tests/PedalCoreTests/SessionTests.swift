@@ -3,7 +3,7 @@ import XCTest
 @testable import PedalCore
 
 /// End-to-end through `PedalSession` + `MockTransport`: handshake, serialisation of
-/// commands, timeouts, events, reconnection and the scripted demo.
+/// commands, timeouts, events, reconnection, uploads and the scripted demo.
 @MainActor
 final class SessionTests: XCTestCase {
 
@@ -34,6 +34,10 @@ final class SessionTests: XCTestCase {
         try await DemoScript.waitUntil("handshake", timeout) { s.handshake.isFinished }
     }
 
+    private func settle(_ s: PedalSession) async throws {
+        try await DemoScript.waitUntil("idle", .seconds(5)) { !s.isRefreshing && s.busyCommand == nil }
+    }
+
     // MARK: Handshake
 
     func testHandshakeFillsTheModel() async throws {
@@ -41,21 +45,26 @@ final class SessionTests: XCTestCase {
         try await connectAndHandshake(s)
         XCTAssertEqual(s.handshake, .complete)
         XCTAssertTrue(s.isConnected)
-        XCTAssertEqual(s.model.effects.map(\.name), ["Bypass", "Delay", "Tremolo", "Reverb", "Overdrive", "Chorus"])
-        XCTAssertEqual(s.model.currentEffectID, 1)
-        XCTAssertEqual(s.model.currentEffectName, "Delay")
+        XCTAssertEqual(s.model.effects.map(\.name), ["None", "Delay", "Tremolo", "Reverb", "Overdrive", "Chorus"])
+        XCTAssertEqual(s.model.slot(.a), SlotState(effectID: 1, isOn: true))
+        XCTAssertEqual(s.model.slot(.b), SlotState(effectID: 0, isOn: false))
+        XCTAssertEqual(s.model.effectName(in: .a), "Delay")
+        XCTAssertEqual(s.model.effectName(in: .b), "None")
         XCTAssertEqual(s.model.paramsByEffect[1]?.map(\.name), ["Time", "Feedback", "Mix", "Tone"])
-        XCTAssertEqual(s.model.knobMap, [0, 1, 2])
-        XCTAssertEqual(s.model.knobValues, [500, 300, 700])
+        XCTAssertEqual(s.model.knobCount, 4)
+        XCTAssertEqual(s.model.knobs.map(\.label), ["A Time", "A Feedback", "A Mix", "A Tone"])
+        XCTAssertEqual(s.model.knobValues, [500, 300, 700, 250])
+        XCTAssertEqual(s.model.switchMode, .bypassTap)
+        XCTAssertFalse(s.model.bypass)
         XCTAssertEqual(s.model.seed3Version?.raw, "1.0.0")
         XCTAssertEqual(s.model.esp32Version?.raw, "0.1.0")
         XCTAssertEqual(s.model.espRSSI, -62)
         XCTAssertEqual(s.linkRSSI, -58)
         XCTAssertTrue(s.model.hasSnapshot)
-        XCTAssertEqual(s.model.knobs[1].paramName, "Feedback")
         let tx = s.console.entries.filter { $0.direction == .tx }.map(\.text)
         XCTAssertEqual(tx.first, "PING")
         XCTAssertTrue(tx.contains("FXLIST"))
+        XCTAssertTrue(tx.contains("STATE?"))
         XCTAssertTrue(s.console.entries.contains { $0.direction == .rx && $0.text == "PONG" })
         XCTAssertNil(s.lastError)
     }
@@ -93,7 +102,6 @@ final class SessionTests: XCTestCase {
         try await DemoScript.waitUntil("disconnect", .seconds(5)) { !s.isConnected }
         XCTAssertEqual(s.handshake, .incompatible("2.0.0"))
         XCTAssertEqual(s.lastError, .incompatibleFirmware(found: "2.0.0", needsMajor: 1))
-        // No reconnect loop after a refusal.
         try await Task.sleep(for: .milliseconds(200))
         XCTAssertNil(s.reconnectScheduledAt)
     }
@@ -108,48 +116,88 @@ final class SessionTests: XCTestCase {
 
     // MARK: Commands
 
-    func testLoadEffectRefreshesParamsAndMap() async throws {
+    func testLoadEffectIntoSlotRefreshesParamsAndMap() async throws {
         let (s, mock) = makeSession()
         try await connectAndHandshake(s)
-        await s.loadEffect(id: 3)
+        await s.loadEffect(id: 3, into: .b)
         try await DemoScript.waitUntil("Reverb params", .seconds(5)) {
-            s.model.currentEffectID == 3 && s.model.paramsByEffect[3] != nil && !s.isRefreshing
+            s.model.slot(.b).effectID == 3 && s.model.paramsByEffect[3] != nil && !s.isRefreshing
         }
-        XCTAssertEqual(s.model.currentEffectName, "Reverb")
-        XCTAssertEqual(s.model.knobMap, [0, 1, 2])
-        XCTAssertEqual(s.model.knobs.map(\.paramName), ["Size", "Decay", "Damping"])
+        XCTAssertEqual(s.model.effectName(in: .b), "Reverb")
+        XCTAssertTrue(s.model.slot(.b).isOn)
+        XCTAssertEqual(s.model.knobs.map(\.label), ["A Time", "A Feedback", "A Mix", "B Size"])
         let pedal = await mock.pedalState
-        XCTAssertEqual(pedal.effectID, 3)
+        XCTAssertEqual(pedal.slots[1].effectID, 3)
+
+        await s.loadEffect(id: 0, into: .a)
+        try await DemoScript.waitUntil("A emptied", .seconds(5)) { s.model.slot(.a).isEmpty && !s.isRefreshing }
+        XCTAssertFalse(s.model.slot(.a).isOn)
+        XCTAssertEqual(s.model.knobs.map(\.label), ["Unassigned", "Unassigned", "Unassigned", "B Size"])
     }
 
     func testMapKnobAndPedalError() async throws {
         let (s, _) = makeSession()
         try await connectAndHandshake(s)
-        await s.mapKnob(2, toParam: 3)
-        XCTAssertEqual(s.model.knobMap, [0, 3, 2])
-        XCTAssertEqual(s.model.knobs[1].paramName, "Tone")
+        await s.mapKnob(2, to: .a, param: 3)
+        XCTAssertEqual(s.model.mapping(forKnob: 2), KnobMapping(slot: .a, paramIndex: 3))
+        XCTAssertEqual(s.model.knobs[1].label, "A Tone")
         XCTAssertNil(s.lastError)
 
-        await s.mapKnob(2, toParam: 9)
-        XCTAssertEqual(s.model.knobMap, [0, 3, 2], "a refused MAP must not change the model")
+        await s.mapKnob(2, to: .a, param: 9)
+        XCTAssertEqual(s.model.mapping(forKnob: 2), KnobMapping(slot: .a, paramIndex: 3), "a refused MAP must not change the model")
         guard case .some(.pedalError(let code, _)) = s.lastError else {
             return XCTFail("expected pedal error, got \(String(describing: s.lastError))")
         }
         XCTAssertEqual(code, "NOPARAM")
 
-        await s.mapKnob(9, toParam: 0)
+        await s.mapKnob(1, to: .b, param: 0)
+        guard case .some(.pedalError("NOFX", _)) = s.lastError else {
+            return XCTFail("mapping to an empty slot must be refused by the pedal")
+        }
+
+        await s.unmapKnob(2)
+        XCTAssertNil(s.model.mapping(forKnob: 2))
+
+        await s.mapKnob(9, to: .a, param: 0)
         guard case .some(.command) = s.lastError else {
             return XCTFail("knob 9 must be refused locally")
         }
     }
 
-    func testResetMapReloadsEffect() async throws {
+    func testSlotOnBypassModeAndTempo() async throws {
         let (s, _) = makeSession()
         try await connectAndHandshake(s)
-        await s.mapKnob(1, toParam: 3)
-        XCTAssertEqual(s.model.knobMap[0], 3)
+        await s.setSlot(.a, on: false)
+        XCTAssertFalse(s.model.slot(.a).isOn)
+        await s.setBypass(true)
+        XCTAssertTrue(s.model.bypass)
+        await s.setSwitchMode(.ab)
+        XCTAssertEqual(s.model.switchMode, .ab)
+        XCTAssertFalse(s.model.bypass, "AB forces bypass off")
+        await s.setBypass(true)
+        guard case .some(.pedalError("BADARG", _)) = s.lastError else {
+            return XCTFail("BYP must be refused in AB mode")
+        }
+        XCTAssertFalse(s.model.bypass)
+        await s.setSwitchMode(.bypassTap)
+        await s.setTempo(ms: 600)
+        XCTAssertEqual(s.model.tempoMS, 600)
+        XCTAssertEqual(s.model.tempoBPM.map { Int($0.rounded()) }, 100)
+        await s.setTempo(ms: 50)
+        guard case .some(.command) = s.lastError else {
+            return XCTFail("out-of-range tempo is refused locally")
+        }
+    }
+
+    func testResetMapReloadsEffects() async throws {
+        let (s, _) = makeSession()
+        try await connectAndHandshake(s)
+        await s.mapKnob(1, to: .a, param: 3)
+        XCTAssertEqual(s.model.mapping(forKnob: 1), KnobMapping(slot: .a, paramIndex: 3))
         await s.resetMapToDefault()
-        try await DemoScript.waitUntil("map back to default", .seconds(5)) { s.model.knobMap == [0, 1, 2] }
+        try await DemoScript.waitUntil("map back to default", .seconds(5)) {
+            s.model.mapping(forKnob: 1) == KnobMapping(slot: .a, paramIndex: 0)
+        }
     }
 
     func testBusyPedalSurfacesAsPedalError() async throws {
@@ -167,6 +215,7 @@ final class SessionTests: XCTestCase {
     func testCommandsAreSerialised() async throws {
         let (s, _) = makeSession()
         try await connectAndHandshake(s)
+        try await settle(s)
         s.clearConsole()
         try await withThrowingTaskGroup(of: Void.self) { group in
             for _ in 0..<6 {
@@ -201,9 +250,8 @@ final class SessionTests: XCTestCase {
             s.console.entries.contains { $0.direction == .rx && $0.text == "ERR BADCMD HELLO" }
         }
         XCTAssertNil(s.lastError, "an unknown line is a Console experiment, not an app error")
-        // A known command typed into the Console goes through normal matching.
-        await s.sendRaw("MAP 3 0")
-        XCTAssertEqual(s.model.knobMap[2], 0)
+        await s.sendRaw("MAP 3 0 0")
+        XCTAssertEqual(s.model.mapping(forKnob: 3), KnobMapping(slot: .a, paramIndex: 0))
     }
 
     // MARK: Events
@@ -217,18 +265,22 @@ final class SessionTests: XCTestCase {
 
         await mock.simulate(.tap(tempoMS: 600))
         try await DemoScript.waitUntil("tempo", .seconds(5)) { s.model.tempoMS == 600 }
-        XCTAssertEqual(s.model.tempoBPM.map { Int($0.rounded()) }, 100)
 
-        await mock.simulate(.turnKnob(2, to: 901))
-        try await DemoScript.waitUntil("knob", .seconds(5)) { s.model.value(forKnob: 2) == 901 }
+        await mock.simulate(.turnKnob(4, to: 901))
+        try await DemoScript.waitUntil("knob", .seconds(5)) { s.model.value(forKnob: 4) == 901 }
 
         // Effect changed on the pedal itself: the app must fetch params and map by itself.
-        await mock.simulate(.loadEffectOnPedal(id: 5))
+        await mock.simulate(.loadEffectOnPedal(slot: .b, id: 5))
         try await DemoScript.waitUntil("Chorus", .seconds(5)) {
-            s.model.currentEffectID == 5 && s.model.paramsByEffect[5] != nil && !s.isRefreshing
+            s.model.slot(.b).effectID == 5 && s.model.paramsByEffect[5] != nil && !s.isRefreshing
         }
-        XCTAssertEqual(s.model.currentEffectName, "Chorus")
-        XCTAssertEqual(s.model.knobs.map(\.paramName), ["Rate", "Depth", "Mix"])
+        XCTAssertEqual(s.model.effectName(in: .b), "Chorus")
+        XCTAssertEqual(s.model.knobs.map(\.label), ["A Time", "A Feedback", "A Mix", "B Rate"])
+
+        await mock.simulate(.setSwitchMode(.ab))
+        try await DemoScript.waitUntil("AB", .seconds(5)) { s.model.switchMode == .ab && !s.model.bypass }
+        await mock.simulate(.toggleSlot(.a))
+        try await DemoScript.waitUntil("A off", .seconds(5)) { !s.model.slot(.a).isOn }
     }
 
     func testKnobDriftProducesEvents() async throws {
@@ -259,13 +311,12 @@ final class SessionTests: XCTestCase {
 
     func testReconnectGivesUp() async throws {
         let policy = ReconnectPolicy(enabled: true, maxAttempts: 2, initialDelay: 0.02, maxDelay: 0.05)
-        let (s, mock) = makeSession(configure: { $0.failConnect = "no radio" }, reconnect: policy)
+        let (s, _) = makeSession(configure: { $0.failConnect = "no radio" }, reconnect: policy)
         s.connect()
         try await DemoScript.waitUntil("gave up", .seconds(8)) {
             s.lastError == .transport("Gave up after 2 reconnect attempts")
         }
         XCTAssertFalse(s.isConnected)
-        _ = mock
     }
 
     func testUserDisconnectDoesNotReconnect() async throws {
@@ -280,16 +331,87 @@ final class SessionTests: XCTestCase {
         XCTAssertEqual(s.connection, .disconnected(reason: nil))
     }
 
+    // MARK: Custom effects
+
+    func testPrimitivesComeFromThePedal() async throws {
+        let (s, _) = makeSession()
+        try await connectAndHandshake(s)
+        let cat = await s.loadPrimitives()
+        XCTAssertEqual(cat, .compiledIn)
+        XCTAssertEqual(s.model.primitives, cat)
+        XCTAssertTrue(s.console.entries.contains { $0.direction == .tx && $0.text == "PRIMS" })
+    }
+
+    func testUploadTryAndKeepGraph() async throws {
+        let (s, mock) = makeSession()
+        try await connectAndHandshake(s)
+        var progress: [UploadProgress] = []
+        let cost = try await s.uploadGraph(GraphExamples.wobbleVerb, id: 100) { progress.append($0) }
+        XCTAssertEqual(cost, 35)
+        XCTAssertEqual(progress.first?.stage, .preparing)
+        XCTAssertEqual(progress.last?.stage, .done(cost: 35))
+        XCTAssertTrue(progress.contains { if case .sending = $0.stage { return true } else { return false } })
+        XCTAssertTrue(s.model.effects.contains { $0.id == 100 && $0.name == "WobbleVerb" && $0.isCustom && $0.usesTempo })
+        let pedal = await mock.pedalState
+        XCTAssertEqual(pedal.graphs[100]?.cost, 35)
+
+        try await s.tryGraphOnPedal(GraphExamples.slapback, in: .b)
+        try await DemoScript.waitUntil("scratch in B", .seconds(5)) {
+            s.model.slot(.b).effectID == PedalProtocol.scratchEffectID && s.model.paramsByEffect[115] != nil && !s.isRefreshing
+        }
+        XCTAssertEqual(s.model.knobs.map(\.label), ["A Time", "A Feedback", "A Mix", "B Time"])
+        XCTAssertEqual(s.model.paramsByEffect[115]?.map(\.unit), ["ms", "-", "pct"])
+
+        // Trying again while scratch plays in B: the session empties B first, then reloads.
+        try await s.tryGraphOnPedal(GraphExamples.autoWah, in: .b)
+        try await DemoScript.waitUntil("autowah in B", .seconds(5)) {
+            s.model.paramsByEffect[115]?.map(\.name) == ["Sens", "Freq", "Q"] && !s.isRefreshing
+        }
+
+        try await s.deleteGraphOnPedal(id: 100)
+        XCTAssertFalse(s.model.effects.contains { $0.id == 100 })
+    }
+
+    func testUploadRefusalsAreReported() async throws {
+        let (s, _) = makeSession()
+        try await connectAndHandshake(s)
+        var bad = GraphExamples.wobbleVerb
+        bad.nodes[1].type = "lfo2"
+        do {
+            try await s.uploadGraph(bad, id: 101)
+            XCTFail("invalid graph must not be uploaded")
+        } catch GraphUploadError.invalidGraph(let problems) {
+            XCTAssertFalse(problems.isEmpty)
+        }
+        XCTAssertFalse(s.console.entries.contains { $0.direction == .tx && $0.text.hasPrefix("UPLOAD 101") },
+                       "local validation must stop the upload before any bytes are sent")
+
+        // The pedal refuses an id that is playing.
+        await s.loadEffect(id: 1, into: .a)
+        try await settle(s)
+        try await s.uploadGraph(GraphExamples.tremolo, id: 102)
+        await s.loadEffect(id: 102, into: .b)
+        try await settle(s)
+        do {
+            try await s.uploadGraph(GraphExamples.tremolo, id: 102)
+            XCTFail("upload to a playing id must be refused")
+        } catch GraphUploadError.rejected(let stage, _) {
+            XCTAssertEqual(stage, "UPLOAD")
+        }
+    }
+
     // MARK: Demo
 
     func testScriptedDemoRuns() async throws {
         let (s, mock) = makeSession()
         var narration: [String] = []
         try await DemoScript.run(session: s, mock: mock, stepTimeout: .seconds(8)) { narration.append($0) }
-        XCTAssertGreaterThanOrEqual(narration.count, 8)
-        XCTAssertEqual(s.model.currentEffectName, "Delay")
-        XCTAssertEqual(s.model.knobs[1].paramName, "Feedback")
+        XCTAssertGreaterThanOrEqual(narration.count, 10)
+        XCTAssertEqual(s.model.effectName(in: .a), "Delay")
+        XCTAssertEqual(s.model.effectName(in: .b), "Reverb")
+        XCTAssertEqual(s.model.knobs[1].label, "A Feedback")
         XCTAssertEqual(s.model.value(forKnob: 2), 800)
         XCTAssertEqual(s.model.tempoMS, 500)
+        XCTAssertEqual(s.model.switchMode, .bypassTap)
     }
 }

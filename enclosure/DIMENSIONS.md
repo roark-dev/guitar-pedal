@@ -48,7 +48,18 @@ Option A (`layout = 0`): 150 wide, pots 37.5/75/112.5, encoder (128, 23.75), swi
 | Output 1/4" TS | left (−X) | 40.5 mm from far edge (Y +12) | Ø9.5 (+clr) | ORCH |
 | Output 2 (optional) | left | 68.5 mm from far edge (Y −16) | Ø9.5 (+clr) | ORCH/PINMAP |
 | DC-099 | far (+Y) | centred (X 0) | Ø12 (+clr) | ORCH |
-| Expression TRS | far | X +40 (toward input side, away from the ESP32) | Ø9.5 (+clr) | ORCH |
+| Expression TRS | far | X +60 (toward input side, away from the ESP32; moved from +40 to make room for the vents, 15 mm clear of the corner post, clear of the board) | Ø9.5 (+clr) | ORCH; position ASM |
+
+### Vents (`vents = 1`, all sizes params in base.part)
+
+| Feature | Value | Notes |
+|---|---|---|
+| Exhaust slots | 6 × (2 wide × 14 tall, round ends), pitch 5 → **2.0 mm webs after the 0.5 mm outside chamfers**; centres X 17.5…42.5 (row centre `vent_cx` 30), Z 34–48 (top 3 mm under the ledge) | far wall, between the DC jack (nut edge X 8 → 8.5 mm clear) and the expression jack (nut corner X 51.9 → 8.4 mm clear). Arched tops print without support |
+| Intake slots | 6 × (2.4 wide × 12 long along Y, round ends), pitch 5 → 2.0 mm webs after 0.3 mm chamfers; centres X 8…33, Y 30–42 | in the floor under the regulator corner, inside the 3 mm gap the rubber feet leave; 2.8 mm clear of the rear-right standoff. Chosen over front-wall slots: shortest, vertical air path (in under the hot corner, out just above it), nothing on the visible faces, front wall keeps full strength under the switch zone |
+| Open area | exhaust ≈ 160 mm², intake ≈ 165 mm² | |
+| `vents = 0` | both patterns become 0.05 mm marks (no through cut, no errors) | |
+
+**Placement constraint for the electrical agent — 7805 regulator:** put it at the DC-jack end of the perfboard, rear-right quadrant, board X +12…+40 (global X 12–40), board Y +17…+35 (global Y 28–46), tab or clip-on heatsink standing up toward the slots, ≥ 5 mm from the far wall. Not at X ±7: the DC jack body occupies X −7…+7, Y 29.5–49.5, Z 23–37, so parts there must stay under 9 mm tall. The ESP32 stays rear-left, away from the heat.
 
 Why Z 30: jack bodies (modelled 16 × 12 × 25) then sit at Z 22–38, below every pot/encoder body (≥ 42.5) and above the perfboard edge (≤ 12.6), so jack Y positions can move freely without clashes.
 

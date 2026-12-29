@@ -16,9 +16,9 @@ target_include_directories(DaisySP_LGPL PRIVATE "${BTP_LIB_DIR}/DaisySP/Source" 
 target_compile_options(DaisySP PRIVATE -w)
 target_compile_options(DaisySP_LGPL PRIVATE -w)
 
-file(GLOB BTP_CORE_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/*.cpp")
+file(GLOB BTP_CORE_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/*.cpp" "${CMAKE_CURRENT_LIST_DIR}/ui/*.cpp")
 add_library(btpedal_core STATIC ${BTP_CORE_SOURCES})
 target_include_directories(btpedal_core PUBLIC "${CMAKE_CURRENT_LIST_DIR}")
 target_link_libraries(btpedal_core PUBLIC DaisySP DaisySP_LGPL)
 target_compile_features(btpedal_core PUBLIC cxx_std_17)
-target_compile_options(btpedal_core PRIVATE -Wall -Wextra -Wno-unused-parameter)
+target_compile_options(btpedal_core PRIVATE -Wall -Wextra -Wno-unused-parameter -Wno-format-truncation)

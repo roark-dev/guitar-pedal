@@ -1,0 +1,80 @@
+BT-pedal AFE -- 02 output stage: Seed3 audio out -> TL072 inverting x1 -> 100R -> 10u -> jack (10k || 500pF)
+* Run:  ngspice -b 02_output_stage.cir
+.include afe_common.inc
+
+* input jack left open-circuit (not under test)
+Rjin JACK_IN 0 1Meg
+
+* codec output: 0 V DC, 100R source (Seed datasheet), 1 Vrms = 1.414 V peak at 0 dBFS
+Vcodec CODEC_SRC 0 DC 0 AC 1 SIN(0 1.414 1k)
+Rcodec CODEC_SRC SEED_OUT {RSEEDOUT}
+
+* load: amp input + long cable
+RL  JACK_OUT 0 {RLOAD}
+CL  JACK_OUT 0 {CLOAD}
+
+* 1 A AC current source for output impedance (only enabled in the Zout run)
+Iz 0 JACK_OUT DC 0 AC 0
+
+.options reltol=1e-5 abstol=1e-12 vntol=1e-8 chgtol=1e-16 gmin=1e-13 itl4=200
+
+.control
+set wr_singlescale
+set wr_vecnames
+set filetype=ascii
+
+op
+echo "=== 02 DC operating point ===" > out/02_op.txt
+print v(SEED_OUT) v(OIN) v(INN) v(VBIAS_OUT) v(OUTB) v(OC) v(JACK_OUT) >> out/02_op.txt
+
+* ---- AC gain codec -> jack with 10k||500p load, and with a 1 MOhm load -----
+ac dec 40 0.1 10meg
+let gain_db = db(v(JACK_OUT))
+let gain_ph = ph(v(JACK_OUT))*180/pi
+let gopb_db = db(v(OUTB))
+wrdata out/02_ac_10k.txt gain_db gain_ph gopb_db
+
+alter RL = 1Meg
+ac dec 40 0.1 10meg
+let gain_db = db(v(JACK_OUT))
+let gain_ph = ph(v(JACK_OUT))*180/pi
+wrdata out/02_ac_1M.txt gain_db gain_ph
+alter RL = 10k
+
+* ---- output impedance: source silent, inject 1 A at the jack, load removed --
+alter @vcodec[acmag] = 0
+alter @iz[acmag] = 1
+alter RL = 1G
+alter CL = 1f
+ac dec 40 1 10meg
+let zout_mag = mag(v(JACK_OUT))
+let zout_ph  = ph(v(JACK_OUT))*180/pi
+wrdata out/02_zout.txt zout_mag zout_ph
+alter @iz[acmag] = 0
+alter @vcodec[acmag] = 1
+alter RL = 10k
+alter CL = 500p
+
+* ---- THD / clipping vs codec level (peak volts) ----------------------------
+foreach amp 0.5 1.0 1.414 2.0 2.5 2.8 3.0 3.5 4.0
+  alter @vcodec[sin] = [ 0 $amp 1k ]
+  tran 2u 24m 0 1u
+  linearize v(SEED_OUT) v(OUTB) v(JACK_OUT)
+  wrdata out/02_tran_{$amp}.txt v(SEED_OUT) v(OUTB) v(JACK_OUT)
+end
+
+* ---- stability into 500 pF: 1 kHz square wave, 1 V, look for ringing -------
+alter @vcodec[sin] = [ 0 0 1k ]
+alter @vcodec[pulse] = [ -1 1 0 100n 100n 0.5m 1m ]
+tran 50n 3m 0 20n
+linearize v(SEED_OUT) v(JACK_OUT)
+wrdata out/02_step.txt v(SEED_OUT) v(JACK_OUT)
+
+* ---- same with the 1k fallback series resistor -----------------------------
+alter R11 = 1k
+ac dec 40 0.1 10meg
+let gain_db = db(v(JACK_OUT))
+wrdata out/02_ac_10k_R1k.txt gain_db
+quit
+.endc
+.end

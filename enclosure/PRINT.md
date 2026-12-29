@@ -34,6 +34,8 @@ The box is now **175 mm wide**. That is inside the A1 Mini's 180 mm bed only by 
 
 The 3MF carries these walls/infill/layer values as a height-range modifier per object (Process › Objects). Bambu Studio applies them over the global preset; check them there rather than in the global tab. STL files take whatever your preset says, so set the lid to 100 % infill by hand if you slice the STL.
 
+Vents: the six exhaust slots are vertical stadium slots in the far wall; their arched tops are 2 mm bridges and print without support. The six intake slots are holes in the first layers of the floor; the first-layer squish can narrow them by ~0.2 mm (the 0.3 mm chamfer and the 2.4 mm width allow for it). After printing, hold the base up to the light and poke a 2 mm drill or a cable tie through any intake slot that skinned over.
+
 Hole quality: all through-holes in the walls are horizontal cylinders (Ø9.8–12.3). Bambu bridges them fine; leave "bridge over infill" default. If the top of a wall hole droops, the +0.3 mm clearance covers it, but a quick pass with a 10 mm / 12 mm drill or a round file cleans it up.
 
 ## Bambu Studio notes
@@ -60,7 +62,7 @@ Where: 4 corner posts (lid screws), 4 board standoffs, 2 gauge bosses (practice)
 
 1. Inserts into the base (8) while the lid is printing.
 2. Rubber feet on the dimples under the base.
-3. Jacks and DC into the walls (nuts outside). Dress the input jack's ground lead away from the ESP32 corner (rear-left).
+3. Jacks and DC into the walls (nuts outside). Dress the input jack's ground lead away from the ESP32 corner (rear-left). The 7805 goes on the board's rear-right corner under the exhaust slots, heatsink up (see DIMENSIONS.md).
 4. Perfboard onto the standoffs with M3 × 6 screws; plug in the Seed3 (centre-front) and ESP32 (rear-left, antenna toward the far wall).
 5. Lid hardware from underneath: OLED (M2.5 × 5 self-tapping into the pilot holes — go gently, PETG strips if over-torqued), pots and encoder (nut + washer on top, lockwasher below if supplied), LED bezels, footswitches last (their bodies drop into the cradles only when the lid closes).
 6. Wire, then close with 4 × M3 × 10 countersunk screws. Hand-tight only.

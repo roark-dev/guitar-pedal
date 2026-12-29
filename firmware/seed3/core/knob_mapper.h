@@ -1,5 +1,5 @@
 #pragma once
-// Physical knobs -> effect parameters.
+// Physical knobs -> (slot, parameter).
 //
 // The phone only decides *which* parameter a knob drives; the knob's position
 // is always the value (no soft takeover, by design, see PROTOCOL.md). So when a
@@ -7,16 +7,35 @@
 // immediately.
 //
 // Raw ADC input is noisy (a 12-bit converter on a 10k pot through a long wire
-// easily wobbles 2–3 LSB). Two defences:
-//   1. a one-pole smoother (~10 ms at a 1 kHz update rate), and
+// easily wobbles 2–3 LSB). Three defences:
+//   1. a one-pole smoother (~6 ms at a 1 kHz update rate),
 //   2. hysteresis in the 0..1000 wire domain: a knob has to move by
 //      kHysteresis counts before a new value is published, except at the
-//      end stops, which are always reachable.
+//      end stops, which are always reachable, and
+//   3. settle-snap: once the smoothed reading has sat on one count for 50 ms
+//      the published value snaps to it, so hysteresis never parks it 1–2
+//      counts away from where the knob really is.
 #include <cstdint>
-#include "effect.h"
+#include "graph.h"
 
 namespace btp
 {
+
+// Knobs fitted on this build. Ben's pedal has four; three still works.
+#ifndef BTP_KNOB_COUNT
+#define BTP_KNOB_COUNT 4
+#endif
+constexpr int kKnobCount = BTP_KNOB_COUNT;
+static_assert(kKnobCount >= 1 && kKnobCount <= kMaxKnobs, "knob count");
+
+constexpr int kNumSlots = 2; // A = 0, B = 1
+
+struct KnobMap
+{
+    int8_t slot;  // -1 = unassigned
+    int8_t param; // index into the slot's exposed params
+    bool   Assigned() const { return slot >= 0; }
+};
 
 class KnobMapper
 {
@@ -25,34 +44,31 @@ class KnobMapper
     static constexpr float kSmoothA       = 0.15f; // per update; 1 kHz -> tau ~6 ms
     static constexpr int   kSettleUpdates = 50;    // 50 ms of an unchanged reading -> snap
 
-    KnobMapper();
+    // The default map is a pure function of what is loaded (documented in
+    // STATUS.md / README):
+    //   one slot loaded : knobs 1..4 -> that slot's params 0..3
+    //   both loaded     : knobs 1..3 -> A params 0..2, knob 4 -> B param 0
+    //   (params that do not exist stay unassigned)
+    static void DefaultMap(int nparams_a, int nparams_b, KnobMap* out);
 
-    // Number of physical knobs fitted (3 or 4). Affects MAP?/KNOBS? replies.
-    void SetKnobCount(int n);
-    int  KnobCount() const { return knob_count_; }
-
-    // Load an effect: adopt its default map and push current knob values in.
-    void LoadDefaults(Effect& fx);
-    // Set a map explicitly (knob 0-based, param index or -1). Returns false if
-    // out of range for the effect. Applies the knob's current value at once.
-    bool Map(int knob, int param_idx, Effect& fx);
-    int8_t MapOf(int knob) const;
-    // Restore a persisted map without touching the effect (used at boot before
-    // the ADC has settled; LoadDefaults is skipped in that path).
-    void SetMapRaw(const int8_t* map);
+    // Replace the whole map (after FX) and push knob positions into the slots.
+    void SetMap(const KnobMap* map, GraphInstance* const* slots);
+    // One knob (MAP command). Caller validated slot/param. Applies at once.
+    void Map(int knob, KnobMap m, GraphInstance* const* slots);
+    KnobMap MapOf(int knob) const;
 
     // Feed one raw sample per knob, 0..1. Returns a bitmask of knobs whose
-    // published (0..1000) value changed; those parameters have been updated
-    // on the effect already. Call at ~1 kHz from the main loop.
-    uint32_t Update(const float* raw, Effect& fx);
-    // Force the next Update() to re-publish every knob (after a reset/reload).
-    void ForceRepublish();
+    // published (0..1000) value changed; their parameters have been written
+    // to the slots already. Call at ~1 kHz from the main loop.
+    uint32_t Update(const float* raw, GraphInstance* const* slots);
+    // Re-apply every published knob value to the slots (after a slot swap).
+    void Reapply(GraphInstance* const* slots);
 
     int   Value(int knob) const; // published 0..1000
     float Norm(int knob) const { return Value(knob) * 0.001f; }
 
   private:
-    void ApplyKnob(int knob, Effect& fx);
+    void ApplyKnob(int knob, GraphInstance* const* slots);
 
     struct Knob
     {
@@ -60,11 +76,10 @@ class KnobMapper
         int     published = 0;
         int     last_q    = -1;
         uint8_t stable    = 0;
-        int8_t  map       = -1;
         bool    primed    = false; // first sample seeds the smoother
+        KnobMap map{-1, -1};
     };
     Knob knobs_[kMaxKnobs];
-    int  knob_count_ = 3;
 };
 
 } // namespace btp

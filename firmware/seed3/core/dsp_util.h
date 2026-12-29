@@ -1,16 +1,21 @@
 #pragma once
-// Small DSP building blocks shared by the effects. Header-only, no allocation.
+// Small DSP building blocks shared by the graph primitives. Header-only, no
+// allocation. Everything here is a POD with explicit Init/Reset so it can live
+// inside the NodeState union and be memset to zero.
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 
 namespace btp
 {
 
+constexpr float kPi = 3.14159265358979f;
+
 // Memory placement for large buffers. On the Seed3 the 512 KB AXI SRAM cannot
-// hold a 2 s delay line (384 KB) *and* ReverbSc (396 KB), so those live in the
-// 64 MB SDRAM. Only PODs go there: SDRAM is initialised in hw.Init(), after
-// static constructors have run, so nothing with a vtable or a non-trivial
-// constructor may be placed in that section.
+// hold the per-slot delay/reverb pools (~3 MB per engine instance), so those
+// live in the 64 MB SDRAM. Only PODs go there: SDRAM is initialised in
+// hw.Init(), after static constructors have run, so nothing with a vtable or
+// a non-trivial constructor may be placed in that section.
 #if defined(BTPEDAL_TARGET)
 #define BTP_BIG_BSS __attribute__((section(".sdram_bss")))
 #else
@@ -21,45 +26,106 @@ namespace btp
 // filters from grinding through subnormals on the host (the M7 FPU is
 // configured flush-to-zero in main(), see src/main.cpp).
 constexpr float kDenormalFloor = 1e-15f;
-inline float FlushDenormal(float x)
+inline float    FlushDenormal(float x)
 {
     return (x > -kDenormalFloor && x < kDenormalFloor) ? 0.f : x;
+}
+inline float Clampf(float v, float lo, float hi)
+{
+    return v < lo ? lo : (v > hi ? hi : v);
 }
 
 // One-pole lowpass used as a parameter smoother (anti-zipper) or tone control.
 struct OnePole
 {
-    float z = 0.f;
-    float a = 1.f; // coefficient: 1 = no smoothing
+    float z;
+    float a; // coefficient: 1 = no smoothing
 
+    void Reset(float v = 0.f) { z = v; }
     // tau in seconds: time to reach 63% of a step.
-    void SetTau(float tau_s, float sr)
-    {
-        a = tau_s <= 0.f ? 1.f : 1.f - std::exp(-1.f / (tau_s * sr));
-    }
-    void SetCutoff(float hz, float sr)
-    {
-        a = 1.f - std::exp(-2.f * 3.14159265f * hz / sr);
-    }
+    void SetTau(float tau_s, float sr) { a = tau_s <= 0.f ? 1.f : 1.f - std::exp(-1.f / (tau_s * sr)); }
+    void SetCutoff(float hz, float sr) { a = 1.f - std::exp(-2.f * kPi * hz / sr); }
     inline float Process(float x)
     {
         z += a * (x - z);
         z = FlushDenormal(z);
         return z;
     }
-    void Reset(float v = 0.f) { z = v; }
 };
 
 // One-pole highpass (DC blocker / low cut).
 struct OnePoleHp
 {
     OnePole lp;
-    void SetCutoff(float hz, float sr) { lp.SetCutoff(hz, sr); }
+    void    Reset() { lp.Reset(); }
+    void    SetCutoff(float hz, float sr) { lp.SetCutoff(hz, sr); }
     inline float Process(float x) { return x - lp.Process(x); }
-    void Reset() { lp.Reset(); }
 };
 
-// Symmetric soft clipper: linear near zero, asymptotes to ±1. Cheap rational
+// Transposed direct form II biquad.
+struct Biquad
+{
+    float b0, b1, b2, a1, a2;
+    float z1, z2;
+    void  Reset() { z1 = z2 = 0.f; }
+    void  SetLowpass(float fc, float q, float sr)
+    {
+        const float w0    = 2.f * kPi * fc / sr;
+        const float alpha = std::sin(w0) / (2.f * q);
+        const float c     = std::cos(w0);
+        const float a0    = 1.f + alpha;
+        b0                = (1.f - c) * 0.5f / a0;
+        b1                = (1.f - c) / a0;
+        b2                = b0;
+        a1                = -2.f * c / a0;
+        a2                = (1.f - alpha) / a0;
+    }
+    inline float Process(float x)
+    {
+        const float y = b0 * x + z1;
+        z1            = FlushDenormal(b1 * x - a1 * y + z2);
+        z2            = FlushDenormal(b2 * x - a2 * y);
+        return y;
+    }
+};
+
+// Trapezoidal state-variable filter (Simper). All four responses from one
+// pass; stable under per-block coefficient changes, which is why it is the
+// sweepable filter primitive.
+struct Svf
+{
+    float g, k, a1, a2, a3;
+    float ic1, ic2;
+    void  Reset() { ic1 = ic2 = 0.f; }
+    void  Set(float fc, float q, float sr)
+    {
+        fc = Clampf(fc, 10.f, 0.45f * sr);
+        q  = Clampf(q, 0.1f, 20.f);
+        g  = std::tan(kPi * fc / sr);
+        k  = 1.f / q;
+        a1 = 1.f / (1.f + g * (g + k));
+        a2 = g * a1;
+        a3 = g * a2;
+    }
+    // mode: 0 lp, 1 hp, 2 bp, 3 notch
+    inline float Process(float v0, int mode)
+    {
+        const float v3 = v0 - ic2;
+        const float v1 = a1 * ic1 + a2 * v3;
+        const float v2 = ic2 + a2 * ic1 + a3 * v3;
+        ic1            = FlushDenormal(2.f * v1 - ic1);
+        ic2            = FlushDenormal(2.f * v2 - ic2);
+        switch(mode)
+        {
+            case 0: return v2;
+            case 1: return v0 - k * v1 - v2;
+            case 2: return v1;
+            default: return v0 - k * v1;
+        }
+    }
+};
+
+// Symmetric soft clipper: linear near zero, asymptotes to +/-1. Cheap rational
 // shape, no transcendental call per sample.
 inline float SoftClip(float x)
 {
@@ -67,71 +133,80 @@ inline float SoftClip(float x)
         return 1.f;
     if(x < -3.f)
         return -1.f;
-    // Pade-like approximation of tanh, exact at 0, monotonic, |y| <= 1 on [-3,3].
     const float x2 = x * x;
     return x * (27.f + x2) / (27.f + 9.f * x2);
 }
 
 // Fractional-delay circular buffer, linear interpolation. Length is a runtime
-// value so one template serves 20 ms chorus lines and 2 s delays.
-class DelayBuffer
+// value so one type serves 20 ms chorus lines and 2 s delays.
+struct DelayBuffer
 {
-  public:
-    void Init(float* storage, size_t len)
+    float* buf;
+    size_t len;
+    size_t w;
+
+    void Init(float* storage, size_t n)
     {
-        buf_ = storage;
-        len_ = len;
+        buf = storage;
+        len = n;
         Reset();
     }
     void Reset()
     {
-        for(size_t i = 0; i < len_; i++)
-            buf_[i] = 0.f;
-        w_ = 0;
+        for(size_t i = 0; i < len; i++)
+            buf[i] = 0.f;
+        w = 0;
     }
     inline void Write(float x)
     {
-        buf_[w_] = x;
-        w_       = (w_ + 1 == len_) ? 0 : w_ + 1;
+        buf[w] = x;
+        w      = (w + 1 == len) ? 0 : w + 1;
     }
     // delay in samples, 1 <= delay <= len-2.
     inline float Read(float delay) const
     {
         if(delay < 1.f)
             delay = 1.f;
-        const float maxd = static_cast<float>(len_ - 2);
+        const float maxd = static_cast<float>(len - 2);
         if(delay > maxd)
             delay = maxd;
         const size_t di   = static_cast<size_t>(delay);
         const float  frac = delay - static_cast<float>(di);
-        size_t       r0   = (w_ + len_ - di) % len_;
-        size_t       r1   = (r0 == 0) ? len_ - 1 : r0 - 1;
-        return buf_[r0] + frac * (buf_[r1] - buf_[r0]);
+        const size_t r0   = (w + len - di) % len;
+        const size_t r1   = (r0 == 0) ? len - 1 : r0 - 1;
+        return buf[r0] + frac * (buf[r1] - buf[r0]);
     }
-    size_t Length() const { return len_; }
-
-  private:
-    float* buf_ = nullptr;
-    size_t len_ = 0;
-    size_t w_   = 0;
 };
 
-// Phase accumulator LFO with sine / triangle / square outputs in -1..1.
+// Phase accumulator LFO. Tick() advances by `inc` cycles and returns the new
+// phase in 0..1; waveform helpers map a phase to -1..1.
 struct Lfo
 {
-    float phase = 0.f;  // 0..1
-    float inc   = 0.f;
+    float phase;
+    float inc;
+    float hold; // sample & hold value for the random shape
+    uint32_t seed;
     void  SetFreq(float hz, float sr) { inc = hz / sr; }
-    inline float Tick()
+    inline bool Tick() // returns true on wrap
     {
         phase += inc;
         if(phase >= 1.f)
+        {
             phase -= 1.f;
-        return phase;
+            return true;
+        }
+        return false;
     }
-    static inline float Sine(float p) { return std::sin(6.28318530f * p); }
+    float NextRandom()
+    {
+        seed = seed * 1664525u + 1013904223u;
+        return (static_cast<float>(seed >> 8) / 8388608.f) - 1.f;
+    }
+    static inline float Sine(float p) { return std::sin(2.f * kPi * p); }
     static inline float Tri(float p) { return p < 0.5f ? 4.f * p - 1.f : 3.f - 4.f * p; }
     static inline float Square(float p) { return p < 0.5f ? 1.f : -1.f; }
+    static inline float Saw(float p) { return 1.f - 2.f * p; }  // falling
+    static inline float Ramp(float p) { return 2.f * p - 1.f; } // rising
 };
 
 inline float DbToGain(float db)

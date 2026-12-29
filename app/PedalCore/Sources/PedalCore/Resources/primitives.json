@@ -1,0 +1,445 @@
+{
+ "budget": 60,
+ "primitives": [
+  {
+   "type": "gain",
+   "cost": 1,
+   "ports": [
+    {
+     "name": "in",
+     "kind": "audio",
+     "direction": "in"
+    },
+    {
+     "name": "out",
+     "kind": "audio",
+     "direction": "out"
+    },
+    {
+     "name": "mod",
+     "kind": "control",
+     "direction": "in"
+    }
+   ],
+   "params": [
+    {
+     "name": "gain",
+     "unit": "-",
+     "min": 0,
+     "max": 4
+    }
+   ]
+  },
+  {
+   "type": "mix2",
+   "cost": 1,
+   "ports": [
+    {
+     "name": "a",
+     "kind": "audio",
+     "direction": "in"
+    },
+    {
+     "name": "b",
+     "kind": "audio",
+     "direction": "in"
+    },
+    {
+     "name": "out",
+     "kind": "audio",
+     "direction": "out"
+    },
+    {
+     "name": "mod",
+     "kind": "control",
+     "direction": "in"
+    }
+   ],
+   "params": [
+    {
+     "name": "mix",
+     "unit": "-",
+     "min": 0,
+     "max": 1
+    }
+   ]
+  },
+  {
+   "type": "delay",
+   "cost": 6,
+   "ports": [
+    {
+     "name": "in",
+     "kind": "audio",
+     "direction": "in"
+    },
+    {
+     "name": "out",
+     "kind": "audio",
+     "direction": "out"
+    },
+    {
+     "name": "mod",
+     "kind": "control",
+     "direction": "in"
+    }
+   ],
+   "params": [
+    {
+     "name": "time_ms",
+     "unit": "ms",
+     "min": 1,
+     "max": 2000
+    },
+    {
+     "name": "feedback",
+     "unit": "-",
+     "min": 0,
+     "max": 0.98
+    },
+    {
+     "name": "tone",
+     "unit": "-",
+     "min": 0,
+     "max": 1
+    }
+   ]
+  },
+  {
+   "type": "moddelay",
+   "cost": 8,
+   "ports": [
+    {
+     "name": "in",
+     "kind": "audio",
+     "direction": "in"
+    },
+    {
+     "name": "out",
+     "kind": "audio",
+     "direction": "out"
+    },
+    {
+     "name": "mod",
+     "kind": "control",
+     "direction": "in"
+    }
+   ],
+   "params": [
+    {
+     "name": "base_ms",
+     "unit": "ms",
+     "min": 0.5,
+     "max": 50
+    },
+    {
+     "name": "depth_ms",
+     "unit": "ms",
+     "min": 0,
+     "max": 20
+    },
+    {
+     "name": "feedback",
+     "unit": "-",
+     "min": -0.9,
+     "max": 0.9
+    }
+   ]
+  },
+  {
+   "type": "lfo",
+   "cost": 1,
+   "ports": [
+    {
+     "name": "out",
+     "kind": "control",
+     "direction": "out"
+    }
+   ],
+   "params": [
+    {
+     "name": "rate_hz",
+     "unit": "Hz",
+     "min": 0.05,
+     "max": 20
+    },
+    {
+     "name": "shape",
+     "unit": "enum",
+     "options": [
+      "sine",
+      "tri",
+      "square",
+      "saw",
+      "ramp",
+      "random"
+     ]
+    },
+    {
+     "name": "phase",
+     "unit": "-",
+     "min": 0,
+     "max": 1
+    }
+   ]
+  },
+  {
+   "type": "env",
+   "cost": 2,
+   "ports": [
+    {
+     "name": "in",
+     "kind": "audio",
+     "direction": "in"
+    },
+    {
+     "name": "out",
+     "kind": "control",
+     "direction": "out"
+    }
+   ],
+   "params": [
+    {
+     "name": "attack_ms",
+     "unit": "ms",
+     "min": 0.1,
+     "max": 500
+    },
+    {
+     "name": "release_ms",
+     "unit": "ms",
+     "min": 1,
+     "max": 2000
+    },
+    {
+     "name": "gain",
+     "unit": "-",
+     "min": 0,
+     "max": 10
+    }
+   ]
+  },
+  {
+   "type": "filter",
+   "cost": 3,
+   "ports": [
+    {
+     "name": "in",
+     "kind": "audio",
+     "direction": "in"
+    },
+    {
+     "name": "out",
+     "kind": "audio",
+     "direction": "out"
+    },
+    {
+     "name": "mod",
+     "kind": "control",
+     "direction": "in"
+    }
+   ],
+   "params": [
+    {
+     "name": "type",
+     "unit": "enum",
+     "options": [
+      "lp",
+      "hp",
+      "bp",
+      "notch"
+     ]
+    },
+    {
+     "name": "cutoff_hz",
+     "unit": "Hz",
+     "min": 20,
+     "max": 20000
+    },
+    {
+     "name": "q",
+     "unit": "-",
+     "min": 0.3,
+     "max": 10
+    }
+   ]
+  },
+  {
+   "type": "shaper",
+   "cost": 6,
+   "ports": [
+    {
+     "name": "in",
+     "kind": "audio",
+     "direction": "in"
+    },
+    {
+     "name": "out",
+     "kind": "audio",
+     "direction": "out"
+    }
+   ],
+   "params": [
+    {
+     "name": "drive",
+     "unit": "-",
+     "min": 1,
+     "max": 50
+    },
+    {
+     "name": "type",
+     "unit": "enum",
+     "options": [
+      "soft",
+      "hard",
+      "tube",
+      "fold"
+     ]
+    },
+    {
+     "name": "bias",
+     "unit": "-",
+     "min": -0.5,
+     "max": 0.5
+    }
+   ]
+  },
+  {
+   "type": "tone",
+   "cost": 2,
+   "ports": [
+    {
+     "name": "in",
+     "kind": "audio",
+     "direction": "in"
+    },
+    {
+     "name": "out",
+     "kind": "audio",
+     "direction": "out"
+    }
+   ],
+   "params": [
+    {
+     "name": "bass",
+     "unit": "dB",
+     "min": -12,
+     "max": 12
+    },
+    {
+     "name": "treble",
+     "unit": "dB",
+     "min": -12,
+     "max": 12
+    }
+   ]
+  },
+  {
+   "type": "reverb",
+   "cost": 25,
+   "ports": [
+    {
+     "name": "in",
+     "kind": "audio",
+     "direction": "in"
+    },
+    {
+     "name": "out",
+     "kind": "audio",
+     "direction": "out"
+    }
+   ],
+   "params": [
+    {
+     "name": "size",
+     "unit": "-",
+     "min": 0,
+     "max": 1
+    },
+    {
+     "name": "damp",
+     "unit": "-",
+     "min": 0,
+     "max": 1
+    },
+    {
+     "name": "predelay_ms",
+     "unit": "ms",
+     "min": 0,
+     "max": 100
+    }
+   ]
+  },
+  {
+   "type": "bitcrush",
+   "cost": 2,
+   "ports": [
+    {
+     "name": "in",
+     "kind": "audio",
+     "direction": "in"
+    },
+    {
+     "name": "out",
+     "kind": "audio",
+     "direction": "out"
+    }
+   ],
+   "params": [
+    {
+     "name": "bits",
+     "unit": "-",
+     "min": 2,
+     "max": 16
+    },
+    {
+     "name": "rate_div",
+     "unit": "-",
+     "min": 1,
+     "max": 64
+    }
+   ]
+  },
+  {
+   "type": "pitch",
+   "cost": 30,
+   "ports": [
+    {
+     "name": "in",
+     "kind": "audio",
+     "direction": "in"
+    },
+    {
+     "name": "out",
+     "kind": "audio",
+     "direction": "out"
+    }
+   ],
+   "params": [
+    {
+     "name": "semitones",
+     "unit": "st",
+     "min": -24,
+     "max": 24
+    }
+   ]
+  },
+  {
+   "type": "dcblock",
+   "cost": 1,
+   "ports": [
+    {
+     "name": "in",
+     "kind": "audio",
+     "direction": "in"
+    },
+    {
+     "name": "out",
+     "kind": "audio",
+     "direction": "out"
+    }
+   ],
+   "params": []
+  }
+ ]
+}

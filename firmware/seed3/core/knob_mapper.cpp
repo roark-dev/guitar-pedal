@@ -3,83 +3,84 @@
 namespace btp
 {
 
-KnobMapper::KnobMapper() {}
-
-void KnobMapper::SetKnobCount(int n)
+void KnobMapper::DefaultMap(int na, int nb, KnobMap* out)
 {
-    knob_count_ = n < 1 ? 1 : (n > kMaxKnobs ? kMaxKnobs : n);
-}
-
-void KnobMapper::LoadDefaults(Effect& fx)
-{
-    const int8_t* def = fx.DefaultMap();
     for(int k = 0; k < kMaxKnobs; k++)
+        out[k] = KnobMap{-1, -1};
+    if(na > 0 && nb > 0)
     {
-        knobs_[k].map = (k < knob_count_ && def[k] < fx.NumParams()) ? def[k] : -1;
-        ApplyKnob(k, fx);
+        for(int k = 0; k < kKnobCount - 1 && k < na; k++)
+            out[k] = KnobMap{0, static_cast<int8_t>(k)};
+        if(kKnobCount >= 2)
+            out[kKnobCount - 1] = KnobMap{1, 0};
+    }
+    else if(na > 0 || nb > 0)
+    {
+        const int8_t slot = na > 0 ? 0 : 1;
+        const int    n    = na > 0 ? na : nb;
+        for(int k = 0; k < kKnobCount && k < n; k++)
+            out[k] = KnobMap{slot, static_cast<int8_t>(k)};
     }
 }
 
-bool KnobMapper::Map(int knob, int param_idx, Effect& fx)
-{
-    if(knob < 0 || knob >= knob_count_)
-        return false;
-    if(param_idx < -1 || param_idx >= fx.NumParams())
-        return false;
-    knobs_[knob].map = static_cast<int8_t>(param_idx);
-    ApplyKnob(knob, fx);
-    return true;
-}
-
-int8_t KnobMapper::MapOf(int knob) const
-{
-    return (knob < 0 || knob >= kMaxKnobs) ? -1 : knobs_[knob].map;
-}
-
-void KnobMapper::SetMapRaw(const int8_t* map)
+void KnobMapper::SetMap(const KnobMap* map, GraphInstance* const* slots)
 {
     for(int k = 0; k < kMaxKnobs; k++)
-        knobs_[k].map = map[k];
+    {
+        knobs_[k].map = k < kKnobCount ? map[k] : KnobMap{-1, -1};
+        ApplyKnob(k, slots);
+    }
 }
 
-void KnobMapper::ApplyKnob(int knob, Effect& fx)
+void KnobMapper::Map(int knob, KnobMap m, GraphInstance* const* slots)
+{
+    if(knob < 0 || knob >= kKnobCount)
+        return;
+    knobs_[knob].map = m;
+    ApplyKnob(knob, slots);
+}
+
+KnobMap KnobMapper::MapOf(int knob) const
+{
+    return (knob < 0 || knob >= kMaxKnobs) ? KnobMap{-1, -1} : knobs_[knob].map;
+}
+
+void KnobMapper::ApplyKnob(int knob, GraphInstance* const* slots)
 {
     const Knob& kn = knobs_[knob];
-    if(kn.map >= 0 && kn.primed)
-        fx.SetParam(kn.map, kn.published * 0.001f);
+    if(kn.map.Assigned() && kn.primed && kn.map.slot < kNumSlots)
+        slots[kn.map.slot]->SetParam(kn.map.param, kn.published * 0.001f);
 }
 
-void KnobMapper::ForceRepublish()
+void KnobMapper::Reapply(GraphInstance* const* slots)
 {
-    for(int k = 0; k < kMaxKnobs; k++)
-        knobs_[k].primed = false;
+    for(int k = 0; k < kKnobCount; k++)
+        ApplyKnob(k, slots);
 }
 
-uint32_t KnobMapper::Update(const float* raw, Effect& fx)
+uint32_t KnobMapper::Update(const float* raw, GraphInstance* const* slots)
 {
     uint32_t changed = 0;
-    for(int k = 0; k < knob_count_; k++)
+    for(int k = 0; k < kKnobCount; k++)
     {
-        Knob& kn = knobs_[k];
-        float r  = Clamp01(raw[k]);
+        Knob&       kn = knobs_[k];
+        const float r  = Clamp01(raw[k]);
         if(!kn.primed)
         {
             // Seed instead of ramping from zero so boot does not sweep every
             // parameter from 0 to its real position.
             kn.smooth    = r;
             kn.published = NormToWire(r);
+            kn.last_q    = kn.published;
             kn.primed    = true;
             changed |= 1u << k;
-            ApplyKnob(k, fx);
+            ApplyKnob(k, slots);
             continue;
         }
         kn.smooth += kSmoothA * (r - kn.smooth);
-        const int q    = NormToWire(kn.smooth);
-        const int diff = q > kn.published ? q - kn.published : kn.published - q;
+        const int  q        = NormToWire(kn.smooth);
+        const int  diff     = q > kn.published ? q - kn.published : kn.published - q;
         const bool end_stop = (q == 0 && kn.published != 0) || (q == 1000 && kn.published != 1000);
-        // Hysteresis alone can park the published value 1–2 counts away from
-        // where the knob actually sits. Once the smoothed reading has held the
-        // same count for kSettleUpdates in a row, snap to it.
         if(q == kn.last_q)
         {
             if(kn.stable < 255)
@@ -95,7 +96,7 @@ uint32_t KnobMapper::Update(const float* raw, Effect& fx)
         {
             kn.published = q;
             changed |= 1u << k;
-            ApplyKnob(k, fx);
+            ApplyKnob(k, slots);
         }
     }
     return changed;

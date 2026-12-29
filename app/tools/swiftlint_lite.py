@@ -92,7 +92,8 @@ def check_file(path: str, problems: list, type_names: dict):
             stack.pop()
     for ch, ln in stack:
         problems.append(f"{path}:{ln}: unclosed '{ch}'")
-    for m in re.finditer(r"^\s*(?:public |internal |private |fileprivate |final |indirect |@\w+ )*(struct|enum|class|actor|protocol) (\w+)", code, re.M):
+    # top-level declarations only (nested types may legitimately share names)
+    for m in re.finditer(r"^(?:public |internal |private |fileprivate |final |indirect |@\w+ )*(struct|enum|class|actor|protocol) (\w+)", code, re.M):
         name = m.group(2)
         type_names.setdefault(name, []).append(path)
     # common blind-writing slips

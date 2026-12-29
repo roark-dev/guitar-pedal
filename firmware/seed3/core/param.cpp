@@ -1,19 +1,54 @@
 #include "param.h"
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 
 namespace btp
 {
 
+static void CopyStr(char* dst, size_t n, const char* src)
+{
+    std::strncpy(dst, src ? src : "", n - 1);
+    dst[n - 1] = 0;
+}
+
+Param MakeParam(const char* name, const char* unit, float min, float max, float def_display, Curve curve)
+{
+    Param p{};
+    CopyStr(p.name, sizeof p.name, name);
+    CopyStr(p.unit, sizeof p.unit, unit);
+    p.min        = min;
+    p.max        = max;
+    p.curve      = curve;
+    p.enum_count = 0;
+    p.def        = p.FromDisplay(def_display);
+    return p;
+}
+
+Param MakeEnumParam(const char* name, const char* const* values, int count, int def_index)
+{
+    Param p{};
+    CopyStr(p.name, sizeof p.name, name);
+    CopyStr(p.unit, sizeof p.unit, "none");
+    p.curve      = Curve::Enum;
+    p.enum_count = count > kMaxEnumValues ? kMaxEnumValues : count;
+    for(int i = 0; i < p.enum_count; i++)
+        CopyStr(p.values[i], sizeof p.values[i], values[i]);
+    p.min = 0.f;
+    p.max = static_cast<float>(p.enum_count - 1);
+    p.def = p.FromDisplay(static_cast<float>(def_index));
+    return p;
+}
+
 float Param::ToDisplay(float norm) const
 {
     norm = Clamp01(norm);
-    switch(scale)
+    switch(curve)
     {
-        case Scale::Linear: return min + norm * (max - min);
-        case Scale::Log: return min * std::pow(max / min, norm);
-        case Scale::Percent: return norm * 100.f;
-        case Scale::Enum:
+        case Curve::Lin: return min + norm * (max - min);
+        case Curve::Log: return min * std::pow(max / min, norm);
+        case Curve::Exp: return min + norm * norm * (max - min);
+        case Curve::Enum:
             return static_cast<float>(
                 static_cast<int>(norm * (enum_count - 1) + 0.5f));
     }
@@ -22,15 +57,18 @@ float Param::ToDisplay(float norm) const
 
 float Param::FromDisplay(float d) const
 {
-    switch(scale)
+    switch(curve)
     {
-        case Scale::Linear: return Clamp01((d - min) / (max - min));
-        case Scale::Log:
-            if(d <= min)
+        case Curve::Lin: return (max == min) ? 0.f : Clamp01((d - min) / (max - min));
+        case Curve::Log:
+            if(d <= min || min <= 0.f || max <= min)
                 return 0.f;
             return Clamp01(std::log(d / min) / std::log(max / min));
-        case Scale::Percent: return Clamp01(d * 0.01f);
-        case Scale::Enum:
+        case Curve::Exp:
+            if(max == min)
+                return 0.f;
+            return Clamp01(std::sqrt(Clamp01((d - min) / (max - min))));
+        case Curve::Enum:
             return enum_count > 1 ? Clamp01(d / (enum_count - 1)) : 0.f;
     }
     return 0.f;
@@ -40,40 +78,50 @@ int Param::Format(float norm, char* out, size_t n) const
 {
     if(n == 0)
         return 0;
-    float d = ToDisplay(norm);
-    int   w = 0;
-    switch(scale)
+    const float d = ToDisplay(norm);
+    int         w = 0;
+    if(curve == Curve::Enum)
     {
-        case Scale::Enum:
+        int idx = static_cast<int>(d);
+        if(idx < 0)
+            idx = 0;
+        if(idx >= enum_count)
+            idx = enum_count > 0 ? enum_count - 1 : 0;
+        w = std::snprintf(out, n, "%s", enum_count > 0 ? values[idx] : "?");
+    }
+    else
+    {
+        const bool  pct   = unit[0] == '%' && unit[1] == 0;
+        const bool  none  = std::strcmp(unit, "none") == 0;
+        const char* u     = (pct || none) ? (pct ? "%" : "") : unit;
+        const float range = max > min ? max - min : min - max;
+        // One decimal below 10 (e.g. "2.5Hz") when the range is small,
+        // integers otherwise ("350ms"). No "%f": newlib-nano on the target
+        // has no float printf unless linked with -u _printf_float.
+        if(std::fabs(d) < 10.f && range < 100.f && !pct)
         {
-            int idx = static_cast<int>(d);
-            if(idx < 0)
-                idx = 0;
-            if(idx >= enum_count)
-                idx = enum_count - 1;
-            w = std::snprintf(out, n, "%s", enum_names[idx]);
-            break;
+            const int   tenths = static_cast<int>(std::fabs(d) * 10.f + 0.5f);
+            const char* sign   = d < -0.05f ? "-" : "";
+            w = std::snprintf(out, n, "%s%d.%d%s", sign, tenths / 10, tenths % 10, u);
         }
-        case Scale::Percent: w = std::snprintf(out, n, "%d%%", (int)(d + 0.5f)); break;
-        default:
-            // One decimal below 10 (e.g. "2.5Hz"), integers above ("350ms"):
-            // the OLED column is six characters wide. No "%f": newlib-nano on
-            // the target has no float printf unless linked with -u _printf_float.
-            if(d < 10.f && (max - min) < 100.f)
-            {
-                int tenths = static_cast<int>(d * 10.f + 0.5f);
-                w = std::snprintf(out, n, "%d.%d%s", tenths / 10, tenths % 10, unit);
-            }
-            else
-                w = std::snprintf(out, n, "%d%s", (int)(d + 0.5f), unit);
-            break;
+        else if(std::fabs(d) >= 1000.f && !pct)
+        {
+            // "2.4kHz" instead of "2366Hz": keeps the OLED column to 6 chars.
+            const int tenths = static_cast<int>(std::fabs(d) / 100.f + 0.5f);
+            w = std::snprintf(out, n, "%s%d.%dk%s", d < 0.f ? "-" : "", tenths / 10, tenths % 10, u);
+        }
+        else
+        {
+            const int v = static_cast<int>(d < 0.f ? d - 0.5f : d + 0.5f);
+            w           = std::snprintf(out, n, "%d%s", v, u);
+        }
     }
     if(w < 0)
     {
         out[0] = 0;
         return 0;
     }
-    return w >= (int)n ? (int)n - 1 : w;
+    return w >= static_cast<int>(n) ? static_cast<int>(n) - 1 : w;
 }
 
 } // namespace btp

@@ -14,8 +14,11 @@
 #include <cstring>
 #include <string>
 #include <vector>
-#include "effects.h"
-#include "dsp_util.h"
+#include "effect_bank.h"
+#include "graph.h"
+#include "host_pools.h"
+#include <fstream>
+#include <sstream>
 
 using namespace btp;
 
@@ -63,6 +66,7 @@ struct KsString
         const size_t n    = static_cast<size_t>(delay_samples);
         const size_t pick = n / 6 + static_cast<size_t>(n * 0.15f * brightness);
         OnePole      lp;
+        lp.Reset();
         lp.SetCutoff(hz * 6.f, kSr);
         for(size_t i = 0; i < n; i++)
         {
@@ -126,6 +130,7 @@ std::vector<float> SynthDry(Rng& rng)
     }
     // Gentle high-pass to remove the KS DC wobble, then normalise to -6 dBFS.
     OnePoleHp hp;
+    hp.Reset();
     hp.SetCutoff(30.f, kSr);
     float peak = 0.f;
     for(auto& s : buf)
@@ -140,16 +145,16 @@ std::vector<float> SynthDry(Rng& rng)
     return buf;
 }
 
-std::vector<float> Render(Effect& fx, const std::vector<float>& dry)
+std::vector<float> Render(GraphInstance& fx, const std::vector<float>& dry)
 {
     std::vector<float> out(dry.size(), 0.f);
-    float              o[kBlockSize], in[kBlockSize];
-    for(size_t pos = 0; pos < dry.size(); pos += kBlockSize)
+    float              o[kBlock], in[kBlock];
+    for(size_t pos = 0; pos < dry.size(); pos += kBlock)
     {
-        const size_t n = std::min(kBlockSize, dry.size() - pos);
+        const size_t n = std::min(kBlock, dry.size() - pos);
         std::memset(in, 0, sizeof in);
         std::memcpy(in, dry.data() + pos, n * sizeof(float));
-        fx.Process(in, o, kBlockSize);
+        fx.Process(in, o, kBlock);
         std::memcpy(out.data() + pos, o, n * sizeof(float));
     }
     return out;
@@ -207,10 +212,19 @@ Stats Measure(const std::vector<float>& x)
 struct Job
 {
     const char* file;
-    int         fx_id;
+    int         fx_id;         // built-in id, or 0 = the custom graph `json_file`
+    const char* json_file;     // relative to the repo root, for fx_id 0
     float       p[kMaxParams]; // normalized; use -1 to keep the default
     float       tempo_ms;      // >0: apply via SetTempoMs after params
 };
+
+std::string ReadFile(const std::string& path)
+{
+    std::ifstream f(path);
+    std::stringstream ss;
+    ss << f.rdbuf();
+    return ss.str();
+}
 } // namespace
 
 int main(int argc, char** argv)
@@ -222,23 +236,31 @@ int main(int argc, char** argv)
     }
     const std::string out_dir = argv[1];
     Rng               rng;
+    RamGraphStore     store;
     EffectBank        bank;
-    bank.InitAll(kSr);
+    if(!bank.Init(&store))
+    {
+        std::fprintf(stderr, "a built-in graph failed to validate\n");
+        return 1;
+    }
+    HostPools pools;
 
     const std::vector<float> dry = SynthDry(rng);
 
+    // Built-in param order: Delay Time/Feedback/Mix/Tone, Tremolo Rate/Depth/Shape/Level,
+    // Reverb Size/Damp/Mix/PreDelay, Overdrive Drive/Tone/Level/Shape, Chorus Rate/Depth/Mix/Feedback.
     const Job jobs[] = {
-        // file             id   Time/Rate/Size/Drive  Fb/Depth/Damp/Tone  Mix/Shape/Level
-        {"delay-slap.wav",   1, {-1.f, 0.20f, 0.35f, -1, -1, -1}, 110.f},
-        {"delay-long.wav",   1, {-1.f, 0.55f, 0.45f, -1, -1, -1}, 450.f},
-        {"tremolo.wav",      2, {0.62f, 0.75f, 0.0f, -1, -1, -1}, 0.f},
-        {"tremolo-square.wav", 2, {0.55f, 0.9f, 1.0f, -1, -1, -1}, 0.f},
-        {"reverb-room.wav",  3, {0.25f, 0.55f, 0.30f, -1, -1, -1}, 0.f},
-        {"reverb-hall.wav",  3, {0.95f, 0.25f, 0.50f, -1, -1, -1}, 0.f},
-        {"overdrive.wav",    4, {0.45f, 0.55f, 0.60f, -1, -1, -1}, 0.f},
-        {"overdrive-hot.wav", 4, {0.95f, 0.70f, 0.50f, -1, -1, -1}, 0.f},
-        {"chorus.wav",       5, {-1.f, 0.50f, 0.50f, -1, -1, -1}, 0.f},
-        {"chorus-deep.wav",  5, {0.35f, 0.95f, 0.60f, -1, -1, -1}, 0.f},
+        {"delay-slap.wav",     1, nullptr, {-1.f, 0.21f, 0.35f, 0.7f, -1, -1}, 110.f},
+        {"delay-long.wav",     1, nullptr, {-1.f, 0.58f, 0.45f, 0.6f, -1, -1}, 450.f},
+        {"tremolo.wav",        2, nullptr, {0.62f, 0.75f, 0.0f, 0.5f, -1, -1}, 0.f},
+        {"tremolo-square.wav", 2, nullptr, {0.55f, 0.9f, 1.0f, 0.5f, -1, -1}, 0.f},
+        {"reverb-room.wav",    3, nullptr, {0.25f, 0.55f, 0.30f, 0.1f, -1, -1}, 0.f},
+        {"reverb-hall.wav",    3, nullptr, {0.95f, 0.25f, 0.50f, 0.3f, -1, -1}, 0.f},
+        {"overdrive.wav",      4, nullptr, {0.67f, 0.5f, 0.60f, 0.0f, -1, -1}, 0.f},
+        {"overdrive-hot.wav",  4, nullptr, {0.97f, 0.7f, 0.50f, 1.0f, -1, -1}, 0.f},
+        {"chorus.wav",         5, nullptr, {-1.f, 0.4f, 0.50f, 0.0f, -1, -1}, 0.f},
+        {"chorus-deep.wav",    5, nullptr, {0.35f, 0.9f, 0.60f, 0.3f, -1, -1}, 0.f},
+        {"wobbleverb.wav",     0, "protocol/examples/wobbleverb.json", {-1.f, -1.f, -1.f, -1, -1, -1}, 0.f},
     };
 
     bool ok = true;
@@ -258,27 +280,49 @@ int main(int argc, char** argv)
     WriteWav16(out_dir + "/dry.wav", dry, static_cast<uint32_t>(kSr));
     report("dry.wav", "-", "Karplus-Strong, -6 dBFS", dry);
 
+    GraphDesc custom;
     for(const Job& j : jobs)
     {
-        Effect* fx = bank.At(j.fx_id);
-        fx->Init(kSr);
-        for(int i = 0; i < fx->NumParams(); i++)
+        const GraphDesc* d = nullptr;
+        if(j.fx_id > 0)
+            d = bank.Desc(j.fx_id);
+        else
+        {
+            const std::string json = ReadFile(std::string(BTP_REPO_ROOT) + "/" + j.json_file);
+            GraphErrorInfo    info;
+            if(ParseGraph(json.c_str(), json.size(), &custom, &info) != GraphError::Ok)
+            {
+                char t[64];
+                info.Format(t, sizeof t);
+                std::fprintf(stderr, "%s: ERR GRAPH %s\n", j.json_file, t);
+                return 1;
+            }
+            d = &custom;
+        }
+        GraphInstance fx;
+        fx.BindPools(pools.pools);
+        if(!fx.Compile(*d, kSr))
+        {
+            std::fprintf(stderr, "compile failed for %s\n", j.file);
+            return 1;
+        }
+        for(int i = 0; i < fx.NumParams(); i++)
             if(j.p[i] >= 0.f)
-                fx->SetParam(i, j.p[i]);
+                fx.SetParam(i, j.p[i]);
         if(j.tempo_ms > 0.f)
         {
-            fx->SetTempoMs(j.tempo_ms);
+            fx.SetTempoMs(j.tempo_ms);
             // Let the delay-time slew reach the tapped value before audio starts,
             // exactly what happens on the pedal between a tap and the next note.
             std::vector<float> silence(static_cast<size_t>(kSr), 0.f);
-            Render(*fx, silence);
+            Render(fx, silence);
         }
         std::string settings;
-        for(int i = 0; i < fx->NumParams(); i++)
+        for(int i = 0; i < fx.NumParams(); i++)
         {
             char buf[24];
-            fx->ParamAt(i).Format(fx->GetParam(i), buf, sizeof buf);
-            settings += std::string(fx->ParamAt(i).name) + "=" + buf + " ";
+            fx.ParamAt(i).Format(fx.GetParam(i), buf, sizeof buf);
+            settings += std::string(fx.ParamAt(i).name) + "=" + buf + " ";
         }
         if(j.tempo_ms > 0.f)
         {
@@ -286,9 +330,9 @@ int main(int argc, char** argv)
             std::snprintf(buf, sizeof buf, "(tap %d ms)", (int)j.tempo_ms);
             settings += buf;
         }
-        std::vector<float> out = Render(*fx, dry);
+        std::vector<float> out = Render(fx, dry);
         WriteWav16(out_dir + "/" + j.file, out, static_cast<uint32_t>(kSr));
-        report(j.file, fx->Name(), settings, out);
+        report(j.file, d->name, settings, out);
     }
     if(!ok)
     {

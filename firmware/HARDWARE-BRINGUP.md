@@ -1,0 +1,68 @@
+# Seed3 hardware bring-up checklist
+
+Do these in order; each step depends on the previous one. "USB serial" means
+the Seed3's own USB-C port opened at 115200 with any terminal (macOS:
+`screen /dev/tty.usbmodem* 115200`, or the Arduino IDE serial monitor).
+Pin numbers refer to `hardware/PINMAP.md` v1.
+
+## 0. Before anything is wired
+
+| Step | Do | Expect | If not |
+|---|---|---|---|
+| 0.1 | Power the bare Seed3 from USB-C only. | Red power LED on. | Try another cable/port. Nothing else matters until this works. |
+| 0.2 | Hold BOOT, tap RESET, release BOOT. `dfu-util -l` | A device `0483:df11` is listed. | `brew install dfu-util`; on macOS there is no driver step. If still missing, cable is charge-only. |
+| 0.3 | Flash the blink: `cd firmware/seed3 && make BLINK=1 program-dfu` (or Daisy Web Programmer with `build/btpedal-blink.bin` at `0x08000000`). | After the "leaving DFU" message the Seed's user LED blinks 1 Hz. | Re-enter DFU (0.2) and retry; check `dfu-util` printed "File downloaded successfully". |
+| 0.4 | Flash the Daisy bootloader once: `make program-boot` (DFU mode first). | After RESET the user LED fades/pulses for ~2 s (bootloader waiting), then stays off (no app yet). | Same as 0.3. The bootloader only needs flashing once; firmware updates reuse it. |
+| 0.5 | Flash the pedal firmware: tap RESET, within 2 s run `make program-dfu` (the bootloader presents DFU as `0483:df11` during that window). | LED stops pulsing; USB serial prints `cpu avg N% ...` every 2 s. | If `dfu-util` says "No DFU capable USB device", you missed the 2 s window: RESET and retry immediately. |
+
+## 1. Audio path (needs: input/output buffers wired, 9 V supply)
+
+| Step | Do | Expect | If not |
+|---|---|---|---|
+| 1.1 | Power from 9 V (USB can stay plugged for the log). Nothing in the jacks. | Serial log shows `fx 1/0` (Delay in A). No loud hum from an amp on the output. | Hum: check AGND–DGND tie (pin 20 to 40) and the input-buffer ground. |
+| 1.2 | Guitar in, amp out, play. | Dry signal plus a 350 ms echo (factory Delay at 35 % feedback, 40 % mix). | Silence: codec not running — the log would show `cpu 0%`; check VIN and that the firmware is the bootloader build (step 0.5). Distortion at normal levels: input buffer gain too high. |
+| 1.3 | Note the polarity: the firmware negates samples because the output stage inverts (`kInvertOutput`). | Scope: output in phase with input in bypass. | If your output stage does *not* invert, set `kInvertOutput = false` in `src/hw_config.h`. Not audible on its own; matters when blending with a dry path. |
+| 1.4 | Read `cpu avg` with Delay (A) and Reverb (B) loaded later (step 4). | Well under 50 %. | Above 70 %: report it; the per-primitive cost table needs calibrating. |
+
+## 2. Footswitches and LEDs
+
+| Step | Do | Expect | If not |
+|---|---|---|---|
+| 2.1 | Press left footswitch. | Red LED toggles; sound goes dry/wet. Serial log `byp` flips. | No toggle: check pin 1 to GND through the switch; the pull-up is internal, no resistor needed. Toggles twice per press: bad switch bounce beyond 1 ms debounce — add 100 nF across the switch. |
+| 2.2 | Tap right footswitch 4 times at a steady beat. | Blue LED blinks at your tempo; the Delay time follows it. | LED never blinks: check pin 2. Blinks but delay unchanged: Delay's `Time` knob was moved after the tap (knobs win, by design). |
+| 2.3 | Hold right footswitch 1 s. | Slot B toggles (OLED B badge). | — |
+| 2.4 | Hold left footswitch 1 s. | OLED shows the TUNER placeholder; press left again to exit. | — |
+
+## 3. Knobs and expression
+
+| Step | Do | Expect | If not |
+|---|---|---|---|
+| 3.1 | Turn knob 1 fully both ways. | OLED cell "1 A Time" goes 20ms → 2000ms (or 2.0k); bar follows. | Stuck at one end: wiper/ends swapped or pot open. Reversed: swap the two end wires. |
+| 3.2 | Leave all knobs alone, watch the OLED values for 30 s. | No flicker. | Flicker on one knob: missing 100 nF wiper cap or a long unshielded lead; the firmware hysteresis is 0.3 %, so flicker means > 10 mV of noise. |
+| 3.3 | Knobs 2, 3, 4. | Feedback, Mix, Tone respond. | Knob 4 missing: PINMAP v1 moved it to A3 (pin 25). |
+| 3.4 | Plug an expression pedal into the TRS jack, sweep it. | `KNOBS?` over the app/nRF Connect shows the 5th value 0 → 1000. (Expression is display-only in v1.) | Stuck at 1000: ring not reaching the pin (check the 1 kΩ from 3V3A to ring). |
+| 3.5 | Plug a mono (TS) cable with a momentary switch tip↔sleeve, press it. | Acts as tap tempo. | — |
+
+## 4. OLED (SPI1: CS D7, SCK D8, DC D9, MOSI D10, RES D11)
+
+| Step | Do | Expect | If not |
+|---|---|---|---|
+| 4.1 | Power up. | Home screen: `A Delay`, `B -`, four knob cells. | Blank: VCC must be 3V3D (pin 38) per PINMAP v1; check RES on D11 (not D12 as in v0) and DC on D9 (not D11). Garbage/offset: the module is wired for I2C — it needs the SPI solder-jumper configuration. |
+| 4.2 | Push the encoder, turn it, push again. | Effect list for slot A; selection loads the effect; Home shows the new name. | Turning does nothing: swap A/B encoder wires if the direction is wrong; if neither turn registers, check the encoder common is on GND. |
+| 4.3 | Long-push the encoder (0.6 s) repeatedly. | Pages cycle: list A → list B → knob map → Home. | — |
+
+## 5. ESP32-C3 link (do `esp32c3/TEST-WITH-NRF-CONNECT.md` first)
+
+| Step | Do | Expect | If not |
+|---|---|---|---|
+| 5.1 | Wire Seed3 D13 → 1 kΩ → ESP32 GPIO4, D14 ← 1 kΩ ← GPIO5, common GND. Power both. | Connect with nRF Connect; the OLED shows the Bluetooth icon; serial log `link 1`. | No icon: TX/RX crossed — swap. The ESP32's own LED (GPIO8) on = connected, so you can tell which side is silent. |
+| 5.2 | Send `PING` from nRF Connect. | `PONG`. | `PONG` works but nothing else: fine, that is the whole link. Nothing at all: baud or wiring. |
+| 5.3 | Send `FX 1 3` then `STATE?`. | `OK FX 1 3`, `EV FX 1 3`, four `EV MAP` lines; `ST 1 1 3 1 0 BYPASS_TAP ...`; OLED B badge shows Reverb; knob 4 now says `B Size`. | — |
+| 5.4 | Power-cycle the pedal. | Same effects/mode come back (settings are saved 2 s after the last change). | They do not: QSPI write failed; serial log would show nothing — report. |
+
+## 6. Custom effect upload (needs the link)
+
+Use the `protocol/vectors.json` → `upload_example.lines` sequence (30 lines) in
+nRF Connect or the app's debug console. Expect `OK UPLOAD 100`, `OK DATA 36` …
+`OK DATA 1034`, `OK COMMIT 100 58`; then `FX 1 100` loads *WobbleVerb* into B
+and the OLED shows its three knobs.

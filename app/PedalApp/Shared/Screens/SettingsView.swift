@@ -1,0 +1,243 @@
+import PedalCore
+import SwiftUI
+
+struct SettingsView: View {
+    @Environment(AppModel.self) private var app
+    @State private var iCloudBusy = false
+
+    private var session: PedalSession { app.session }
+    private var model: PedalModel { session.model }
+    private var settings: AppSettings { app.settings.settings }
+
+    var body: some View {
+        List {
+            connectionSection
+            footswitchSection
+            reconnectSection
+            librarySection
+            composerSection
+            versionsSection
+            demoSection
+        }
+        .scrollContentBackground(.hidden)
+        .background(Theme.background)
+        .navigationTitle("Settings")
+        .inlineNavigationTitle()
+    }
+
+    // MARK: Connection
+
+    private var connectionSection: some View {
+        Section("Connection") {
+            LabeledContent("Link", value: session.connection.label)
+            LabeledContent("Transport", value: app.isSimulator ? "Simulator" : session.transport.displayName)
+            if session.isConnected {
+                Button("Disconnect", role: .destructive) { app.disconnect() }
+            } else {
+                Button("Connect") { session.connect() }
+            }
+            if !app.isSimulator {
+                Button("Switch to the simulator") { app.startSimulator() }
+            } else {
+                Text("Disconnect to pick a real pedal on the Connect screen.")
+                    .font(Theme.captionFont).foregroundStyle(Theme.textDim)
+            }
+            Toggle("Poll bridge RSSI (ESP?)", isOn: Binding(
+                get: { settings.espPolling },
+                set: { on in app.settings.update { $0.espPolling = on } }))
+            .tint(Theme.accent)
+            Text("Polling applies from the next connection.").font(Theme.captionFont).foregroundStyle(Theme.textDim)
+        }
+        .listRowBackground(Theme.surface)
+    }
+
+    // MARK: Footswitch mode
+
+    private var footswitchSection: some View {
+        Section {
+            Picker("Footswitch mode", selection: Binding(
+                get: { model.switchMode },
+                set: { mode in Task { await session.setSwitchMode(mode) } })) {
+                ForEach(FootswitchMode.allCases) { mode in
+                    Text(mode.title).tag(mode)
+                }
+            }
+            .pickerStyle(.segmented)
+            .disabled(!session.isConnected)
+            ForEach(FootswitchMode.allCases) { mode in
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: model.switchMode == mode ? "checkmark.circle.fill" : "circle")
+                        .foregroundStyle(model.switchMode == mode ? Theme.accent : Theme.textDim)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(mode.title).font(Theme.bodyFont)
+                        Text(mode.explanation).font(Theme.captionFont).foregroundStyle(Theme.textDim)
+                    }
+                }
+                .accessibilityElement(children: .combine)
+            }
+        } header: {
+            Text("Footswitches")
+        } footer: {
+            Text("Stored on the pedal; it survives power cycles.")
+        }
+        .listRowBackground(Theme.surface)
+    }
+
+    // MARK: Reconnect
+
+    private var reconnectSection: some View {
+        Section {
+            Toggle("Reconnect automatically", isOn: Binding(
+                get: { settings.reconnectPolicy.enabled },
+                set: { on in
+                    var p = settings.reconnectPolicy
+                    p.enabled = on
+                    app.setReconnectPolicy(p)
+                }))
+            .tint(Theme.accent)
+            if settings.reconnectPolicy.enabled {
+                Picker("Give up after", selection: Binding(
+                    get: { settings.reconnectPolicy.maxAttempts },
+                    set: { n in
+                        var p = settings.reconnectPolicy
+                        p.maxAttempts = n
+                        app.setReconnectPolicy(p)
+                    })) {
+                    Text("Never").tag(0)
+                    Text("5 tries").tag(5)
+                    Text("20 tries").tag(20)
+                }
+                Picker("Longest wait", selection: Binding(
+                    get: { Int(settings.reconnectPolicy.maxDelay) },
+                    set: { s in
+                        var p = settings.reconnectPolicy
+                        p.maxDelay = TimeInterval(s)
+                        app.setReconnectPolicy(p)
+                    })) {
+                    Text("10 s").tag(10)
+                    Text("30 s").tag(30)
+                    Text("2 min").tag(120)
+                }
+            }
+        } header: {
+            Text("When the link drops")
+        } footer: {
+            Text("Retries back off 1 s, 2 s, 4 s… up to the longest wait. A manual disconnect never reconnects.")
+        }
+        .listRowBackground(Theme.surface)
+    }
+
+    // MARK: Library / iCloud
+
+    private var librarySection: some View {
+        Section {
+            Toggle("Sync library with iCloud Drive", isOn: Binding(
+                get: { settings.useICloud },
+                set: { on in
+                    iCloudBusy = true
+                    Task {
+                        await app.setICloud(on)
+                        iCloudBusy = false
+                    }
+                }))
+            .tint(Theme.accent)
+            .disabled(iCloudBusy)
+            LabeledContent("Folder") {
+                Text(app.library.folder.path)
+                    .font(Theme.captionFont).foregroundStyle(Theme.textDim)
+                    .lineLimit(2).truncationMode(.head)
+                    .textSelection(.enabled)
+            }
+            LabeledContent("Graphs", value: "\(app.library.graphs.count)")
+        } header: {
+            Text("Custom effect library")
+        } footer: {
+            Text("One JSON file per effect. iCloud needs a paid developer account's entitlement; with a free Apple ID this toggle explains and stays off.")
+        }
+        .listRowBackground(Theme.surface)
+    }
+
+    // MARK: Composer
+
+    private var composerSection: some View {
+        Section {
+            Picker("Backend", selection: Binding(
+                get: { settings.composerBackend },
+                set: { app.setComposerBackend($0) })) {
+                Text("On-device when available").tag("auto")
+                Text("Simulator answers").tag("fake")
+            }
+            LabeledContent("Active", value: app.composer.backend.name)
+            if let note = app.composer.backend.availabilityNote {
+                Text(note).font(Theme.captionFont).foregroundStyle(Theme.textDim)
+            }
+            Picker("“Try on pedal” loads into", selection: Binding(
+                get: { settings.composerSlot },
+                set: { s in app.settings.update { $0.composerSlot = s } })) {
+                ForEach(PedalCore.Slot.allCases) { s in Text("Slot \(s.letter)").tag(s) }
+            }
+            .pickerStyle(.segmented)
+        } header: {
+            Text("AI composer")
+        } footer: {
+            Text(ComposerBackends.onDeviceCompiledIn
+                 ? "The on-device model runs with Apple Intelligence on iOS 26 / macOS 26; nothing leaves the device and no account or key is needed."
+                 : "This build was compiled without the on-device model; simulator answers are used.")
+        }
+        .listRowBackground(Theme.surface)
+    }
+
+    // MARK: Versions
+
+    private var versionsSection: some View {
+        Section("Versions") {
+            LabeledContent("Seed3 firmware", value: model.seed3Version?.raw ?? "—")
+            LabeledContent("ESP32 bridge", value: model.esp32Version?.raw ?? "—")
+            LabeledContent("Protocol", value: "v\(PedalProtocol.supportedMajor)")
+            LabeledContent("Compatibility", value: compatibilityText)
+            LabeledContent("App", value: appVersion)
+            LabeledContent("Knobs", value: "\(model.knobCount)")
+        }
+        .listRowBackground(Theme.surface)
+    }
+
+    private var compatibilityText: String {
+        switch model.isProtocolCompatible {
+        case .some(true): return "OK"
+        case .some(false): return "Mismatch"
+        case .none: return "Unknown"
+        }
+    }
+
+    private var appVersion: String {
+        let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
+        let b = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
+        return b.isEmpty ? v : "\(v) (\(b))"
+    }
+
+    // MARK: Demo
+
+    private var demoSection: some View {
+        Section {
+            Button {
+                app.runDemo()
+            } label: {
+                Label(app.demoRunning ? "Demo running…" : "Run scripted demo (simulator)", systemImage: "play.rectangle")
+            }
+            .disabled(app.demoRunning)
+            Button("Retry handshake") { session.retryHandshake() }
+                .disabled(!session.isConnected)
+        } header: {
+            Text("Diagnostics")
+        } footer: {
+            Text("The demo switches to the simulator, lists effects, loads Delay into A and Reverb into B, remaps knob 2, moves knobs and works the footswitches. Watch Home while it runs.")
+        }
+        .listRowBackground(Theme.surface)
+    }
+}
+
+#Preview {
+    NavigationStack { SettingsView() }
+        .environment(AppModel.preview())
+        .preferredColorScheme(.dark)
+}

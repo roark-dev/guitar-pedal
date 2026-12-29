@@ -37,9 +37,9 @@ loads = {
     "ESP32-C3 @5V": (0.085, 0.335),
     # TL072 datasheet: supply current 1.4 mA typ / 2.5 mA max per amplifier, 2 ICs = 4 amps
     "TL072 x2 @9V": (0.0056, 0.010),
-    # LEDs (POWER.md): red 1.3 mA, blue 1.8 mA
-    "LEDs (GPIO)": (0.0031, 0.0031),
-    # 3 pots 10k from 3V3A = 0.33 mA each, + expression ring short-circuit case 3.3 mA
+    # LEDs (POWER.md): red 1.9 mA (680R), blue 2.0 mA (220R)
+    "LEDs (GPIO)": (0.0039, 0.0039),
+    # 4 pots 10k from 3V3A = 0.33 mA each (1.32 mA), + expression ring short-circuit case 3.3 mA
     "Pots + EXP @3V3A": (0.0013, 0.0046),
     "7805 quiescent": (IQ_7805, 0.008),
 }
@@ -93,7 +93,7 @@ def main():
                   f"total {i_total*1e3:.0f} mA  (supply 1000 mA -> margin {100*(1-i_total/1.0):.0f} %)")
     print()
     # LED currents
-    for name, vf, r in (("red", 1.9, 1000), ("red (330R)", 1.9, 330), ("blue", 2.75, 1000), ("blue (220R)", 2.75, 220)):
+    for name, vf, r in (("red (1k)", 1.9, 1000), ("red (680R)", 1.9, 680), ("blue (1k)", 2.75, 1000), ("blue (220R)", 2.75, 220), ("blue (330R)", 2.75, 330)):
         voh = 3.3 - 0.1   # STM32 VOH ~ VDD-0.1 V at a couple of mA
         i = (voh - vf) / r
         print(f"LED {name:12s}: ({voh:.1f} - {vf}) / {r} = {i*1e3:.2f} mA")

@@ -38,11 +38,15 @@ public actor MockTransport: Transport {
 
     /// Things a human would do to the pedal, scriptable for demos and tests.
     public enum Action: Sendable, Equatable {
+        /// Left footswitch in BYPASS_TAP mode (no-op in AB mode, like the pedal).
         case toggleBypass
+        /// Footswitch in AB mode / hold gesture: slot on/off.
+        case toggleSlot(Slot)
         case tap(tempoMS: Int)
         case turnKnob(Int, to: Int)
         /// Turn the encoder on the pedal: effect changes without the phone asking.
-        case loadEffectOnPedal(id: Int)
+        case loadEffectOnPedal(slot: Slot, id: Int)
+        case setSwitchMode(FootswitchMode)
         /// Walk out of range: the link drops *without* a user request, so the session's
         /// reconnect policy kicks in.
         case dropLink
@@ -120,12 +124,16 @@ public actor MockTransport: Transport {
         switch action {
         case .toggleBypass:
             emitNow(pedal.toggleBypass())
+        case .toggleSlot(let slot):
+            emitNow(pedal.toggleSlot(slot))
         case .tap(let ms):
             emitNow(pedal.tap(tempoMS: ms))
         case .turnKnob(let knob, let value):
             emitNow(pedal.turnKnob(knob, to: value))
-        case .loadEffectOnPedal(let id):
-            emitNow(pedal.load(effectID: id))
+        case .loadEffectOnPedal(let slot, let id):
+            emitNow(pedal.load(effectID: id, into: slot))
+        case .setSwitchMode(let mode):
+            emitNow(pedal.setSwitchMode(mode))
         case .dropLink:
             stopBackgroundTasks()
             guard state.isConnected else { return }
@@ -225,15 +233,20 @@ public actor MockTransport: Transport {
         var out: [String] = []
         // Knob 1: slow sine sweep, period ~16 s, so the bar visibly travels.
         let phase = Double(tick) / 100.0 * 2 * Double.pi
-        let k1 = Int(500 + 420 * sin(phase))
-        out += pedal.turnKnob(1, to: k1)
+        out += pedal.turnKnob(1, to: Int(500 + 420 * sin(phase)))
         // Knob 2: random walk, like a hand nudging it.
-        if tick % 2 == 0 {
+        if tick % 2 == 0, s.knobs.count > 1 {
             out += pedal.turnKnob(2, to: s.knobs[1] + Int.random(in: -12...12))
         }
         // Knob 3: mostly still, occasional decisive move.
         if tick % 25 == 0 {
             out += pedal.turnKnob(3, to: Int.random(in: 100...950))
+        }
+        // Knob 4: slow triangle, period ~40 s.
+        if tick % 3 == 0, s.knobCount >= 4 {
+            let t = Double(tick % 250) / 250.0
+            let tri = t < 0.5 ? t * 2 : 2 - t * 2
+            out += pedal.turnKnob(4, to: Int(100 + 800 * tri))
         }
         emitNow(out)
     }

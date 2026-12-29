@@ -2,26 +2,37 @@ import Foundation
 
 // MARK: - Value types shared by the protocol and the model
 
-/// One row of `FXLIST` (`FXL <id> <name> <nparams>`).
+/// One row of `FXLIST` (`FXL <id> <name> <nparams> <usesTempo>`).
 public struct EffectSummary: Hashable, Sendable, Codable, Identifiable {
     public let id: Int
     public let name: String
     public let paramCount: Int
+    public let usesTempo: Bool
+    /// True for uploaded graphs. The spec's `FXL` grammar has no explicit field, so this
+    /// is derived from the id range unless the firmware sends a fifth `0/1` token.
+    public let isCustom: Bool
+    /// The fifth `FXL` token if the firmware sent one (ambiguity 1); nil when derived.
+    public let customFlag: Bool?
 
-    public init(id: Int, name: String, paramCount: Int) {
+    public init(id: Int, name: String, paramCount: Int, usesTempo: Bool, isCustom: Bool? = nil) {
         self.id = id
         self.name = name
         self.paramCount = paramCount
+        self.usesTempo = usesTempo
+        self.customFlag = isCustom
+        self.isCustom = isCustom ?? PedalProtocol.customEffectIDs.contains(id)
     }
+
+    /// The `None` pseudo-effect (id 0).
+    public var isNone: Bool { id == PedalProtocol.noEffectID }
 }
 
 /// One row of `PARAMS <fxid>` (`PRM <idx> <name> <unit>`).
 public struct ParamInfo: Hashable, Sendable, Codable, Identifiable {
     public let index: Int
     public let name: String
-    /// Unit token as sent by the firmware (`ms`, `pct`, `Hz`, `dB`, `-` …).
-    /// The app never converts knob values into units — it does not know the ranges —
-    /// so this is displayed as a hint only.
+    /// Unit token as sent by the firmware (`ms`, `pct`, `Hz`, `dB`, `-` …). The app never
+    /// converts knob values into units — it does not know the ranges — so this is a hint.
     public let unit: String
 
     public var id: Int { index }
@@ -44,20 +55,49 @@ public struct VersionEntry: Hashable, Sendable, Codable {
     }
 }
 
-/// `ST <fxid> <bypass> <tempo_ms> <p1> <p2> <p3>`.
-public struct StateSnapshot: Hashable, Sendable, Codable {
-    public let effectID: Int
+/// `ST <fxA> <onA> <fxB> <onB> <byp> <swmode> <tempo_ms> <m1> <m2> <m3> [<m4>]`.
+public struct StateSnapshot: Hashable, Sendable {
+    public let effectA: Int
+    public let onA: Bool
+    public let effectB: Int
+    public let onB: Bool
     public let bypass: Bool
+    public let switchMode: FootswitchMode
     public let tempoMS: Int
-    /// Knob map, index 0 = knob 1. `-1` = unassigned. The spec lists three entries;
-    /// a fourth is accepted if the firmware sends one.
-    public let map: [Int]
+    /// Index 0 = knob 1; nil = unassigned.
+    public let map: [KnobMapping?]
 
-    public init(effectID: Int, bypass: Bool, tempoMS: Int, map: [Int]) {
-        self.effectID = effectID
+    public init(effectA: Int, onA: Bool, effectB: Int, onB: Bool, bypass: Bool,
+                switchMode: FootswitchMode, tempoMS: Int, map: [KnobMapping?]) {
+        self.effectA = effectA
+        self.onA = onA
+        self.effectB = effectB
+        self.onB = onB
         self.bypass = bypass
+        self.switchMode = switchMode
         self.tempoMS = tempoMS
         self.map = map
+    }
+
+    public func effect(in slot: Slot) -> Int { slot == .a ? effectA : effectB }
+    public func isOn(_ slot: Slot) -> Bool { slot == .a ? onA : onB }
+}
+
+/// `GRAPH <id> <bytes> <crc32>` — what the pedal holds for a custom effect id.
+public struct GraphInfo: Hashable, Sendable {
+    public let id: Int
+    public let bytes: Int
+    /// Hex as sent (case preserved); compare with `crcMatches`.
+    public let crc32: String
+
+    public init(id: Int, bytes: Int, crc32: String) {
+        self.id = id
+        self.bytes = bytes
+        self.crc32 = crc32
+    }
+
+    public func crcMatches(_ value: UInt32) -> Bool {
+        UInt32(crc32, radix: 16) == value
     }
 }
 
@@ -71,18 +111,26 @@ public enum ReplyLine: Equatable, Sendable {
     case effectListItem(EffectSummary)
     case paramItem(ParamInfo)
     case end
-    /// `OK` plus whatever the pedal echoed, e.g. `OK FX 2` → `["FX", "2"]`.
+    /// `OK` plus whatever the pedal echoed, e.g. `OK FX 0 2` → `["FX", "0", "2"]`.
     case ok(args: [String])
-    /// `FX <fxid> <name>` — answer to `FX?`.
-    case currentEffect(id: Int, name: String)
-    /// `MAPS <p1> <p2> <p3> [<p4>]`.
-    case maps([Int])
+    /// `FX <fxA> <fxB>` — answer to `FX?`.
+    case currentEffects(a: Int, b: Int)
+    /// `MAPS <m1> <m2> <m3> [<m4>]`.
+    case maps([KnobMapping?])
     case state(StateSnapshot)
     /// `KN <v1> <v2> <v3> [<v4>] [<exp>]` — raw values; the model decides which, if
     /// any, trailing value is the expression pedal (see PedalModel.apply).
     case knobs([Int])
+    /// `SWMODE <mode>` — answer to `SWMODE?`.
+    case switchMode(FootswitchMode)
     /// `ESP <semver> <rssi>` — answered by the bridge itself.
     case esp(version: String, rssi: Int)
+    /// `PRIM <type> <cost> <tokens…>` — one (possibly partial) primitive description.
+    case primitive(PrimitiveSpec)
+    /// `BUDGET <units>` — per-slot cost budget, part of the `PRIMS` reply.
+    case budget(Int)
+    /// `GRAPH <id> <bytes> <crc32>`.
+    case graphInfo(GraphInfo)
     /// `ERR <code> <text>`; `code` is kept as a string so unknown codes survive.
     case error(code: String, text: String)
     /// A well-formed line whose keyword this app does not know. Kept (not dropped) so
@@ -98,11 +146,15 @@ public enum ReplyLine: Equatable, Sendable {
         case .paramItem: return "PRM"
         case .end: return "END"
         case .ok: return "OK"
-        case .currentEffect: return "FX"
+        case .currentEffects: return "FX"
         case .maps: return "MAPS"
         case .state: return "ST"
         case .knobs: return "KN"
+        case .switchMode: return "SWMODE"
         case .esp: return "ESP"
+        case .primitive: return "PRIM"
+        case .budget: return "BUDGET"
+        case .graphInfo: return "GRAPH"
         case .error: return "ERR"
         case .unknown(let keyword, _): return keyword
         }
@@ -111,9 +163,11 @@ public enum ReplyLine: Equatable, Sendable {
 
 /// Unsolicited `EV …` line.
 public enum Event: Equatable, Sendable {
-    case effectChanged(id: Int)
-    case mapChanged(knob: Int, param: Int)
+    case effectChanged(slot: Slot, id: Int)
+    case slotOn(slot: Slot, on: Bool)
     case bypass(Bool)
+    case switchModeChanged(FootswitchMode)
+    case mapChanged(knob: Int, mapping: KnobMapping?)
     case tap(tempoMS: Int)
     case knob(knob: Int, value: Int)
     /// UART-only per spec (bridge → Seed3); parsed anyway in case it is ever forwarded.
@@ -140,11 +194,14 @@ public enum Reply: Equatable, Sendable {
     case effectList([EffectSummary])
     case params([ParamInfo])
     case ok(args: [String])
-    case currentEffect(id: Int, name: String)
-    case maps([Int])
+    case currentEffects(a: Int, b: Int)
+    case maps([KnobMapping?])
     case state(StateSnapshot)
     case knobs([Int])
+    case switchMode(FootswitchMode)
     case esp(version: String, rssi: Int)
+    case primitives(PrimitiveCatalogue)
+    case graphInfo(GraphInfo)
     case error(code: String, text: String)
     /// A single-line reply with a keyword the app does not know (future firmware).
     case unknown(keyword: String, args: [String])

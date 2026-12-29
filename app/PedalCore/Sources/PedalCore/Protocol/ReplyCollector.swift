@@ -33,8 +33,8 @@ public struct ReplyCollector: Sendable {
             guard keywords.contains(line.keyword) else { return .unexpected(line) }
             return .complete(Self.reply(from: line))
 
-        case .multi(let itemKeyword):
-            if line.keyword == itemKeyword {
+        case .multi(let itemKeywords):
+            if itemKeywords.contains(line.keyword) {
                 items.append(line)
                 return .needMore
             }
@@ -52,17 +52,22 @@ public struct ReplyCollector: Sendable {
         case .pong: return .pong
         case .version(let v): return .version(v)
         case .ok(let args): return .ok(args: args)
-        case .currentEffect(let id, let name): return .currentEffect(id: id, name: name)
+        case .currentEffects(let a, let b): return .currentEffects(a: a, b: b)
         case .maps(let m): return .maps(m)
         case .state(let s): return .state(s)
         case .knobs(let k): return .knobs(k)
+        case .switchMode(let m): return .switchMode(m)
         case .esp(let v, let r): return .esp(version: v, rssi: r)
+        case .graphInfo(let g): return .graphInfo(g)
         case .error(let c, let t): return .error(code: c, text: t)
         case .unknown(let k, let a): return .unknown(keyword: k, args: a)
         // These only make sense inside a multi-line reply; reaching here means the
         // expectation table and the parser disagree. Surface rather than crash.
-        case .effectListItem(let e): return .unknown(keyword: "FXL", args: [String(e.id), e.name, String(e.paramCount)])
+        case .effectListItem(let e):
+            return .unknown(keyword: "FXL", args: [String(e.id), e.name, String(e.paramCount), e.usesTempo ? "1" : "0"])
         case .paramItem(let p): return .unknown(keyword: "PRM", args: [String(p.index), p.name, p.unit])
+        case .primitive(let p): return .unknown(keyword: "PRIM", args: [p.type, String(p.cost)])
+        case .budget(let b): return .unknown(keyword: "BUDGET", args: [String(b)])
         case .end: return .unknown(keyword: "END", args: [])
         }
     }
@@ -79,6 +84,14 @@ public struct ReplyCollector: Sendable {
                 if case .paramItem(let p) = line { return p }
                 return nil
             })
+        case .primitives:
+            var prims: [PrimitiveSpec] = []
+            var budget = 0
+            for line in items {
+                if case .primitive(let p) = line { prims.append(p) }
+                if case .budget(let b) = line { budget = b }
+            }
+            return .primitives(PrimitiveCatalogue(lines: prims, budget: budget))
         default:
             return .unknown(keyword: "END", args: [])
         }

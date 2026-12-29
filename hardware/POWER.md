@@ -16,7 +16,7 @@ DC-099 (9 V, centre −)                         +9V rail
                                │               └── 7805 (heatsink) ──► +5V rail (100 µF + 100 nF)
                                │                     │  1N4148 OUT→IN protection
                                │                     └── FB2 ──► D3 1N5817 ──► ESP32-C3 "5V" pin (100 µF + 100 nF)
-                               └── 9 V bias divider 22k/22k + 100 µF ──► TL072 buffer ──► VBIAS 4.3 V (ANALOG.md)
+                               └── bias dividers: 14.7k/22k + 100 µF → TL072 buffer → VBIAS_IN 5.15 V; 22k/22k + 100 µF → VBIAS_OUT 4.3 V (ANALOG.md)
 ```
 
 Decisions, each with the reason:
@@ -26,7 +26,7 @@ Decisions, each with the reason:
 | Seed3 VIN source | +9 V rail (after D1, through FB1) | Datasheet allows 4–17 V. Electrosmith's own Seed3 Pedal Dev Kit feeds `DSY_VIN` from 9 V through a 2×3.3 Ω/2×100 µF filter (`ref/es-seed3-pedal-devkit-rev4-power-sheet.png`), so this is the vendor-proven path. Keeps the Seed3 load off the 7805. |
 | OLED supply | Seed3 **3V3D** (pin 38) | (1) The module is a 3.3 V device; at 3.3 V its logic is referenced to the same rail as the Seed3's SPI, so there is no level-translator ambiguity (Waveshare's 2.42" SSD1309 module has an "onboard voltage translator" whose reference is VCC). (2) It then also works in USB-only bench sessions. (3) The Seed3's 3V3 regulator rating is not published, but Electrosmith's Daisy Patch/Field power their OLEDs from the Seed's 3V3 and the Seed3 pedal kit hangs a microSD (100 mA-class) on it. Budget 50 mA typ / 80 mA peak ([Adafruit 2.42" SSD1309 kit: "about 50 mA average from 3.3 V"](https://www.adafruit.com/products/2719)). **Verify:** 3V3D must stay ≥ 3.20 V with the display all-white (stage G). If it sags, move OLED VCC to the +5 V rail (the module is rated 3.3/5 V) — a one-wire change on the header. |
 | ESP32-C3 supply | +5 V from 7805 → FB2 → D3 → "5V" pin | The Super Mini's 5V pin is the USB VBUS node; D3 lets the USB cable be plugged in for flashing while the pedal is on 9 V without back-feeding the 5 V rail. Its on-board ME6211 LDO drops 4.7 V → 3.3 V (0.47 W at 335 mA peak, pulses only). |
-| LEDs | GPIO direct, series R | Electrosmith's pedal kit drives its red LED with 1 kΩ and the RGB LED with 2 kΩ straight from GPIO. Currents below. |
+| LEDs | GPIO direct, series R, **equal current ≈2 mA** (red 680 Ω, blue 220 Ω) | Electrosmith's pedal kit drives its red LED with 1 kΩ and the RGB LED with 2 kΩ straight from GPIO, so direct drive is vendor practice. Equal current because firmware may assign either LED to a slot state. STM32H750 (DS12556) absolute max is ±20 mA per I/O, so 2 mA is a 10× margin. Currents: red (3.2 − 1.9)/680 = 1.9 mA; blue (3.2 − 2.75)/220 = 2.0 mA; with the on-hand 1 kΩ: 1.3 mA / 0.45 mA. |
 | 7805 heatsink | **fit it** | Worst case 1.25 W → Tj 106 °C bare, 121 °C in a 40 °C box; 64/79 °C with the heatsink. |
 
 ## 2. Power budget
@@ -46,8 +46,8 @@ SDRAM → 150 mA typ / 200 mA peak at 3.3 V assumed.
 | OLED 2.42" SSD1309 | 3V3D | 50 | 80 |
 | ESP32-C3 Super Mini | 5 V | 85 (BLE connected, RX-ish) | 335 (RF TX burst) |
 | TL072 ×2 (4 amplifiers) | 9 V | 5.6 | 10 |
-| LEDs (2) | GPIO (3V3) | 3.1 | 3.1 |
-| Pots ×3 (10 k) + expression ring | 3V3A | 1.3 | 4.6 (ring shorted by a TS plug) |
+| LEDs (2), ≈2 mA each | GPIO (3V3) | 3.9 | 3.9 |
+| Pots ×4 (10 k) + expression ring | 3V3A | 1.3 | 4.6 (ring shorted by a TS plug) |
 | 7805 quiescent | 9 V | 5 | 8 |
 
 Rail after D1: 9.0 − 0.40 = **8.60 V** (8.10 V if a cheap supply sags to 8.5 V).
@@ -138,15 +138,17 @@ below ~1 MHz; low-frequency isolation is the job of the capacitors and (for the 
 | C10 | 47 µF/25 V elec. + C11 100 nF ceramic | OLED header VCC/GND | OLED charge-pump/boost current pulses stay local |
 | C12 | 47 µF/25 V elec. | TL072 V+ rail (shared by both ICs) | analog rail bulk |
 | C13, C14 | 100 nF film (ceramic also fine) | each TL072, pin 8 to pin 4, as close as possible | op-amp HF decoupling |
-| C15 | 100 µF/25 V elec. | bias divider node (22k ∥ 22k = 11 kΩ → fc = 0.14 Hz) | makes VBIAS quiet (ANALOG.md PSRR) |
+| C15 | 100 µF/25 V elec. | VBIAS_IN divider node (14.7k ∥ 22k = 8.8 kΩ → fc = 0.18 Hz) | makes VBIAS_IN quiet (ANALOG.md PSRR) |
+| C26 | 100 µF/25 V elec. | VBIAS_OUT divider node (22k ∥ 22k = 11 kΩ → fc = 0.14 Hz) | makes VBIAS_OUT quiet |
 | C16, C17 | 100 nF ceramic | expression tip and ring ADC nodes | ADC charge reservoir + RF |
-| C18–C21 | 100 nF film | pot wipers (3–4) | ADC reservoir / knob noise |
+| C28–C31 | 100 nF film | pot wipers (4) | ADC reservoir / knob noise |
 
-Count against the parts list: electrolytic 100 µF ×4 (C1, C4, C6, C15 — all used), 47 µF ×3
-(C8, C10, C12 — all used), 10 µF ×5 (all used in the audio path, see ANALOG.md),
+Count against the parts list: electrolytic 100 µF: C1, C4, C6, C15 **and C26 (VBIAS_OUT filter,
+ANALOG.md)** = 5 needed vs 4 on hand → one on the shopping delta (or C26 = 47 µF and drop C12);
+47 µF ×3 (C8, C10, C12 — all used), 10 µF ×5 (all used in the audio path, see ANALOG.md),
 ceramic 100 nF: C2, C3, C5, C7, C9, C11, C16, C17 = 8 of 10; film 100 nF: C13, C14, pot
-wipers ×4, input coupling ×1 = 7 of 10. Zero spare electrolytics → SHOPPING-DELTA.md asks for
-a few more.
+wipers C28–C31, input coupling C20 = 7 of 10. Zero spare electrolytics → SHOPPING-DELTA.md asks
+for a few more.
 
 Grounding: one ground. AGND (pin 20) and DGND (pin 40) are both connected to the pedal's ground
 plane; the Seed datasheet (Fig. 1.1) requires AGND tied to DGND. Lay out so that the ESP32's and
@@ -163,5 +165,6 @@ sleeves connect to the analog end of the ground.
 | ESP32 5V pin | 4.7 V | 4.5–4.9 V (one Schottky below the rail) |
 | Seed3 3V3D (pin 38) | 3.30 V | 3.20–3.40 V, also with OLED all-white |
 | Seed3 3V3A (pin 21) | 3.30 V | 3.20–3.40 V |
-| VBIAS | 4.30 V | 4.0–4.6 V (= rail/2; tracks the rail, see ANALOG.md) |
+| VBIAS_OUT (R14/R15 node) | 4.30 V | 4.0–4.6 V (= rail/2; tracks the rail) |
+| VBIAS_IN (U1 pin 7) | 5.15 V | 4.9–5.4 V (= rail × 0.6; ANALOG.md) |
 | 9 V input current, idle, OLED on, BLE advertising | 0.2–0.35 A | > 0.5 A idle = fault |

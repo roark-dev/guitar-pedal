@@ -3,9 +3,20 @@ import Foundation
 /// Constants lifted verbatim from `protocol/PROTOCOL.md` (v1 revised) and
 /// `protocol/EFFECT_GRAPH.md`. Nothing else in the app spells a UUID or a limit.
 public enum PedalProtocol {
-    /// Protocol major version this app speaks. The app refuses to pair across a
-    /// major mismatch of the Seed3 firmware (PROTOCOL.md "Versioning").
+    /// Protocol major version this app speaks. The app refuses to pair with a Seed3
+    /// whose major is *newer* than this (PROTOCOL.md "Versioning"); pre-1.0 firmware
+    /// (0.x, what the vectors ship as) is accepted because the protocol is still v1.
     public static let supportedMajor = 1
+
+    public static func isCompatible(seed3Major: Int) -> Bool {
+        seed3Major <= supportedMajor
+    }
+
+    /// Curves a parameter range can declare (`PRM`, `PPAR`, exposed params).
+    public static let curves: Set<String> = ["lin", "log", "exp", "enum"]
+
+    /// `UPLOAD … <bytes>` accepted range (vectors.json: `bytes-must-be-2-4096`).
+    public static let uploadBytesRange = 2...4096
 
     /// Max line length *including* the trailing `\n` (PROTOCOL.md "Framing").
     public static let maxLineBytes = 64

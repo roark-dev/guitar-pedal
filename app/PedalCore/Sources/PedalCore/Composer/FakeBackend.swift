@@ -69,8 +69,8 @@ public struct FakeBackend: ComposerBackend {
         func scale(_ type: String, _ param: String, by factor: Double, label: String) {
             for i in g.nodes.indices where g.nodes[i].type == type {
                 guard let spec = catalogue.primitive(type)?.param(named: param) else { continue }
-                let current = g.nodes[i].params[param]?.number ?? ((spec.min ?? 0) + (spec.max ?? 1)) / 2
-                let next = min(max(current * factor, spec.min ?? -.infinity), spec.max ?? .infinity)
+                let current = g.nodes[i].params[param]?.number ?? spec.defaultValue
+                let next = min(max(current * factor, spec.min), spec.max)
                 g.nodes[i].params[param] = .number((next * 100).rounded() / 100)
                 notes.append(label)
             }
@@ -78,8 +78,8 @@ public struct FakeBackend: ComposerBackend {
         func shift(_ type: String, _ param: String, by delta: Double, label: String) {
             for i in g.nodes.indices where g.nodes[i].type == type {
                 guard let spec = catalogue.primitive(type)?.param(named: param) else { continue }
-                let current = g.nodes[i].params[param]?.number ?? ((spec.min ?? 0) + (spec.max ?? 1)) / 2
-                let next = min(max(current + delta, spec.min ?? -.infinity), spec.max ?? .infinity)
+                let current = g.nodes[i].params[param]?.number ?? spec.defaultValue
+                let next = min(max(current + delta, spec.min), spec.max)
                 g.nodes[i].params[param] = .number((next * 100).rounded() / 100)
                 notes.append(label)
             }

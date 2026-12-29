@@ -1,88 +1,121 @@
 # iOS/macOS app — STATUS
 
-_Owner: iOS engineer agent. Updated after every chunk._
+_Owner: iOS engineer agent. Updated at the end of every chunk; the coordinator builds and
+tests on Ben's Mac and returns exact failures._
 
-## Current chunk
+## Where we are
 
-**Chunk 1 — codec + model + tests on the REVISED protocol (two slots)** — in progress.
-Session restarted once (during chunk 0/1 of the original single-effect protocol); the
-pre-restart codec/model/mock/vectors were written for the old wire format and are being
-rewritten, not patched.
+All seven chunks are **written**. Chunks 0–2 and the codec/model part of 5 were compiled
+and tested once on Ben's Mac (results below); since then the whole protocol layer was
+re-ported to the **official** `protocol/vectors.json` / `primitives.json` /
+`examples/wobbleverb.json` and the firmware rulings, the knob-map presets were added, and
+chunks 3, 4, 6 and the docs were finished. **This revision has not been compiled yet.**
+Next step is the Mac build loop (commands at the bottom).
 
-## Chunk status (order per orchestrator: 0, 1, 2, 5, 3, 6, 4)
+## Chunk table (order per orchestrator: 0, 1, 2, 5, 3, 6, 4)
 
-| Chunk | Status | Notes |
+| Chunk | Status | Where it stands |
 |---|---|---|
-| 0 Package + app skeleton, project.yml, README | in progress | PedalCore package exists; app skeleton + project.yml being written |
-| 1 Codec + model + tests vs vectors (slots) | in progress | |
-| 2 MockTransport + five screens + previews + demo | not started | |
-| 5 Custom effects: graph model, validation, storage, upload, Library/Graph screens | not started | |
-| 3 BLETransport + Connect + TESTING-WITH-ESP32.md | BLETransport drafted | |
-| 6 AI composer (Anthropic + FoundationModels + Fake backends) | not started | |
-| 4 Polish (reconnect, toasts, VoiceOver, icon) | not started | |
+| 0 Skeleton, `project.yml`, README, Makefile, docs | written | `project.yml` now uses `type: syncedFolder` (XcodeGen 2.49+, `projectFormat: xcode16_0`), macOS target first-class (sandbox + bluetooth entitlement, document type, test action runs the package tests). README, SETUP-MAC, TESTING-WITH-ESP32, DEMO, Makefile, .gitignore. |
+| 1 Codec + model + tests vs vectors | written, re-ported to official vectors | `VectorTests` replay all request / event / framing / bridge / upload_example / PRIMS cases from `protocol/vectors.json` (by path when `protocol/` is beside `app/`, else the bundled copy). `CodecTests` 45, `SessionTests` 24, `VectorTests` 8 test functions. |
+| 2 MockTransport + five screens + previews + demo | written; previously built OK on Mac | Mock reproduces the vectors exactly (factory state, default-map rule, BUSY window, uploads). Screens: Home, Effects, Mapping, Console, Settings (+ Connect, Library, Graph detail, Composer). `DemoScript` is also a unit test. |
+| 5 Custom effects: graph, validation, storage, upload, screens | written | `EffectGraph` (Codable, wire = compact sorted-key JSON of the full graph), `GraphValidator` in firmware order with firmware reason strings, `GraphLibrary` file-per-graph (+ iCloud folder), `SettingsStore`, UPLOAD/DATA/COMMIT with zlib CRC-32, Library + Graph detail. |
+| 3 BLETransport + Connect + TESTING-WITH-ESP32.md | written | CoreBluetooth transport (NUS, MTU 128 request, chunked writes, reassembly, RSSI, connect timeout) + scanner; `@preconcurrency import CoreBluetooth` after the 47 warnings. Doc written. |
+| 6 AI composer | written | `ComposerBackend` protocol; **FoundationModels on-device backend first and default** (availability-gated, dynamic schema from the catalogue, few-shot, validate + retry up to 2 more attempts with friendly notes); `FakeBackend` for simulator/tests; no cloud backend, no API key anywhere. Try on pedal (115) / Save / Keep on pedal; edits pass the current graph and show a parameter diff. |
+| 4 Polish | written | Reconnect back-off policy (Settings), toasts for every session error with plain-language texts for all firmware `ERR` reasons, VoiceOver labels/values on every control and tile, original app icon (`tools/make_icon.py` → `PedalApp/Resources/Assets.xcassets`). |
 
 ## What was executed WHERE
 
-- **This container (Linux, no Swift toolchain):** swift.org and download.swift.org are
-  blocked by the network policy; GitHub release pages for swiftlang/swift carry no
-  toolchain tarballs; Ubuntu apt has no Swift. **No Swift code was compiled or run here.**
-  What _was_ run here:
-  - `tools/refcodec.py --selftest` and `--emit/--check vectors.draft.json` — a Python
-    mirror of the Swift parser, command serializer, line assembler and simulated pedal,
-    executed against the draft vectors (counts in the chunk notes below).
-  - `tools/swiftlint_lite.py` — bracket/structure lint over every Swift file.
-- **Ben's Mac (Xcode 26.6):** `make test` runs the XCTest suite; `make xcode` generates the
-  project. Until that has run once, treat the Swift as carefully reviewed but uncompiled.
+**This container (Linux, no Swift toolchain — swift.org blocked):** nothing Swift was
+compiled or run here. What did run here, on the current tree:
 
-## Decisions / assumptions (running log)
+- `python3 -I tools/refcodec.py --check ../protocol` → **781/781 official checks pass**
+  (Python mirror of parser, serializer, assembler, validator, simulated Seed3 + bridge).
+- `python3 -I tools/refcodec.py --selftest ../protocol` → 21/21.
+- `python3 -I tools/swiftlint_lite.py PedalCore PedalApp` → 46 files, no structural findings.
+- `python3 -I tools/make_icon.py PedalApp/Resources` → 11 icon PNGs + `Contents.json`.
+- A manual cross-check of every `session.`/`model.`/`library.`/`engine.` member the app
+  uses against the public API of PedalCore (grep-based, all present).
 
-- Toolchain: `swift-tools-version: 5.9`, Swift 5 language mode with strict-concurrency
-  warnings. Rationale: Swift 6 mode turns concurrency diagnostics into errors and nothing
-  could be compile-checked here; flipping later is one line (README).
-- Deployment targets iOS 17 / macOS 14; FoundationModels backend gated by
-  `#if canImport(FoundationModels)` + `@available(iOS 26, macOS 26, *)`.
-- `protocol/vectors.json` and `protocol/primitives.json` did not exist → drafts at
-  `app/vectors.draft.json` and `app/PedalCore/Sources/PedalCore/Resources/primitives.json`
-  (derived from EFFECT_GRAPH.md's table; costs invented, see below). **Reconcile with the
-  firmware agent's files.** Swift tests load the official vectors file if present, the
-  draft always.
-- Custom effects are recognised in `FXLIST` by `id >= 100` (EFFECT_GRAPH.md says
-  "custom=1" but the `FXL` grammar has no such field). An optional 5th `FXL` token is
-  parsed as the custom flag if the firmware adds one.
-- `FX <slot> <fxid>` into an empty slot turns the slot on; `FX <slot> 0` turns it off
-  (mock behaviour; the firmware should confirm).
-- Unassigning a knob: the app sends `MAP <knob> -` (the spec defines `-` only in replies).
-- Upload: the app sends the *wire graph* (schema, id, name, nodes, connections, params,
-  tempo — not title/notes/created) as compact JSON (sorted keys, no whitespace);
-  `bytes` = its UTF-8 length; CRC32 (IEEE, as zlib) over those bytes, 8 lowercase hex;
-  `DATA` chunks are 48 base64 chars (multiple of 4) and `OK DATA <n>` is read as the
-  cumulative decoded byte count.
-- `PRIMS` reply lines cannot fit the 64-byte limit for several primitives as specified
-  (`delay` needs ~85 bytes). Draft resolution implemented in the app and mock: a
-  primitive may span several `PRIM <type> <cost> …` lines; the app merges by type.
-  Token forms: ports `name:ai|ao|ci|co`, numeric params `name:unit:min:max`, enum params
-  `name:enum:a|b|c`.
-- Invented primitive costs (budget 60/slot): gain 1, mix2 1, delay 6, moddelay 8, lfo 1,
-  env 2, filter 3, shaper 6, tone 2, reverb 25, bitcrush 2, pitch 30, dcblock 1. A
-  `dcblock` is counted once per `shaper` node because the firmware inserts one.
+**Ben's Mac (Xcode 26.6), previous revision:** `swift test` compiled after two one-line
+fixes (internal typealias in a public let; `base64Chunks` needed `nonisolated`), had 47
+CoreBluetooth Sendable warnings (fixed with `@preconcurrency import`), 2 failures from
+`"\r\n"` being one `Character` (fixed: `isNewline`), 1 skip because the official vectors
+were not found from Xcode (fixed: bundled copies + `#filePath` lookup).
 
-## Protocol ambiguities found (for the orchestrator / firmware agent)
+### What Ben (or the coordinator) must run on the Mac now
 
-1. `FXL` has no custom marker (see above). Proposal: 5th token `<custom 0/1>`.
-2. `MAP` has no documented way to unassign a knob. Proposal: `MAP <knob> -`.
-3. `PRIM` lines exceed 64 bytes for `delay`, `moddelay`, `filter`, `shaper`. Proposal:
-   allow continuation lines (implemented) or raise the limit for `PRIMS` only.
-4. `KN <v1> <v2> <v3> [<v4>] [<exp>]` is ambiguous with four values. App rule: the
-   `MAPS` entry count defines the knob count; values beyond it are the expression pedal.
-5. Whether `FX` into a slot switches it on is unspecified (mock: yes).
-6. Whether `OK` precedes the `EV` lines a command triggers is unspecified; the app
-   accepts either order (replies and events are matched independently).
-7. `ERR GRAPH` is `ERR <code> <text>` with code `GRAPH` and the reason as text — fine,
-   but `BUDGET <sum> <max>` and `KIND_MISMATCH <from> <to>` put spaces in the reason;
-   the app shows the whole text.
-8. `OK DATA <received>` — bytes or chunks? App reads it as decoded bytes and only uses
-   it for progress display, so either works.
-9. `CRC32` hex case and whether it covers JSON bytes or base64 text: app uses lowercase
-   over the JSON bytes; the mock accepts either case.
-10. `VER` with only the Seed3 pair (bridge not appending) parses fine; the app then
-    shows the ESP32 version from `ESP?`.
+```sh
+cd app
+make test                 # swift test --package-path PedalCore
+make xcode                # xcodegen generate (needs XcodeGen ≥ 2.49) && open the project
+# In Xcode: scheme BTPedal-macOS ⌘R (simulator mode works at once; Connect tab for the pedal)
+#           scheme BTPedal-iOS, destination = iPhone, ⌘R
+```
+
+Likely first-compile risks in this revision (all mechanical): new files/APIs never
+compiled — `PedalErrorText`, `GraphIssue.describe`, `PedalSession.presetTokens/presets(fromTokens:)`,
+the `didSet` on `knobMapPresets` inside an `@Observable` class, `MappingView` preset
+section, `KnobTile` value text, `DemoScript` preset parking, and the XcodeGen keys
+`projectFormat` / `type: syncedFolder` / `package: PedalCore/PedalCoreTests` in a scheme's
+test action (if XcodeGen rejects the scheme `package:` form, delete the two `test:` blocks
+in `project.yml`; `make test` is unaffected).
+
+## Decisions / assumptions (running log, newest first)
+
+- **Knob-map presets are keyed by the pair `fxA-fxB`** (e.g. `1-3`), stored in
+  `settings.json` as four `slot:param`/`-` tokens. After every `FX` the session fetches
+  `MAP?` and re-sends only the knobs that differ from the saved map, one `MAP` each; a
+  knob that points at a parameter the new effect lacks gets `ERR NOPARAM` and is skipped.
+  "Per-effect map" with one slot loaded is the special case `fx-0` / `0-fx`.
+- **MappingView is the single map editor.** Per knob: slot segmented control
+  (Unassigned / A / B) + parameter menu; Save / Update / Send now / Forget for the current
+  pair; "Back to pedal defaults" re-loads both slots (the protocol has no reset command).
+- **Four knobs:** `PedalProtocol.defaultKnobCount = 4`, `minKnobCount = 3`; the live count
+  follows the `MAPS` token count; `KN` values beyond the knob count are the expression pedal.
+- **Compatibility rule:** Seed3 semver major ≤ `PedalProtocol.supportedMajor` (1) — the
+  firmware reports 0.1.0 and the contract says "refuses across a major mismatch", so 0.x
+  is accepted; the app disconnects on purpose when the major is greater.
+- **Composer: on-device first.** `ComposerBackends.preferred` returns FoundationModels
+  when iOS 26/macOS 26 + Apple Intelligence are available, otherwise `FakeBackend` in
+  simulator mode or an `UnavailableBackend` that explains what is missing. Anthropic/cloud
+  backend intentionally not built; the protocol leaves room for it.
+- **Official vectors adopted; draft vectors deleted.** Package resources are copies of
+  `protocol/primitives.json`, `protocol/vectors.json`, `protocol/examples/wobbleverb.json`
+  (`make sync-protocol` refreshes them). `VectorTests` prefers the live `protocol/` folder.
+- **Firmware rulings implemented in app + mock:** factory A=Delay on, B=None "on",
+  BYPASS_TAP, tempo 0, knobs 500, map `0:0 0:1 0:2 0:3`; `FX` emits `EV FX` + 4×`EV MAP`
+  and does not change on/off; default map = one slot loaded → knobs 1–4 = its params 0–3,
+  both → knobs 1–3 = A 0–2, knob 4 = B 0, missing → `-`; `ON`/`BYP`/`SWMODE` emit `EV`
+  only on change; `SWMODE AB` while bypassed → `EV SWMODE AB` then `EV BYP 0`; second `FX`
+  to the same slot in the swap window → `ERR BUSY slot-switching`; `UPLOAD`/`DEL` of a
+  loaded id → `ERR BUSY effect-loaded-in-a-slot`; new `UPLOAD` discards a partial one;
+  `COMMIT` ends the session either way; bytes 2–4096; name not validated; bad base64
+  aborts; `OK DATA n` = cumulative decoded bytes; CRC = zlib CRC-32, 8 lowercase hex sent
+  (0x/uppercase accepted); `GRAPH?` only for stored custom ids; PRIM units `none`/`%`
+  allowed; pitch not in the catalogue; budget 100; limits from `primitives.json`.
+- Custom effects in `FXLIST` are recognised by `id ≥ 100` (ids 100–115, 115 scratch).
+- Unassign is `MAP <knob> -` (app sends it; mock and vectors accept it).
+- `ERR` texts are one hyphenated token; the app maps the known ones to plain language
+  (`PedalErrorText`) and shows unknown ones raw. The Console always has the raw line.
+- Toolchain: `swift-tools-version 5.9`, Swift 5 mode + `StrictConcurrency` warnings
+  (README explains the one-line move to Swift 6 mode). iOS 17 / macOS 14 targets;
+  FoundationModels gated by `#if canImport(FoundationModels) && !BTPEDAL_NO_FM` +
+  `@available(iOS 26, macOS 26, *)`.
+- iCloud Drive for the library is opt-in and degrades gracefully without the entitlement
+  (free Apple ID): the toggle explains and the library stays local.
+
+## Protocol notes still worth a sentence in PROTOCOL.md (not blockers)
+
+1. `KN <v1…v4> <exp>`: the knob count is implied by `MAPS`; say so in the spec (the app
+   relies on it for a three-knob build).
+2. `ERR GRAPH` reasons may contain spaces (`BUDGET 110 100`, `KIND_MISMATCH a b`) while all
+   other `ERR` texts are one token — fine for the app, but the "one token" rule should be
+   stated as "except GRAPH".
+3. `VER` from the Seed3 alone (bridge not appending `esp32 x.y.z`) is accepted; the app then
+   takes the bridge version from `ESP?`.
+4. Order of `OK` vs the `EV` lines a command triggers is not specified; the app matches
+   replies and events independently so either order works. The mock sends `OK` first.
+5. `PRIMS` has no per-primitive description text; the composer prompt carries its own
+   one-line hints per type (`ComposerPrompt`). If the firmware ever adds a `PDESC` line the
+   parser will report it as `unknown` and the app ignores it.

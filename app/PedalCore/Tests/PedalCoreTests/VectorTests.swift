@@ -2,282 +2,368 @@ import Foundation
 import XCTest
 @testable import PedalCore
 
-/// Conformance against the vectors file(s). The draft always runs; the official
-/// `protocol/vectors.json` runs too when it exists (with ERR texts compared by code only,
-/// since those are free-form).
+/// Conformance against the firmware's `protocol/vectors.json` (schema "protocol v1 revised").
+/// The live file in the repository is used when it can be found next to this source;
+/// otherwise the copy bundled in the test resources (`make sync-protocol` refreshes it).
+///
+/// Mirrors `tools/refcodec.py --check`, which runs the same checks in Python.
 final class VectorTests: XCTestCase {
 
-    func testDraftVectors() throws {
-        let v = try VectorFiles.draft()
-        runAll(v, lenientErrorText: false, label: "draft")
+    // MARK: - Schema
+
+    struct Vectors: Decodable {
+        struct FactoryState: Decodable {
+            let fxA: Int
+            let fxB: Int
+            let onA: Int
+            let onB: Int
+            let byp: Int
+            let swmode: String
+            let tempo_ms: Int
+            let knobs: [Int]
+            let exp: Int
+            let map: [String]
+        }
+        struct UploadExample: Decodable {
+            let id: Int
+            let name: String
+            let json_compact: String
+            let bytes: Int
+            let crc32: String
+            let chunks: [String]
+            let lines: [String]
+        }
+        struct Request: Decodable {
+            let name: String
+            let setup: [String]?
+            let `in`: String
+            let out: String
+            let events: [String]?
+            let knobs: [Int]?
+            let exp: Int?
+        }
+        struct EventVector: Decodable {
+            struct Fields: Decodable {
+                let type: String
+                let slot: Int?
+                let param: Int?
+                let knob: Int?
+            }
+            let line: String
+            let fields: Fields
+        }
+        struct Framing: Decodable {
+            let name: String
+            let chunks: [String]
+            let out: String
+        }
+        struct Bridge: Decodable {
+            let name: String
+            let dir: String
+            let `in`: String?
+            let in_chunks: [String]?
+            let rssi: Int?
+            let connected: Bool?
+            let mtu: Int?
+            let uart_out: String
+            let ble_out: String
+            let ble_packets: [String]?
+        }
+        let versions: [String: String]
+        let knob_count: Int
+        let factory_state: FactoryState
+        let upload_example: UploadExample
+        let requests: [Request]
+        let events: [EventVector]
+        let framing: [Framing]
+        let bridge: [Bridge]
     }
 
-    func testOfficialVectorsIfPresent() throws {
-        guard let url = VectorFiles.officialURL() else {
-            throw XCTSkip("protocol/vectors.json not present; only the draft was tested")
-        }
-        let data = try Data(contentsOf: url)
-        let v: VectorsFile
-        do {
-            v = try JSONDecoder().decode(VectorsFile.self, from: data)
-        } catch {
-            // Not a failure of the app: the two files need reconciling (STATUS.md).
-            throw XCTSkip("protocol/vectors.json has a different schema than app/vectors.draft.json: \(error)")
-        }
-        runAll(v, lenientErrorText: true, label: url.lastPathComponent)
+    static func locate(_ name: String, in bundleSubdir: String? = nil) -> URL? {
+        // …/bt-pedal/app/PedalCore/Tests/PedalCoreTests/VectorTests.swift → …/bt-pedal/protocol/<name>
+        var url = URL(fileURLWithPath: #filePath)
+        for _ in 0..<5 { url.deleteLastPathComponent() }
+        url.appendPathComponent("protocol/\(name)")
+        if FileManager.default.fileExists(atPath: url.path) { return url }
+        let file = URL(fileURLWithPath: name)
+        return Bundle.module.url(forResource: file.deletingPathExtension().lastPathComponent, withExtension: file.pathExtension)
     }
 
-    // MARK: - Sections
+    static func loadVectors() throws -> (Vectors, String) {
+        guard let url = locate("vectors.json") else {
+            throw XCTSkip("vectors.json not found in protocol/ or the test bundle")
+        }
+        let v = try JSONDecoder().decode(Vectors.self, from: Data(contentsOf: url))
+        return (v, url.path)
+    }
 
-    private func runAll(_ v: VectorsFile, lenientErrorText: Bool, label: String) {
-        var counted = 0
-        if let fixture = v.fixture, let exchanges = v.exchanges {
-            runExchanges(exchanges, fixture: fixture, catalogue: v.catalogue, lenientErrorText: lenientErrorText)
-            runModelReplay(exchanges, fixture: fixture, catalogue: v.catalogue)
-            counted += exchanges.count
+    static func loadCatalogue() throws -> PrimitiveCatalogue {
+        if let url = locate("primitives.json") {
+            return try JSONDecoder().decode(PrimitiveCatalogue.self, from: Data(contentsOf: url))
         }
-        for line in v.events ?? [] {
-            checkParsed(line, mustBeEvent: true)
-            counted += 1
-        }
-        for line in v.lines ?? [] {
-            checkParsed(line, mustBeEvent: false)
-            counted += 1
-        }
-        for line in v.invalid ?? [] {
-            if case .malformed = LineParser.parse(line.line) {
-                // good
+        return .bundled
+    }
+
+    // MARK: - Helpers
+
+    private func freshPedal(_ v: Vectors, catalogue: PrimitiveCatalogue) -> MockPedal {
+        var state = MockPedal.State()
+        let f = v.factory_state
+        state.slots = [SlotState(effectID: f.fxA, isOn: f.onA != 0), SlotState(effectID: f.fxB, isOn: f.onB != 0)]
+        state.bypass = f.byp != 0
+        state.switchMode = FootswitchMode(rawValue: f.swmode) ?? .bypassTap
+        state.tempoMS = f.tempo_ms
+        state.knobs = f.knobs
+        state.expression = f.exp
+        state.map = f.map.map { KnobMapping.parse(Substring($0)) ?? nil }
+        return MockPedal(state: state, seed3Version: v.versions["seed3"] ?? V1Effects.seed3Version, catalogue: catalogue)
+    }
+
+    private func runSetup(_ setup: [String], on pedal: inout MockPedal, vectors v: Vectors) {
+        for s in setup {
+            if s.hasPrefix("@upload ") {
+                let id = Int(s.dropFirst("@upload ".count)) ?? 100
+                let data = Data(v.upload_example.json_compact.utf8)
+                _ = pedal.handle(line: "UPLOAD \(id) \(v.upload_example.name) \(data.count)")
+                for chunk in PedalSession.base64Chunks(data) { _ = pedal.handle(line: "DATA \(chunk)") }
+                _ = pedal.handle(line: "COMMIT \(CRC32.hex(CRC32.checksum(data)))")
             } else {
-                XCTFail("[\(label)] invalid \(line.id): \(line.line.debugDescription) parsed as \(LineParser.parse(line.line))")
+                _ = pedal.handle(line: s)
             }
-            counted += 1
         }
-        for f in v.framing ?? [] {
-            runFraming(f)
-            counted += 1
-        }
-        for c in v.commands ?? [] {
-            runCommand(c)
-            counted += 1
-        }
-        if let graphs = v.graphs {
-            runGraphs(graphs, catalogue: v.catalogue ?? .compiledIn)
-            counted += graphs.count
-        }
-        XCTAssertGreaterThan(counted, 0, "[\(label)] vectors file had no recognisable sections")
     }
 
-    private func runExchanges(_ exchanges: [VectorsFile.Exchange], fixture: VectorsFile.Fixture,
-                              catalogue: PrimitiveCatalogue?, lenientErrorText: Bool) {
-        var pedal = MockPedal(fixture: fixture, catalogue: catalogue)
-        for ex in exchanges {
-            // 1. The simulated pedal must reproduce the vectors byte for byte.
-            var got = pedal.handle(line: ex.tx).map { $0 + "\n" }
-            var expected = ex.rx
-            if lenientErrorText {
-                got = got.map(normalizingErrorText)
-                expected = expected.map(normalizingErrorText)
-            }
-            XCTAssertEqual(got, expected, "exchange \(ex.id): mock reply differs")
+    private func lines(_ text: String) -> [String] {
+        text.split(separator: "\n", omittingEmptySubsequences: false).dropLast().map(String.init)
+    }
 
-            // 2. Every reply line must parse to the documented structure and respect framing.
-            for (i, raw) in ex.rx.enumerated() {
-                XCTAssertLessThanOrEqual(raw.utf8.count, PedalProtocol.maxLineBytes, "exchange \(ex.id) rx[\(i)] too long")
-                let message = LineParser.parse(raw)
-                if case .malformed(_, let reason) = message {
-                    XCTFail("exchange \(ex.id) rx[\(i)] \(raw.debugDescription) malformed: \(reason)")
-                }
-                if let parsed = ex.parsed, i < parsed.count {
-                    var want = parsed[i]
-                    var have = message.vectorJSON
-                    if lenientErrorText, want["kind"]?.stringValue == "err", have["kind"]?.stringValue == "err" {
-                        want = .object(["kind": .string("err"), "code": want["code"] ?? .null])
-                        have = .object(["kind": .string("err"), "code": have["code"] ?? .null])
-                    }
-                    XCTAssertEqual(have, want, "exchange \(ex.id) rx[\(i)] parse mismatch")
+    // MARK: - Tests
+
+    func testFactoryAssumptions() throws {
+        let (v, path) = try Self.loadVectors()
+        print("vectors: \(path)")
+        XCTAssertEqual(v.knob_count, PedalProtocol.defaultKnobCount)
+        XCTAssertEqual(v.factory_state.map.count, 4)
+        XCTAssertEqual(MockPedal.State().slots.map(\.effectID), [v.factory_state.fxA, v.factory_state.fxB])
+        XCTAssertEqual(MockPedal.State().slots.map(\.isOn), [v.factory_state.onA != 0, v.factory_state.onB != 0])
+        XCTAssertEqual(MockPedal.State().knobs, v.factory_state.knobs)
+        XCTAssertEqual(V1Effects.seed3Version, v.versions["seed3"])
+        XCTAssertEqual(V1Effects.esp32Version, v.versions["esp32"])
+    }
+
+    /// Every request: fresh factory pedal, setup lines, then the command; the simulated
+    /// Seed3 must answer with exactly the vector's reply + events, and every line it
+    /// produces must parse and fit the frame.
+    func testRequests() throws {
+        let (v, _) = try Self.loadVectors()
+        let catalogue = try Self.loadCatalogue()
+        for r in v.requests {
+            var pedal = freshPedal(v, catalogue: catalogue)
+            runSetup(r.setup ?? [], on: &pedal, vectors: v)
+            if let knobs = r.knobs { pedal.state.knobs = knobs }
+            if let exp = r.exp { pedal.state.expression = exp }
+            let got = pedal.handle(line: r.in)
+            let expected = lines(r.out) + (r.events ?? []).map { String($0.dropLast()) }
+            XCTAssertEqual(got, expected, "request '\(r.name)'")
+            for line in got {
+                XCTAssertLessThanOrEqual(line.utf8.count + 1, PedalProtocol.maxLineBytes, "request '\(r.name)': \(line)")
+                if case .malformed(_, let reason) = LineParser.parse(line) {
+                    XCTFail("request '\(r.name)': app parser rejects \(line.debugDescription): \(reason)")
                 }
             }
-
-            // 3. The reply collector must assemble exactly one Reply from the reply lines,
-            //    treating trailing EV lines as events, never as part of the reply.
-            let command = Command(parsing: ex.tx)
+            // The reply collector must assemble exactly one Reply from the reply part.
+            let command = Command(parsing: r.in)
             if case .none = command.expectation { continue }
             var collector = ReplyCollector(command: command)
             var completed: Reply?
-            for raw in ex.rx {
-                switch LineParser.parse(raw) {
-                case .reply(let line):
-                    XCTAssertNil(completed, "exchange \(ex.id): reply line \(raw.debugDescription) after the reply was already complete")
-                    switch collector.accept(line) {
-                    case .needMore: break
-                    case .complete(let r): completed = r
-                    case .unexpected: XCTFail("exchange \(ex.id): unexpected reply line \(raw.debugDescription)")
-                    }
-                case .event:
-                    break
-                case .malformed:
-                    break // already reported above
+            for raw in lines(r.out) {
+                guard case .reply(let line) = LineParser.parse(raw) else { continue }
+                switch collector.accept(line) {
+                case .needMore: break
+                case .complete(let reply): completed = reply
+                case .unexpected: XCTFail("request '\(r.name)': unexpected reply line \(raw.debugDescription)")
                 }
             }
-            XCTAssertNotNil(completed, "exchange \(ex.id): reply never completed")
-            XCTAssertLessThanOrEqual(ex.tx.utf8.count, PedalProtocol.maxLineBytes, "exchange \(ex.id) tx too long")
+            XCTAssertNotNil(completed, "request '\(r.name)': reply never completed")
+            for raw in r.events ?? [] {
+                guard case .event = LineParser.parse(raw) else {
+                    return XCTFail("request '\(r.name)': event line is not an event: \(raw.debugDescription)")
+                }
+            }
         }
     }
 
-    /// Replaying every exchange through `PedalModel` must leave it in the same state as
-    /// the simulated pedal: that is the whole point of the model.
-    private func runModelReplay(_ exchanges: [VectorsFile.Exchange], fixture: VectorsFile.Fixture,
-                                catalogue: PrimitiveCatalogue?) {
-        var pedal = MockPedal(fixture: fixture, catalogue: catalogue)
+    func testEvents() throws {
+        let (v, _) = try Self.loadVectors()
+        for e in v.events {
+            let message = LineParser.parse(e.line)
+            guard case .event(let event) = message else { return XCTFail("\(e.line.debugDescription) → \(message)") }
+            switch (e.fields.type, event) {
+            case ("FX", .effectChanged(let slot, _)): XCTAssertEqual(slot.rawValue, e.fields.slot)
+            case ("ON", .slotOn(let slot, _)): XCTAssertEqual(slot.rawValue, e.fields.slot)
+            case ("BYP", .bypass): break
+            case ("SWMODE", .switchModeChanged): break
+            case ("MAP", .mapChanged(let knob, let mapping)):
+                XCTAssertEqual(knob, e.fields.knob)
+                XCTAssertEqual(mapping?.slot.rawValue, e.fields.slot)
+                XCTAssertEqual(mapping?.paramIndex, e.fields.param)
+            case ("TAP", .tap): break
+            case ("KNOB", .knob(let knob, _)): XCTAssertEqual(knob, e.fields.knob)
+            case ("LINK", .link): break
+            default: XCTFail("\(e.line.debugDescription): parsed as \(event), vectors say \(e.fields.type)")
+            }
+        }
+    }
+
+    /// Framing (Seed3 side): the mock's assembler + the 64-byte rejection.
+    func testFraming() throws {
+        let (v, _) = try Self.loadVectors()
+        let catalogue = try Self.loadCatalogue()
+        for f in v.framing {
+            var pedal = freshPedal(v, catalogue: catalogue)
+            var got: [String] = []
+            for chunk in f.chunks { got += pedal.feed(Data(chunk.utf8)) }
+            XCTAssertEqual(got.map { $0 + "\n" }.joined(), f.out, "framing '\(f.name)'")
+        }
+        // The app's own assembler must deliver the same lines (it never drops long ones).
+        var a = LineAssembler()
+        XCTAssertEqual(a.feed("PI") + a.feed("NG\r\n"), ["PING"])
+    }
+
+    func testBridge() throws {
+        let (v, _) = try Self.loadVectors()
+        for b in v.bridge {
+            var bridge = MockBridge(esp32Version: v.versions["esp32"] ?? "0.1.0", rssi: b.rssi ?? -61,
+                                    connected: b.connected ?? true, mtu: b.mtu ?? 23)
+            switch b.dir {
+            case "ble->uart", "ble->ble":
+                var toUART: [String] = []
+                var toBLE: [String] = []
+                for chunk in b.in_chunks ?? [b.in ?? ""] {
+                    let r = bridge.fromBLE(Data(chunk.utf8))
+                    toUART += r.toUART
+                    toBLE += r.toBLE
+                }
+                XCTAssertEqual(toUART.map { $0 + "\n" }.joined(), b.uart_out, "bridge '\(b.name)' uart")
+                XCTAssertEqual(toBLE.map { $0 + "\n" }.joined(), b.ble_out, "bridge '\(b.name)' ble")
+            case "uart->ble":
+                let out = bridge.fromUART(String((b.in ?? "").dropLast()))
+                let text = out.map { $0 + "\n" }.joined()
+                XCTAssertEqual(text, b.ble_out, "bridge '\(b.name)'")
+                if let packets = b.ble_packets {
+                    XCTAssertEqual(bridge.packets(for: text).map { String(decoding: $0, as: UTF8.self) }, packets, "bridge '\(b.name)' packets")
+                }
+            case "link":
+                XCTAssertEqual(b.uart_out, "EV LINK \((b.connected ?? false) ? 1 : 0)\n")
+            default:
+                XCTFail("unknown bridge dir \(b.dir)")
+            }
+        }
+    }
+
+    /// The upload example pins down CRC-32, chunking, our decoder and the validator's cost.
+    func testUploadExample() throws {
+        let (v, _) = try Self.loadVectors()
+        let catalogue = try Self.loadCatalogue()
+        let ex = v.upload_example
+        let data = Data(ex.json_compact.utf8)
+        XCTAssertEqual(data.count, ex.bytes)
+        XCTAssertEqual(CRC32.hex(CRC32.checksum(data)), ex.crc32)
+        XCTAssertEqual(PedalSession.base64Chunks(data), ex.chunks)
+        XCTAssertEqual(ex.lines.first, "UPLOAD \(ex.id) \(ex.name) \(ex.bytes)")
+        XCTAssertEqual(ex.lines.last, "COMMIT \(ex.crc32)")
+        let graph = try EffectGraph.decode(data)
+        XCTAssertEqual(graph.name, ex.name)
+        XCTAssertEqual(graph, GraphExamples.wobbleVerb, "GraphExamples.wobbleVerb must match protocol/examples/wobbleverb.json")
+        let report = GraphValidator.validate(graph, catalogue: catalogue, jsonBytes: data.count)
+        XCTAssertTrue(report.isValid, "\(report.errors.map(\.message))")
+        XCTAssertTrue(report.warnings.isEmpty, "\(report.warnings.map(\.message))")
+        let commit = v.requests.first(where: { $0.in.hasPrefix("COMMIT") && $0.out.hasPrefix("OK COMMIT") })
+        XCTAssertEqual(commit?.out, "OK COMMIT \(ex.id) \(report.cost)\n")
+        // Our own compact form differs in key order (sorted) but decodes to the same graph.
+        let ours = try graph.wireData()
+        XCTAssertEqual(try EffectGraph.decode(ours), graph)
+        XCTAssertLessThanOrEqual(ours.count, catalogue.limits.maxJSONBytes)
+        // The example file on disk, if reachable, is the same graph.
+        if let url = Self.locate("examples/wobbleverb.json") ?? Bundle.module.url(forResource: "wobbleverb", withExtension: "json") {
+            XCTAssertEqual(try EffectGraph.decode(Data(contentsOf: url)), graph)
+        }
+    }
+
+    /// The bundled catalogue must be the firmware's file, and PRIMS must round-trip.
+    func testCatalogueRoundTrip() throws {
+        let official = try Self.loadCatalogue()
+        XCTAssertEqual(PrimitiveCatalogue.bundled.primitives, official.primitives)
+        XCTAssertEqual(PrimitiveCatalogue.bundled.budget, official.budget)
+        XCTAssertEqual(PrimitiveCatalogue.compiledIn.primitives, official.primitives, "compiledIn copy is stale")
+        XCTAssertFalse(official.types.contains("pitch"), "pitch is deferred and must not be advertised")
+        // PRIMS lines → parser → collector → identical catalogue (minus builtin effects).
+        var collector = ReplyCollector(command: .primitives)
+        var completed: Reply?
+        for raw in official.wireLines() {
+            XCTAssertLessThanOrEqual(raw.utf8.count + 1, PedalProtocol.maxLineBytes, raw)
+            guard case .reply(let line) = LineParser.parse(raw) else { return XCTFail("unparseable \(raw)") }
+            if case .complete(let r) = collector.accept(line) { completed = r }
+        }
+        guard case .primitives(let parsed)? = completed else { return XCTFail("PRIMS did not complete") }
+        XCTAssertEqual(parsed.primitives, official.primitives)
+        XCTAssertEqual(parsed.budget, official.budget)
+        // The PRIMS vector text must equal our wire lines exactly.
+        let (v, _) = try Self.loadVectors()
+        if let prims = v.requests.first(where: { $0.in == "PRIMS\n" }) {
+            XCTAssertEqual(official.wireLines().map { $0 + "\n" }.joined(), prims.out)
+        }
+        // Built-in effect table matches the firmware's.
+        for b in official.builtinEffects {
+            guard let ours = V1Effects.effect(id: b.id) else { return XCTFail("missing built-in \(b.name)") }
+            XCTAssertEqual(ours.name, b.name)
+            XCTAssertEqual(ours.usesTempo, b.usesTempo)
+            XCTAssertEqual(ours.params.map(\.name), b.params.map(\.name), b.name)
+            XCTAssertEqual(ours.params.map(\.unit), b.params.map(\.unit), b.name)
+            XCTAssertEqual(ours.params.map { $0.min ?? -1 }, b.params.map(\.min), b.name)
+            XCTAssertEqual(ours.params.map { $0.max ?? -1 }, b.params.map(\.max), b.name)
+            XCTAssertEqual(ours.params.map { $0.values ?? [] }, b.params.map { $0.values ?? [] }, b.name)
+        }
+    }
+
+    /// Replaying the vectors' state-changing requests through `PedalModel` must leave it
+    /// in the same state as the simulated pedal.
+    func testModelReplay() throws {
+        let (v, _) = try Self.loadVectors()
+        let catalogue = try Self.loadCatalogue()
+        var pedal = freshPedal(v, catalogue: catalogue)
         var model = PedalModel()
-        for ex in exchanges {
-            let command = Command(parsing: ex.tx)
-            let rx = pedal.handle(line: ex.tx)
+        let script = ["FXLIST", "VER?", "STATE?", "KNOBS?", "PARAMS 1", "FX 1 3", "PARAMS 3", "MAP 2 0 3", "MAP 3 -",
+                      "ON 1 0", "BYP 1", "SWMODE AB", "SWMODE BYPASS_TAP", "TEMPO 500", "FX 0 2", "PARAMS 2", "PRIMS",
+                      "MAP?", "FX?", "SWMODE?"]
+        for text in script {
+            let command = Command(parsing: text)
             var collector = ReplyCollector(command: command)
-            for raw in rx {
+            for raw in pedal.handle(line: text) {
                 switch LineParser.parse(raw) {
-                case .event(let e):
-                    model.apply(e)
+                case .event(let e): model.apply(e)
                 case .reply(let line):
-                    if case .none = command.expectation {
-                        model.apply(unsolicited: line)
-                    } else if case .complete(let reply) = collector.accept(line) {
-                        model.apply(reply, for: command)
-                    }
-                case .malformed:
-                    break
+                    if case .complete(let reply) = collector.accept(line) { model.apply(reply, for: command) }
+                case .malformed(_, let reason): XCTFail("\(raw): \(reason)")
                 }
             }
         }
         XCTAssertEqual(model.slots, pedal.state.slots)
         XCTAssertEqual(model.knobMap, pedal.state.map)
-        XCTAssertEqual(model.knobCount, pedal.state.knobCount)
-        XCTAssertEqual(Array(model.knobValues.prefix(pedal.state.knobCount)), pedal.state.knobs)
+        XCTAssertEqual(model.knobCount, 4)
+        XCTAssertEqual(model.knobValues, pedal.state.knobs)
+        XCTAssertEqual(model.expression, pedal.state.expression)
         XCTAssertEqual(model.bypass, pedal.state.bypass)
         XCTAssertEqual(model.switchMode, pedal.state.switchMode)
         XCTAssertEqual(model.tempoMS, pedal.state.tempoMS)
-        XCTAssertEqual(model.effects.map(\.id), pedal.effects.map(\.id) + pedal.state.graphs.keys.sorted())
+        XCTAssertEqual(model.effects.map(\.id), [0, 1, 2, 3, 4, 5])
         XCTAssertEqual(model.seed3Version?.raw, pedal.seed3Version)
-        XCTAssertEqual(model.esp32Version?.raw, pedal.esp32Version)
-        XCTAssertEqual(model.espRSSI, pedal.state.espRSSI)
         XCTAssertEqual(model.isProtocolCompatible, true)
-        XCTAssertEqual(model.effectName(in: .a), pedal.summary(ofEffect: pedal.state.slots[0].effectID)?.name ?? "None")
-        XCTAssertEqual(model.effectName(in: .b), pedal.summary(ofEffect: pedal.state.slots[1].effectID)?.name ?? "None")
-        // PARAMS was requested for Delay, None and the uploaded WobbleVerb in the script.
-        XCTAssertEqual(model.paramsByEffect[1]?.map(\.name), ["Time", "Feedback", "Mix", "Tone"])
-        XCTAssertEqual(model.paramsByEffect[0]?.count, 0)
-        XCTAssertEqual(model.paramsByEffect[115]?.map(\.name), ["Rate", "Depth", "Mix"])
-        // PRIMS was asked: the catalogue must have merged continuation lines by type.
-        XCTAssertEqual(model.primitives?.types, pedal.catalogue.types)
-        XCTAssertEqual(model.primitives, pedal.catalogue)
-        // Knob readouts carry slot letters.
-        XCTAssertEqual(model.knobs.map(\.label), ["A Time", "A Feedback", "A Mix", "B Size"])
-    }
-
-    private func runGraphs(_ graphs: [String: VectorsFile.GraphVector], catalogue: PrimitiveCatalogue) {
-        let encoder = JSONEncoder()
-        for (name, gv) in graphs {
-            // Round-trip the graph object through our Codable model.
-            guard let data = try? encoder.encode(JSONCodableBox(gv.graph)) else {
-                XCTFail("graph \(name): could not re-encode vector JSON")
-                continue
-            }
-            let graph: EffectGraph
-            do {
-                graph = try EffectGraph.decode(data)
-            } catch {
-                XCTFail("graph \(name): EffectGraph failed to decode: \(error)")
-                continue
-            }
-            let report = GraphValidator.validate(graph, catalogue: catalogue)
-            if let expected = gv.expect_err {
-                XCTAssertEqual(report.firstErrorReason.map { "GRAPH " + $0 }, expected, "graph \(name) expected refusal")
-                continue
-            }
-            XCTAssertTrue(report.isValid, "graph \(name) should validate: \(report.errors.map(\.message))")
-            if let cost = gv.cost { XCTAssertEqual(report.cost, cost, "graph \(name) cost") }
-            if let wire = gv.wire_json, let bytes = gv.bytes, let crc = gv.crc32 {
-                guard let ours = try? graph.wireData() else {
-                    XCTFail("graph \(name): wireData failed")
-                    continue
-                }
-                // Structural equality is required; byte equality is expected but number
-                // formatting is the encoder's business, so report rather than fail on it.
-                let a = try? JSONSerialization.jsonObject(with: ours) as? NSDictionary
-                let b = try? JSONSerialization.jsonObject(with: Data(wire.utf8)) as? NSDictionary
-                XCTAssertEqual(a, b, "graph \(name) wire JSON differs structurally")
-                if String(decoding: ours, as: UTF8.self) != wire {
-                    print("NOTE graph \(name): Swift compact JSON differs textually from the Python reference " +
-                          "(\(ours.count) vs \(bytes) bytes); CRCs will differ too. Structure matched.")
-                } else {
-                    XCTAssertEqual(ours.count, bytes)
-                    XCTAssertEqual(CRC32.hex(CRC32.checksum(ours)), crc)
-                }
-            }
-        }
-    }
-
-    private func checkParsed(_ line: VectorsFile.Line, mustBeEvent: Bool) {
-        let message = LineParser.parse(line.line)
-        if let want = line.parsed {
-            XCTAssertEqual(message.vectorJSON, want, "line \(line.id) \(line.line.debugDescription)")
-        }
-        if mustBeEvent {
-            if case .event = message {
-                // good
-            } else {
-                XCTFail("line \(line.id) should be an event, got \(message)")
-            }
-        }
-    }
-
-    private func runFraming(_ f: VectorsFile.Framing) {
-        var assembler = LineAssembler()
-        var lines: [String] = []
-        for packet in f.packets {
-            lines += assembler.feed(packet)
-        }
-        XCTAssertEqual(lines, f.lines, "framing \(f.id)")
-        if let overlong = f.overlong_count {
-            XCTAssertEqual(assembler.overlongLineCount, overlong, "framing \(f.id) overlong count")
-        }
-    }
-
-    private func runCommand(_ c: VectorsFile.CommandVector) {
-        guard let command = Command(vector: c.command) else {
-            XCTFail("command \(c.id): unknown command kind \(c.command)")
-            return
-        }
-        if c.invalid == true {
-            XCTAssertThrowsError(try command.encoded(), "command \(c.id) should be refused")
-        } else {
-            do {
-                let data = try command.encoded()
-                XCTAssertEqual(String(decoding: data, as: UTF8.self), c.line, "command \(c.id)")
-                XCTAssertLessThanOrEqual(data.count, PedalProtocol.maxLineBytes)
-            } catch {
-                XCTFail("command \(c.id) refused: \(error)")
-            }
-        }
-    }
-}
-
-/// Re-encodes a decoded `JSONValue` so it can be fed to `EffectGraph.decode`.
-struct JSONCodableBox: Encodable {
-    let value: JSONValue
-
-    init(_ value: JSONValue) { self.value = value }
-
-    func encode(to encoder: Encoder) throws {
-        var c = encoder.singleValueContainer()
-        switch value {
-        case .null: try c.encodeNil()
-        case .int(let i): try c.encode(i)
-        case .double(let d): try c.encode(d)
-        case .bool(let b): try c.encode(b)
-        case .string(let s): try c.encode(s)
-        case .array(let a): try c.encode(a.map(JSONCodableBox.init))
-        case .object(let o): try c.encode(o.mapValues(JSONCodableBox.init))
-        }
+        XCTAssertEqual(model.effectName(in: .a), "Tremolo")
+        XCTAssertEqual(model.effectName(in: .b), "Reverb")
+        XCTAssertEqual(model.knobs.map(\.label), ["A Rate", "A Depth", "A Shape", "B Size"])
+        XCTAssertEqual(model.paramsByEffect[2]?[2].values, ["Sine", "Tri", "Square"])
+        XCTAssertEqual(model.paramsByEffect[1]?[0].rangeText, "20–2000 ms")
+        XCTAssertEqual(model.primitives?.primitives, catalogue.primitives)
     }
 }

@@ -21,9 +21,8 @@ let package = Package(
         .target(
             name: "PedalCore",
             resources: [
-                // Draft primitive catalogue derived from EFFECT_GRAPH.md; replaced by the
-                // firmware agent's protocol/primitives.json when it exists (Makefile
-                // `sync-protocol` copies it here).
+                // Copy of the official protocol/primitives.json (the firmware's primitive
+                // catalogue). `make sync-protocol` refreshes it from the contract folder.
                 .copy("Resources/primitives.json"),
             ],
             swiftSettings: [
@@ -36,10 +35,12 @@ let package = Package(
             name: "PedalCoreTests",
             dependencies: ["PedalCore"],
             resources: [
-                // The draft conformance vectors ship inside the test bundle so
-                // `swift test` works from a bare checkout. The official
-                // protocol/vectors.json is picked up by path when present.
-                .copy("Resources/vectors.draft.json"),
+                // Copies of the official conformance vectors and the upload example ship
+                // inside the test bundle so `swift test` works from a bare checkout or an
+                // Xcode test plan. When the repo's protocol/ folder is present next to
+                // app/, VectorTests prefers those files (always the newest truth).
+                .copy("Resources/vectors.json"),
+                .copy("Resources/wobbleverb.json"),
             ]
         ),
     ]

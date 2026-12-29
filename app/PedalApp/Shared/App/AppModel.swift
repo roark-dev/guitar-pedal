@@ -58,6 +58,7 @@ final class AppModel {
         let session = PedalSession(transport: mock, options: sessionOptions(for: settings.settings),
                                    reconnectPolicy: settings.settings.reconnectPolicy)
         let app = AppModel(settings: settings, library: library, session: session, mock: mock)
+        app.installPresets(into: session)
         library.seedExamplesIfEmpty()
         if settings.settings.useICloud {
             Task { await app.setICloud(true, announce: false) }
@@ -76,7 +77,9 @@ final class AppModel {
         let session = PedalSession.preview(connection: connection,
                                            handshake: connection.isConnected ? .complete : .idle)
         let mock = session.transport as? MockTransport
-        return AppModel(settings: .ephemeral(), library: library, session: session, mock: mock)
+        let app = AppModel(settings: .ephemeral(), library: library, session: session, mock: mock)
+        app.installPresets(into: session)
+        return app
     }
 
     // MARK: Connecting
@@ -134,8 +137,18 @@ final class AppModel {
         session = PedalSession(transport: transport, options: Self.sessionOptions(for: settings.settings),
                                reconnectPolicy: settings.settings.reconnectPolicy)
         mock = newMock
+        installPresets(into: session)
         composer.setBackend(ComposerBackends.preferred(settings.settings.composerBackend, simulatorMode: newMock != nil))
         watchErrors()
+    }
+
+    /// Hand the saved knob-map presets to a (new) session and persist whatever it saves.
+    /// The table lives in settings.json, so it survives switching simulator ↔ pedal.
+    private func installPresets(into session: PedalSession) {
+        session.knobMapPresets = PedalSession.presets(fromTokens: settings.settings.knobMapPresets)
+        session.onKnobMapPresetsChanged = { [weak self] presets in
+            self?.settings.update { $0.knobMapPresets = PedalSession.presetTokens(presets) }
+        }
     }
 
     // MARK: Settings that need side effects

@@ -9,8 +9,8 @@ public struct GraphIssue: Hashable, Sendable, Identifiable {
     public let path: String
     /// Human sentence for the UI.
     public let message: String
-    /// The firmware's `ERR GRAPH` reason this corresponds to (`UNKNOWN_NODE lfo2`…),
-    /// so the mock pedal and the app agree on wording.
+    /// The firmware's `ERR GRAPH` reason this corresponds to (`UNKNOWN_NODE warp`,
+    /// `BUDGET 110 100`…), so the simulated pedal and the app agree on wording.
     public let reason: String
 
     public var id: String { "\(severity.rawValue):\(path):\(message)" }
@@ -21,13 +21,38 @@ public struct GraphIssue: Hashable, Sendable, Identifiable {
         self.message = message
         self.reason = reason
     }
+
+    /// Plain words for a firmware `ERR GRAPH <reason>` text (used when the pedal rejects
+    /// a graph the app's own validator let through, e.g. after a firmware update).
+    public static func describe(reason: String) -> String {
+        let parts = reason.split(separator: " ").map(String.init)
+        guard let head = parts.first else { return reason }
+        let rest = parts.dropFirst().joined(separator: " ")
+        switch head {
+        case "PARSE": return "the JSON could not be parsed (\(rest))"
+        case "SCHEMA": return "schema problem: \(rest)"
+        case "TOO_MANY_NODES": return "too many nodes"
+        case "TOO_MANY_CONNECTIONS": return "too many connections"
+        case "TOO_MANY_PARAMS": return "too many exposed parameters"
+        case "UNKNOWN_NODE": return "unknown primitive type “\(rest)”"
+        case "UNKNOWN_PORT": return "unknown port \(rest)"
+        case "KIND_MISMATCH": return "audio and control ports mixed (\(rest))"
+        case "BAD_PARAM": return "bad parameter \(rest)"
+        case "FAN_IN": return "too many connections into one input (\(rest))"
+        case "CYCLE": return "the signal path loops back on itself"
+        case "BUDGET":
+            let n = parts.dropFirst()
+            return n.count == 2 ? "DSP cost \(n.first!) exceeds the budget of \(n.last!)" : "over the DSP budget"
+        default: return reason
+        }
+    }
 }
 
 public struct ValidationReport: Hashable, Sendable {
     public let issues: [GraphIssue]
-    /// Sum of node costs (plus one `dcblock` per `shaper`, which the firmware inserts).
+    /// Sum of node costs.
     public let cost: Int
-    public let budget: Int?
+    public let budget: Int
 
     public var errors: [GraphIssue] { issues.filter { $0.severity == .error } }
     public var warnings: [GraphIssue] { issues.filter { $0.severity == .warning } }
@@ -35,19 +60,21 @@ public struct ValidationReport: Hashable, Sendable {
     /// The reason text the pedal would send for the first error.
     public var firstErrorReason: String? { errors.first?.reason }
 
-    public init(issues: [GraphIssue], cost: Int, budget: Int?) {
+    public init(issues: [GraphIssue], cost: Int, budget: Int) {
         self.issues = issues
         self.cost = cost
         self.budget = budget
     }
 }
 
-/// Checks a graph against the schema rules in EFFECT_GRAPH.md and a primitive
-/// catalogue. Pure; used by the Library, the composer (before anything is shown) and the
-/// simulated pedal (to produce realistic `ERR GRAPH` replies).
+/// Checks a graph against the schema rules in EFFECT_GRAPH.md, the catalogue's limits
+/// and the firmware's reasons (vectors.json). Pure; used by the Library, the composer
+/// (before anything is shown) and the simulated pedal (to produce the same `ERR GRAPH`
+/// lines as the firmware). Mirrored by `validate_graph` in tools/refcodec.py.
 public enum GraphValidator {
 
-    public static func validate(_ g: EffectGraph, catalogue: PrimitiveCatalogue) -> ValidationReport {
+    public static func validate(_ g: EffectGraph, catalogue: PrimitiveCatalogue, jsonBytes: Int? = nil) -> ValidationReport {
+        let lim = catalogue.limits
         var issues: [GraphIssue] = []
         func err(_ path: String, _ message: String, _ reason: String) {
             issues.append(GraphIssue(.error, path: path, message: message, reason: reason))
@@ -58,29 +85,33 @@ public enum GraphValidator {
 
         // MARK: Header
         if g.schema != PedalProtocol.Graph.schema {
-            err("schema", "Schema \(g.schema) is not supported (expected \(PedalProtocol.Graph.schema)).", "SCHEMA")
+            err("schema", "Schema \(g.schema) is not supported (expected \(PedalProtocol.Graph.schema)).", "SCHEMA schema")
         }
         if !PedalProtocol.isValidName(g.name) {
-            err("name", "Name must be 1–16 characters of A–Z, a–z, 0–9, _ or - (no spaces).", "SCHEMA")
+            err("name", "Name must be 1–16 characters of A–Z, a–z, 0–9, _ or - (no spaces).", "SCHEMA name")
+        }
+        let bytes = jsonBytes ?? ((try? g.wireData())?.count ?? 0)
+        if bytes > lim.maxJSONBytes {
+            err("size", "The graph is \(bytes) bytes; the pedal accepts at most \(lim.maxJSONBytes).", "SCHEMA too-big")
         }
 
         // MARK: Nodes
         if g.nodes.isEmpty {
-            err("nodes", "A graph needs at least one node.", "SCHEMA")
+            err("nodes", "A graph needs at least one node.", "SCHEMA nodes")
         }
-        if g.nodes.count > PedalProtocol.Graph.maxNodes {
-            err("nodes", "Too many nodes (\(g.nodes.count); the pedal allows \(PedalProtocol.Graph.maxNodes)).", "TOO_MANY_NODES")
+        if g.nodes.count > lim.maxNodes {
+            err("nodes", "Too many nodes (\(g.nodes.count); the pedal allows \(lim.maxNodes)).", "TOO_MANY_NODES")
         }
         var seenIDs = Set<String>()
         var specsByNode: [String: PrimitiveSpec] = [:]
         var cost = 0
         for (i, node) in g.nodes.enumerated() {
             let path = "nodes[\(i)]"
-            if !Self.isValidNodeID(node.id) {
-                err("\(path).id", "Node id '\(node.id)' must be 1–12 letters, digits or _ and not 'in' or 'out'.", "SCHEMA")
+            if !Self.isValidNodeID(node.id, maxLength: lim.nodeIDMaxLen) {
+                err("\(path).id", "Node id '\(node.id)' must be 1–\(lim.nodeIDMaxLen) letters, digits or _ and not 'in' or 'out'.", "SCHEMA node-id \(node.id)")
             }
             if !seenIDs.insert(node.id).inserted {
-                err("\(path).id", "Duplicate node id '\(node.id)'.", "SCHEMA")
+                err("\(path).id", "Duplicate node id '\(node.id)'.", "SCHEMA duplicate-node \(node.id)")
             }
             guard let spec = catalogue.primitive(node.type) else {
                 err("\(path).type", "The pedal has no '\(node.type)' primitive.", "UNKNOWN_NODE \(node.type)")
@@ -88,7 +119,6 @@ public enum GraphValidator {
             }
             specsByNode[node.id] = spec
             cost += spec.cost
-            if node.type == "shaper", let dc = catalogue.primitive("dcblock") { cost += dc.cost }
             for (key, value) in node.params.sorted(by: { $0.key < $1.key }) {
                 let ppath = "\(path).params.\(key)"
                 guard let pspec = spec.param(named: key) else {
@@ -96,24 +126,22 @@ public enum GraphValidator {
                     continue
                 }
                 if pspec.isEnum {
-                    guard let s = value.string, pspec.options?.contains(s) == true else {
-                        err(ppath, "'\(key)' must be one of \(pspec.options?.joined(separator: ", ") ?? "").", "BAD_PARAM \(node.id).\(key)")
+                    guard let s = value.string, pspec.values?.contains(s) == true else {
+                        err(ppath, "'\(key)' must be one of \(pspec.values?.joined(separator: ", ") ?? "").", "BAD_PARAM \(node.id).\(key)")
                         continue
                     }
                 } else {
-                    guard let d = value.number, d.isFinite else {
-                        err(ppath, "'\(key)' must be a number.", "BAD_PARAM \(node.id).\(key)")
+                    guard let d = value.number, d.isFinite, d >= pspec.min, d <= pspec.max else {
+                        err(ppath, "'\(key)' = \(value) is outside \(PrimParamSpec.format(pspec.min))–\(PrimParamSpec.format(pspec.max)).", "BAD_PARAM \(node.id).\(key)")
                         continue
                     }
-                    if let lo = pspec.min, d < lo { err(ppath, "'\(key)' = \(value) is below the minimum \(PrimParamSpec.format(lo)).", "BAD_PARAM \(node.id).\(key)") }
-                    if let hi = pspec.max, d > hi { err(ppath, "'\(key)' = \(value) is above the maximum \(PrimParamSpec.format(hi)).", "BAD_PARAM \(node.id).\(key)") }
                 }
             }
         }
 
         // MARK: Connections
-        if g.connections.count > PedalProtocol.Graph.maxConnections {
-            err("connections", "Too many connections (\(g.connections.count); the pedal allows \(PedalProtocol.Graph.maxConnections)).", "SCHEMA")
+        if g.connections.count > lim.maxConnections {
+            err("connections", "Too many connections (\(g.connections.count); the pedal allows \(lim.maxConnections)).", "SCHEMA connections")
         }
         struct Endpoint {
             let node: String?   // nil for in/out
@@ -121,11 +149,17 @@ public enum GraphValidator {
         }
         func resolve(_ text: String, isSource: Bool, path: String) -> Endpoint? {
             if text == "in" {
-                guard isSource else { err(path, "'in' is the slot input; it cannot be a destination.", "UNKNOWN_PORT in"); return nil }
+                guard isSource else {
+                    err(path, "'in' is the slot input; it cannot be a destination.", "UNKNOWN_PORT in")
+                    return nil
+                }
                 return Endpoint(node: nil, port: PortSpec(name: "in", kind: .audio, direction: .output))
             }
             if text == "out" {
-                guard !isSource else { err(path, "'out' is the slot output; it cannot be a source.", "UNKNOWN_PORT out"); return nil }
+                guard !isSource else {
+                    err(path, "'out' is the slot output; it cannot be a source.", "UNKNOWN_PORT out")
+                    return nil
+                }
                 return Endpoint(node: nil, port: PortSpec(name: "out", kind: .audio, direction: .input))
             }
             let parts = text.split(separator: ".", omittingEmptySubsequences: false)
@@ -139,20 +173,16 @@ public enum GraphValidator {
                 return nil
             }
             guard let spec = specsByNode[nodeID] else { return nil } // already reported as UNKNOWN_NODE
-            guard let port = spec.port(named: portName) else {
-                err(path, "'\(spec.type)' has no port '\(portName)'.", "UNKNOWN_PORT \(text)")
-                return nil
-            }
             let wantedDirection: PortSpec.Direction = isSource ? .output : .input
-            guard port.direction == wantedDirection else {
-                err(path, "'\(text)' is an \(port.direction == .input ? "input" : "output"); it cannot be a \(isSource ? "source" : "destination").", "UNKNOWN_PORT \(text)")
+            guard let port = spec.port(named: portName), port.direction == wantedDirection else {
+                err(path, "'\(spec.type)' has no \(isSource ? "output" : "input") port '\(portName)'.", "UNKNOWN_PORT \(text)")
                 return nil
             }
             return Endpoint(node: nodeID, port: port)
         }
 
         var edges: [String: Set<String>] = [:]      // node → nodes it feeds
-        var fedInputs = Set<String>()               // "node.port" that have a source
+        var fedInputs: [String: Int] = [:]          // "node.port" → number of sources
         var outConnected = false
         var inUsed = false
         var seenPairs = Set<String>()
@@ -168,18 +198,20 @@ public enum GraphValidator {
                 continue
             }
             if let s = src.node, let d = dst.node { edges[s, default: []].insert(d) }
-            if dst.node == nil { outConnected = true } else { fedInputs.insert(c.to) }
+            fedInputs[c.to, default: 0] += 1
+            if fedInputs[c.to] == lim.maxFanIn + 1 {
+                err(path, "More than \(lim.maxFanIn) sources feed '\(c.to)'.", "SCHEMA fan-in \(c.to)")
+            }
+            if dst.node == nil { outConnected = true }
             if src.node == nil { inUsed = true }
         }
-        if !outConnected, !g.connections.isEmpty || !g.nodes.isEmpty {
-            err("connections", "Nothing is connected to 'out' — the effect would be silent.", "SCHEMA")
-        }
+        if !outConnected { warn("connections", "Nothing is connected to 'out' — the effect would be silent.") }
         if !inUsed { warn("connections", "'in' is not used; the effect ignores the guitar signal.") }
 
         // Audio inputs with no source are silent — a mistake nearly every time.
         for node in g.nodes {
             guard let spec = specsByNode[node.id] else { continue }
-            for port in spec.audioInputs where !fedInputs.contains("\(node.id).\(port.name)") {
+            for port in spec.audioInputs where fedInputs["\(node.id).\(port.name)"] == nil {
                 warn("nodes.\(node.id)", "Audio input '\(node.id).\(port.name)' has no source.")
             }
         }
@@ -204,25 +236,32 @@ public enum GraphValidator {
         }
 
         // MARK: Exposed params
-        if g.params.count > PedalProtocol.Graph.maxExposedParams {
-            err("params", "Too many knobs (\(g.params.count); at most \(PedalProtocol.Graph.maxExposedParams)).", "SCHEMA")
+        if g.params.count > lim.maxParams {
+            err("params", "Too many knobs (\(g.params.count); at most \(lim.maxParams)).", "SCHEMA params")
         }
-        var seenParamNames = Set<String>()
+        var paramsByName: [String: EffectGraph.ExposedParam] = [:]
         for (i, p) in g.params.enumerated() {
             let path = "params[\(i)]"
             if !PedalProtocol.isValidName(p.name) {
-                err("\(path).name", "Knob name '\(p.name)' must be 1–16 characters of A–Z, a–z, 0–9, _ or -.", "SCHEMA")
+                err("\(path).name", "Knob name '\(p.name)' must be 1–16 characters of A–Z, a–z, 0–9, _ or -.", "SCHEMA param-name \(p.name)")
             }
-            if !seenParamNames.insert(p.name).inserted {
-                err("\(path).name", "Duplicate knob name '\(p.name)'.", "SCHEMA")
+            if paramsByName[p.name] != nil {
+                err("\(path).name", "Duplicate knob name '\(p.name)'.", "SCHEMA duplicate-param \(p.name)")
             }
-            if p.unit.utf8.count > 8 { err("\(path).unit", "Unit '\(p.unit)' is too long.", "SCHEMA") }
-            if !(p.min < p.max) { err("\(path).min", "min must be less than max.", "SCHEMA") }
-            if p.curve == .log, p.min <= 0 { err("\(path).curve", "A log curve needs min > 0.", "SCHEMA") }
+            paramsByName[p.name] = p
+            if p.unit.utf8.count > 8 { err("\(path).unit", "Unit '\(p.unit)' is too long.", "SCHEMA param-unit \(p.name)") }
+            if p.curve == .enum, p.values?.isEmpty != false {
+                err("\(path).values", "An enum knob needs a 'values' list.", "SCHEMA param-values \(p.name)")
+            }
+            if !(p.min < p.max) { err("\(path).min", "min must be less than max.", "SCHEMA param-range \(p.name)") }
+            if p.curve == .log, p.min <= 0 { err("\(path).curve", "A log curve needs min > 0.", "SCHEMA param-log \(p.name)") }
             if !(p.defaultValue >= p.min && p.defaultValue <= p.max) {
-                err("\(path).default", "default \(PrimParamSpec.format(p.defaultValue)) is outside \(PrimParamSpec.format(p.min))–\(PrimParamSpec.format(p.max)).", "SCHEMA")
+                err("\(path).default", "default \(PrimParamSpec.format(p.defaultValue)) is outside \(PrimParamSpec.format(p.min))–\(PrimParamSpec.format(p.max)).", "SCHEMA param-default \(p.name)")
             }
             if p.targets.isEmpty { warn(path, "Knob '\(p.name)' controls nothing.") }
+            if p.targets.count > lim.maxTargetsPerParam {
+                err("\(path).targets", "Knob '\(p.name)' drives more than \(lim.maxTargetsPerParam) parameters.", "SCHEMA param-targets \(p.name)")
+            }
             for (j, t) in p.targets.enumerated() {
                 let tpath = "\(path).targets[\(j)]"
                 guard seenIDs.contains(t.node) else {
@@ -230,25 +269,26 @@ public enum GraphValidator {
                     continue
                 }
                 guard let spec = specsByNode[t.node] else { continue }
-                guard let pspec = spec.param(named: t.param) else {
-                    err(tpath, "'\(spec.type)' has no parameter '\(t.param)'.", "BAD_PARAM \(t.node).\(t.param)")
+                guard let pspec = spec.param(named: t.param), !pspec.isEnum else {
+                    err(tpath, "'\(spec.type)' has no knob-controllable parameter '\(t.param)'.", "BAD_PARAM \(t.node).\(t.param)")
                     continue
                 }
-                if pspec.isEnum {
-                    err(tpath, "A knob cannot drive the choice parameter '\(t.param)'.", "BAD_PARAM \(t.node).\(t.param)")
-                }
-                if let s = t.scale, !s.isFinite { err(tpath, "scale must be a number.", "SCHEMA") }
-                if let o = t.offset, !o.isFinite { err(tpath, "offset must be a number.", "SCHEMA") }
+                if let s = t.scale, !s.isFinite { err(tpath, "scale must be a number.", "SCHEMA param-scale \(p.name)") }
+                if let o = t.offset, !o.isFinite { err(tpath, "offset must be a number.", "SCHEMA param-offset \(p.name)") }
             }
         }
 
-        // MARK: Tempo
+        // MARK: Tempo (firmware: the bound param must be ms or Hz)
         if let tempo = g.tempo {
-            if !seenParamNames.contains(tempo.param) {
-                err("tempo.param", "Tempo refers to unknown knob '\(tempo.param)'.", "SCHEMA")
+            if let bound = paramsByName[tempo.param] {
+                if bound.unit != "ms" && bound.unit != "Hz" {
+                    err("tempo.param", "Tap tempo can only drive a knob in ms or Hz ('\(tempo.param)' is \(bound.unit)).", "SCHEMA tempo-unit")
+                }
+            } else {
+                err("tempo.param", "Tempo refers to unknown knob '\(tempo.param)'.", "SCHEMA tempo-param")
             }
             if tempo.divisions.isEmpty || tempo.divisions.contains(where: { !($0 > 0) }) {
-                err("tempo.divisions", "Tempo divisions must be positive numbers.", "SCHEMA")
+                err("tempo.divisions", "Tempo divisions must be positive numbers.", "SCHEMA tempo-divisions")
             }
         }
 
@@ -260,8 +300,8 @@ public enum GraphValidator {
         return ValidationReport(issues: issues, cost: cost, budget: catalogue.budget)
     }
 
-    public static func isValidNodeID(_ s: String) -> Bool {
-        guard !s.isEmpty, s.utf8.count <= 12, s != "in", s != "out" else { return false }
+    public static func isValidNodeID(_ s: String, maxLength: Int = 15) -> Bool {
+        guard !s.isEmpty, s.utf8.count <= maxLength, s != "in", s != "out" else { return false }
         return s.utf8.allSatisfy { c in
             (c >= 0x30 && c <= 0x39) || (c >= 0x41 && c <= 0x5A) || (c >= 0x61 && c <= 0x7A) || c == 0x5F
         }

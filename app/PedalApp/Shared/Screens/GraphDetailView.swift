@@ -103,7 +103,7 @@ struct GraphDetailView: View {
             HStack(spacing: 14) {
                 stat("\(graph.nodes.count)", "nodes")
                 stat("\(graph.params.count)", "knobs")
-                stat("\(report.cost)", "cost of \(report.budget ?? catalogue.budget)")
+                stat("\(report.cost)", "cost of \(report.budget)")
                 if graph.tempo != nil { stat("♩", "tempo") }
             }
             if let created = graph.createdDate {

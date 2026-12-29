@@ -1,0 +1,1337 @@
+{
+ "schema": 1,
+ "protocol": "v1 revised 2026-12-28 (two slots A/B, footswitch modes, custom graphs)",
+ "generated_by": "firmware/tools/gen-vectors.py",
+ "versions": {
+  "seed3": "0.1.0",
+  "esp32": "0.1.0"
+ },
+ "knob_count": 4,
+ "factory_state": {
+  "description": "state every request vector starts from unless 'setup' says otherwise",
+  "fxA": 1,
+  "fxB": 0,
+  "onA": 1,
+  "onB": 1,
+  "byp": 0,
+  "swmode": "BYPASS_TAP",
+  "tempo_ms": 0,
+  "knobs": [
+   500,
+   500,
+   500,
+   500
+  ],
+  "exp": 0,
+  "map": [
+   "0:0",
+   "0:1",
+   "0:2",
+   "0:3"
+  ],
+  "link": 1,
+  "custom_effects": []
+ },
+ "conventions": [
+  "Every request gets its reply first, then any events it caused, in the order listed under 'events'.",
+  "'setup' lines are executed before 'in' with their output discarded; '@upload <id>' uploads protocol/examples/wobbleverb.json (compact form below) to that id.",
+  "ERR text is a single hyphenated token so a line always splits cleanly on spaces.",
+  "MAP?/STATE? carry one token per fitted knob (4); KNOBS? carries the knob values then the expression value.",
+  "'MAP <knob> -' unassigns a knob; EV MAP reports '-' the same way.",
+  "PRM lines carry three extra optional tokens (min max curve); enum params add 'PRV <idx> <i> <label>' lines.",
+  "FXL has no custom flag: ids >= 100 are custom by definition.",
+  "Default knob map after FX: one slot loaded -> knobs 1..4 = its params 0..3; both loaded -> knobs 1..3 = A params 0..2, knob 4 = B param 0; missing params stay '-'. Re-applied on every FX; the app re-sends its own MAPs afterwards if it keeps per-effect maps.",
+  "COMMIT crc32 is zlib/IEEE CRC-32 of the JSON bytes as 8 lowercase hex digits (uppercase and 0x accepted on input).",
+  "A slot that is switched off keeps running its graph (no CPU surprise when it comes back); there are no trails on bypass in v1."
+ ],
+ "upload_example": {
+  "id": 100,
+  "name": "WobbleVerb",
+  "json_compact": "{\"schema\":1,\"id\":\"6f1c2d3e-7a8b-4c9d-a0e1-f2a3b4c5d6e7\",\"name\":\"WobbleVerb\",\"title\":\"Wobble Verb\",\"notes\":\"Chorus into a dark hall\",\"created\":\"2026-12-28T21:40:00Z\",\"nodes\":[{\"id\":\"ch\",\"type\":\"moddelay\",\"params\":{\"base_ms\":12,\"depth_ms\":4}},{\"id\":\"lfo\",\"type\":\"lfo\",\"params\":{\"rate_hz\":0.8,\"shape\":\"sine\"}},{\"id\":\"rv\",\"type\":\"reverb\",\"params\":{\"size\":0.8,\"damp\":0.6}},{\"id\":\"mix\",\"type\":\"mix2\",\"params\":{\"mix\":0.4}}],\"connections\":[{\"from\":\"in\",\"to\":\"ch.in\"},{\"from\":\"lfo.out\",\"to\":\"ch.mod\"},{\"from\":\"ch.out\",\"to\":\"rv.in\"},{\"from\":\"in\",\"to\":\"mix.a\"},{\"from\":\"rv.out\",\"to\":\"mix.b\"},{\"from\":\"mix.out\",\"to\":\"out\"}],\"params\":[{\"name\":\"Rate\",\"unit\":\"Hz\",\"min\":0.1,\"max\":8,\"curve\":\"log\",\"default\":0.8,\"targets\":[{\"node\":\"lfo\",\"param\":\"rate_hz\"}]},{\"name\":\"Depth\",\"unit\":\"ms\",\"min\":0,\"max\":10,\"curve\":\"lin\",\"default\":4,\"targets\":[{\"node\":\"ch\",\"param\":\"depth_ms\"}]},{\"name\":\"Mix\",\"unit\":\"%\",\"min\":0,\"max\":100,\"curve\":\"lin\",\"default\":40,\"targets\":[{\"node\":\"mix\",\"param\":\"mix\",\"scale\":0.01}]}],\"tempo\":{\"param\":\"Rate\",\"divisions\":[1,0.5,0.25]}}",
+  "bytes": 1034,
+  "crc32": "55654075",
+  "chunks": [
+   "eyJzY2hlbWEiOjEsImlkIjoiNmYxYzJkM2UtN2E4Yi00Yzlk",
+   "LWEwZTEtZjJhM2I0YzVkNmU3IiwibmFtZSI6IldvYmJsZVZl",
+   "cmIiLCJ0aXRsZSI6IldvYmJsZSBWZXJiIiwibm90ZXMiOiJD",
+   "aG9ydXMgaW50byBhIGRhcmsgaGFsbCIsImNyZWF0ZWQiOiIy",
+   "MDI2LTEyLTI4VDIxOjQwOjAwWiIsIm5vZGVzIjpbeyJpZCI6",
+   "ImNoIiwidHlwZSI6Im1vZGRlbGF5IiwicGFyYW1zIjp7ImJh",
+   "c2VfbXMiOjEyLCJkZXB0aF9tcyI6NH19LHsiaWQiOiJsZm8i",
+   "LCJ0eXBlIjoibGZvIiwicGFyYW1zIjp7InJhdGVfaHoiOjAu",
+   "OCwic2hhcGUiOiJzaW5lIn19LHsiaWQiOiJydiIsInR5cGUi",
+   "OiJyZXZlcmIiLCJwYXJhbXMiOnsic2l6ZSI6MC44LCJkYW1w",
+   "IjowLjZ9fSx7ImlkIjoibWl4IiwidHlwZSI6Im1peDIiLCJw",
+   "YXJhbXMiOnsibWl4IjowLjR9fV0sImNvbm5lY3Rpb25zIjpb",
+   "eyJmcm9tIjoiaW4iLCJ0byI6ImNoLmluIn0seyJmcm9tIjoi",
+   "bGZvLm91dCIsInRvIjoiY2gubW9kIn0seyJmcm9tIjoiY2gu",
+   "b3V0IiwidG8iOiJydi5pbiJ9LHsiZnJvbSI6ImluIiwidG8i",
+   "OiJtaXguYSJ9LHsiZnJvbSI6InJ2Lm91dCIsInRvIjoibWl4",
+   "LmIifSx7ImZyb20iOiJtaXgub3V0IiwidG8iOiJvdXQifV0s",
+   "InBhcmFtcyI6W3sibmFtZSI6IlJhdGUiLCJ1bml0IjoiSHoi",
+   "LCJtaW4iOjAuMSwibWF4Ijo4LCJjdXJ2ZSI6ImxvZyIsImRl",
+   "ZmF1bHQiOjAuOCwidGFyZ2V0cyI6W3sibm9kZSI6ImxmbyIs",
+   "InBhcmFtIjoicmF0ZV9oeiJ9XX0seyJuYW1lIjoiRGVwdGgi",
+   "LCJ1bml0IjoibXMiLCJtaW4iOjAsIm1heCI6MTAsImN1cnZl",
+   "IjoibGluIiwiZGVmYXVsdCI6NCwidGFyZ2V0cyI6W3sibm9k",
+   "ZSI6ImNoIiwicGFyYW0iOiJkZXB0aF9tcyJ9XX0seyJuYW1l",
+   "IjoiTWl4IiwidW5pdCI6IiUiLCJtaW4iOjAsIm1heCI6MTAw",
+   "LCJjdXJ2ZSI6ImxpbiIsImRlZmF1bHQiOjQwLCJ0YXJnZXRz",
+   "IjpbeyJub2RlIjoibWl4IiwicGFyYW0iOiJtaXgiLCJzY2Fs",
+   "ZSI6MC4wMX1dfV0sInRlbXBvIjp7InBhcmFtIjoiUmF0ZSIs",
+   "ImRpdmlzaW9ucyI6WzEsMC41LDAuMjVdfX0="
+  ],
+  "lines": [
+   "UPLOAD 100 WobbleVerb 1034",
+   "DATA eyJzY2hlbWEiOjEsImlkIjoiNmYxYzJkM2UtN2E4Yi00Yzlk",
+   "DATA LWEwZTEtZjJhM2I0YzVkNmU3IiwibmFtZSI6IldvYmJsZVZl",
+   "DATA cmIiLCJ0aXRsZSI6IldvYmJsZSBWZXJiIiwibm90ZXMiOiJD",
+   "DATA aG9ydXMgaW50byBhIGRhcmsgaGFsbCIsImNyZWF0ZWQiOiIy",
+   "DATA MDI2LTEyLTI4VDIxOjQwOjAwWiIsIm5vZGVzIjpbeyJpZCI6",
+   "DATA ImNoIiwidHlwZSI6Im1vZGRlbGF5IiwicGFyYW1zIjp7ImJh",
+   "DATA c2VfbXMiOjEyLCJkZXB0aF9tcyI6NH19LHsiaWQiOiJsZm8i",
+   "DATA LCJ0eXBlIjoibGZvIiwicGFyYW1zIjp7InJhdGVfaHoiOjAu",
+   "DATA OCwic2hhcGUiOiJzaW5lIn19LHsiaWQiOiJydiIsInR5cGUi",
+   "DATA OiJyZXZlcmIiLCJwYXJhbXMiOnsic2l6ZSI6MC44LCJkYW1w",
+   "DATA IjowLjZ9fSx7ImlkIjoibWl4IiwidHlwZSI6Im1peDIiLCJw",
+   "DATA YXJhbXMiOnsibWl4IjowLjR9fV0sImNvbm5lY3Rpb25zIjpb",
+   "DATA eyJmcm9tIjoiaW4iLCJ0byI6ImNoLmluIn0seyJmcm9tIjoi",
+   "DATA bGZvLm91dCIsInRvIjoiY2gubW9kIn0seyJmcm9tIjoiY2gu",
+   "DATA b3V0IiwidG8iOiJydi5pbiJ9LHsiZnJvbSI6ImluIiwidG8i",
+   "DATA OiJtaXguYSJ9LHsiZnJvbSI6InJ2Lm91dCIsInRvIjoibWl4",
+   "DATA LmIifSx7ImZyb20iOiJtaXgub3V0IiwidG8iOiJvdXQifV0s",
+   "DATA InBhcmFtcyI6W3sibmFtZSI6IlJhdGUiLCJ1bml0IjoiSHoi",
+   "DATA LCJtaW4iOjAuMSwibWF4Ijo4LCJjdXJ2ZSI6ImxvZyIsImRl",
+   "DATA ZmF1bHQiOjAuOCwidGFyZ2V0cyI6W3sibm9kZSI6ImxmbyIs",
+   "DATA InBhcmFtIjoicmF0ZV9oeiJ9XX0seyJuYW1lIjoiRGVwdGgi",
+   "DATA LCJ1bml0IjoibXMiLCJtaW4iOjAsIm1heCI6MTAsImN1cnZl",
+   "DATA IjoibGluIiwiZGVmYXVsdCI6NCwidGFyZ2V0cyI6W3sibm9k",
+   "DATA ZSI6ImNoIiwicGFyYW0iOiJkZXB0aF9tcyJ9XX0seyJuYW1l",
+   "DATA IjoiTWl4IiwidW5pdCI6IiUiLCJtaW4iOjAsIm1heCI6MTAw",
+   "DATA LCJjdXJ2ZSI6ImxpbiIsImRlZmF1bHQiOjQwLCJ0YXJnZXRz",
+   "DATA IjpbeyJub2RlIjoibWl4IiwicGFyYW0iOiJtaXgiLCJzY2Fs",
+   "DATA ZSI6MC4wMX1dfV0sInRlbXBvIjp7InBhcmFtIjoiUmF0ZSIs",
+   "DATA ImRpdmlzaW9ucyI6WzEsMC41LDAuMjVdfX0=",
+   "COMMIT 55654075"
+  ],
+  "expected": [
+   "OK UPLOAD 100",
+   "OK DATA 36",
+   "OK DATA 72",
+   "OK DATA 108",
+   "OK DATA 144",
+   "OK DATA 180",
+   "OK DATA 216",
+   "OK DATA 252",
+   "OK DATA 288",
+   "OK DATA 324",
+   "OK DATA 360",
+   "OK DATA 396",
+   "OK DATA 432",
+   "OK DATA 468",
+   "OK DATA 504",
+   "OK DATA 540",
+   "OK DATA 576",
+   "OK DATA 612",
+   "OK DATA 648",
+   "OK DATA 684",
+   "OK DATA 720",
+   "OK DATA 756",
+   "OK DATA 792",
+   "OK DATA 828",
+   "OK DATA 864",
+   "OK DATA 900",
+   "OK DATA 936",
+   "OK DATA 972",
+   "OK DATA 1008",
+   "OK DATA 1034",
+   "OK COMMIT 100 58"
+  ]
+ },
+ "requests": [
+  {
+   "name": "ping",
+   "in": "PING\n",
+   "out": "PONG\n",
+   "events": []
+  },
+  {
+   "name": "version (UART form; the ESP32 appends ' esp32 <ver>' on the BLE side)",
+   "in": "VER?\n",
+   "out": "VER seed3 0.1.0\n",
+   "events": [],
+   "fields": {
+    "seed3": "0.1.0"
+   }
+  },
+  {
+   "name": "unknown command",
+   "in": "HELLO\n",
+   "out": "ERR BADCMD unknown-command\n",
+   "events": []
+  },
+  {
+   "name": "keywords are case-sensitive",
+   "in": "ping\n",
+   "out": "ERR BADCMD unknown-command\n",
+   "events": []
+  },
+  {
+   "name": "ESP? never reaches the Seed3; if it does it is unknown",
+   "in": "ESP?\n",
+   "out": "ERR BADCMD unknown-command\n",
+   "events": []
+  },
+  {
+   "name": "extra spaces are tolerated on input",
+   "in": "  PING  \n",
+   "out": "PONG\n",
+   "events": []
+  },
+  {
+   "name": "effect list, factory firmware",
+   "in": "FXLIST\n",
+   "out": "FXL 0 None 0 0\nFXL 1 Delay 4 1\nFXL 2 Tremolo 4 1\nFXL 3 Reverb 4 0\nFXL 4 Overdrive 4 0\nFXL 5 Chorus 4 1\nEND\n",
+   "events": [],
+   "fields": {
+    "effects": [
+     {
+      "id": 0,
+      "name": "None",
+      "nparams": 0,
+      "usesTempo": 0
+     },
+     {
+      "id": 1,
+      "name": "Delay",
+      "nparams": 4,
+      "usesTempo": 1
+     },
+     {
+      "id": 2,
+      "name": "Tremolo",
+      "nparams": 4,
+      "usesTempo": 1
+     },
+     {
+      "id": 3,
+      "name": "Reverb",
+      "nparams": 4,
+      "usesTempo": 0
+     },
+     {
+      "id": 4,
+      "name": "Overdrive",
+      "nparams": 4,
+      "usesTempo": 0
+     },
+     {
+      "id": 5,
+      "name": "Chorus",
+      "nparams": 4,
+      "usesTempo": 1
+     }
+    ]
+   }
+  },
+  {
+   "name": "params of Delay (PRM has 3 extra optional tokens: min max curve)",
+   "in": "PARAMS 1\n",
+   "out": "PRM 0 Time ms 20 2000 log\nPRM 1 Feedback % 0 95 lin\nPRM 2 Mix % 0 100 lin\nPRM 3 Tone % 0 100 lin\nEND\n",
+   "events": [],
+   "fields": {
+    "params": [
+     {
+      "idx": 0,
+      "name": "Time",
+      "unit": "ms"
+     },
+     {
+      "idx": 1,
+      "name": "Feedback",
+      "unit": "%"
+     },
+     {
+      "idx": 2,
+      "name": "Mix",
+      "unit": "%"
+     },
+     {
+      "idx": 3,
+      "name": "Tone",
+      "unit": "%"
+     }
+    ]
+   }
+  },
+  {
+   "name": "params of Tremolo (enum param lists its labels with PRV lines)",
+   "in": "PARAMS 2\n",
+   "out": "PRM 0 Rate Hz 0.5 15 log\nPRM 1 Depth % 0 100 lin\nPRM 2 Shape none 0 2 enum\nPRV 2 0 Sine\nPRV 2 1 Tri\nPRV 2 2 Square\nPRM 3 Level % 0 200 lin\nEND\n",
+   "events": []
+  },
+  {
+   "name": "params of Reverb",
+   "in": "PARAMS 3\n",
+   "out": "PRM 0 Size % 0 100 lin\nPRM 1 Damp % 0 100 lin\nPRM 2 Mix % 0 100 lin\nPRM 3 PreDelay ms 0 100 lin\nEND\n",
+   "events": []
+  },
+  {
+   "name": "params of Overdrive",
+   "in": "PARAMS 4\n",
+   "out": "PRM 0 Drive % 0 100 exp\nPRM 1 Tone Hz 700 8000 log\nPRM 2 Level % 0 100 lin\nPRM 3 Shape none 0 2 enum\nPRV 3 0 Soft\nPRV 3 1 Hard\nPRV 3 2 Tube\nEND\n",
+   "events": []
+  },
+  {
+   "name": "params of Chorus",
+   "in": "PARAMS 5\n",
+   "out": "PRM 0 Rate Hz 0.1 5 log\nPRM 1 Depth ms 0 8 lin\nPRM 2 Mix % 0 100 lin\nPRM 3 Feedback % 0 80 lin\nEND\n",
+   "events": []
+  },
+  {
+   "name": "params of None is an empty list",
+   "in": "PARAMS 0\n",
+   "out": "END\n",
+   "events": []
+  },
+  {
+   "name": "params of a missing effect",
+   "in": "PARAMS 42\n",
+   "out": "ERR NOFX no-such-effect\n",
+   "events": []
+  },
+  {
+   "name": "params without an id",
+   "in": "PARAMS\n",
+   "out": "ERR BADARG expected-PARAMS-<fxid>\n",
+   "events": []
+  },
+  {
+   "name": "load Reverb into B (default map: knobs 1-3 -> A, knob 4 -> B param 0)",
+   "in": "FX 1 3\n",
+   "out": "OK FX 1 3\n",
+   "events": [
+    "EV FX 1 3\n",
+    "EV MAP 1 0:0\n",
+    "EV MAP 2 0:1\n",
+    "EV MAP 3 0:2\n",
+    "EV MAP 4 1:0\n"
+   ]
+  },
+  {
+   "name": "empty slot A while B is empty: nothing left to map",
+   "in": "FX 0 0\n",
+   "out": "OK FX 0 0\n",
+   "events": [
+    "EV FX 0 0\n",
+    "EV MAP 1 -\n",
+    "EV MAP 2 -\n",
+    "EV MAP 3 -\n",
+    "EV MAP 4 -\n"
+   ]
+  },
+  {
+   "name": "empty slot A while B holds Reverb: all four knobs go to B",
+   "in": "FX 0 0\n",
+   "out": "OK FX 0 0\n",
+   "setup": [
+    "FX 1 3"
+   ],
+   "events": [
+    "EV FX 0 0\n",
+    "EV MAP 1 1:0\n",
+    "EV MAP 2 1:1\n",
+    "EV MAP 3 1:2\n",
+    "EV MAP 4 1:3\n"
+   ]
+  },
+  {
+   "name": "re-loading the same effect still resets the map",
+   "in": "FX 0 1\n",
+   "out": "OK FX 0 1\n",
+   "setup": [
+    "MAP 1 0 3"
+   ],
+   "events": [
+    "EV FX 0 1\n",
+    "EV MAP 1 0:0\n",
+    "EV MAP 2 0:1\n",
+    "EV MAP 3 0:2\n",
+    "EV MAP 4 0:3\n"
+   ]
+  },
+  {
+   "name": "bad slot",
+   "in": "FX 2 1\n",
+   "out": "ERR NOSLOT slot-must-be-0-or-1\n",
+   "events": []
+  },
+  {
+   "name": "negative slot",
+   "in": "FX -1 1\n",
+   "out": "ERR NOSLOT slot-must-be-0-or-1\n",
+   "events": []
+  },
+  {
+   "name": "no such effect",
+   "in": "FX 0 99\n",
+   "out": "ERR NOFX no-such-effect\n",
+   "events": []
+  },
+  {
+   "name": "missing argument",
+   "in": "FX 0\n",
+   "out": "ERR BADARG expected-FX-<slot>-<fxid>\n",
+   "events": []
+  },
+  {
+   "name": "non-numeric argument",
+   "in": "FX A 1\n",
+   "out": "ERR BADARG expected-FX-<slot>-<fxid>\n",
+   "events": []
+  },
+  {
+   "name": "second FX before the audio thread swapped the first one",
+   "in": "FX 1 2\n",
+   "out": "ERR BUSY slot-switching\n",
+   "setup": [
+    "FX 1 3"
+   ],
+   "events": [],
+   "note": "only reproducible when two FX arrive within one audio block; the audio thread clears it within ~10 ms",
+   "no_audio_after_setup": true
+  },
+  {
+   "name": "current effects, factory",
+   "in": "FX?\n",
+   "out": "FX 1 0\n",
+   "events": [],
+   "fields": {
+    "fxA": 1,
+    "fxB": 0
+   }
+  },
+  {
+   "name": "current effects after loading B",
+   "in": "FX?\n",
+   "out": "FX 1 5\n",
+   "setup": [
+    "FX 1 5"
+   ],
+   "events": []
+  },
+  {
+   "name": "switch slot B off",
+   "in": "ON 1 0\n",
+   "out": "OK ON 1 0\n",
+   "events": [
+    "EV ON 1 0\n"
+   ]
+  },
+  {
+   "name": "switching a slot to the state it already has: no event",
+   "in": "ON 1 1\n",
+   "out": "OK ON 1 1\n",
+   "events": []
+  },
+  {
+   "name": "ON needs 0 or 1",
+   "in": "ON 0 2\n",
+   "out": "ERR BADARG expected-ON-<slot>-<0/1>\n",
+   "events": []
+  },
+  {
+   "name": "ON bad slot",
+   "in": "ON 3 1\n",
+   "out": "ERR NOSLOT slot-must-be-0-or-1\n",
+   "events": []
+  },
+  {
+   "name": "bypass on",
+   "in": "BYP 1\n",
+   "out": "OK BYP 1\n",
+   "events": [
+    "EV BYP 1\n"
+   ]
+  },
+  {
+   "name": "bypass already off: no event",
+   "in": "BYP 0\n",
+   "out": "OK BYP 0\n",
+   "events": []
+  },
+  {
+   "name": "bypass is refused in AB mode",
+   "in": "BYP 1\n",
+   "out": "ERR BADARG bypass-forced-off-in-AB-mode\n",
+   "setup": [
+    "SWMODE AB"
+   ],
+   "events": []
+  },
+  {
+   "name": "BYP argument",
+   "in": "BYP 2\n",
+   "out": "ERR BADARG expected-BYP-<0/1>\n",
+   "events": []
+  },
+  {
+   "name": "switch to AB mode",
+   "in": "SWMODE AB\n",
+   "out": "OK SWMODE AB\n",
+   "events": [
+    "EV SWMODE AB\n"
+   ]
+  },
+  {
+   "name": "switching to AB forces bypass off",
+   "in": "SWMODE AB\n",
+   "out": "OK SWMODE AB\n",
+   "setup": [
+    "BYP 1"
+   ],
+   "events": [
+    "EV SWMODE AB\n",
+    "EV BYP 0\n"
+   ]
+  },
+  {
+   "name": "mode already set: no event",
+   "in": "SWMODE BYPASS_TAP\n",
+   "out": "OK SWMODE BYPASS_TAP\n",
+   "events": []
+  },
+  {
+   "name": "unknown mode",
+   "in": "SWMODE FOO\n",
+   "out": "ERR BADARG expected-SWMODE-BYPASS_TAP|AB\n",
+   "events": []
+  },
+  {
+   "name": "mode query, factory",
+   "in": "SWMODE?\n",
+   "out": "SWMODE BYPASS_TAP\n",
+   "events": [],
+   "fields": {
+    "swmode": "BYPASS_TAP"
+   }
+  },
+  {
+   "name": "mode query in AB",
+   "in": "SWMODE?\n",
+   "out": "SWMODE AB\n",
+   "setup": [
+    "SWMODE AB"
+   ],
+   "events": []
+  },
+  {
+   "name": "tempo from the app",
+   "in": "TEMPO 500\n",
+   "out": "OK TEMPO 500\n",
+   "events": [
+    "EV TAP 500\n"
+   ]
+  },
+  {
+   "name": "tempo too fast",
+   "in": "TEMPO 50\n",
+   "out": "ERR BADARG tempo-must-be-100-2000-ms\n",
+   "events": []
+  },
+  {
+   "name": "tempo too slow",
+   "in": "TEMPO 2001\n",
+   "out": "ERR BADARG tempo-must-be-100-2000-ms\n",
+   "events": []
+  },
+  {
+   "name": "tempo not a number",
+   "in": "TEMPO fast\n",
+   "out": "ERR BADARG tempo-must-be-100-2000-ms\n",
+   "events": []
+  },
+  {
+   "name": "map knob 1 to A param 2",
+   "in": "MAP 1 0 2\n",
+   "out": "OK MAP 1 0:2\n",
+   "events": [
+    "EV MAP 1 0:2\n"
+   ]
+  },
+  {
+   "name": "map knob 4 to B param 0 while B is empty",
+   "in": "MAP 4 1 0\n",
+   "out": "ERR NOPARAM no-such-param-in-slot\n",
+   "events": []
+  },
+  {
+   "name": "map to a param index past the end",
+   "in": "MAP 1 0 4\n",
+   "out": "ERR NOPARAM no-such-param-in-slot\n",
+   "events": []
+  },
+  {
+   "name": "unassign a knob with '-'",
+   "in": "MAP 2 -\n",
+   "out": "OK MAP 2 -\n",
+   "events": [
+    "EV MAP 2 -\n"
+   ]
+  },
+  {
+   "name": "knob out of range",
+   "in": "MAP 5 0 0\n",
+   "out": "ERR BADARG knob-must-be-1-to-4\n",
+   "events": []
+  },
+  {
+   "name": "knob 0 does not exist (knobs are 1-based)",
+   "in": "MAP 0 0 0\n",
+   "out": "ERR BADARG knob-must-be-1-to-4\n",
+   "events": []
+  },
+  {
+   "name": "map bad slot",
+   "in": "MAP 1 2 0\n",
+   "out": "ERR NOSLOT slot-must-be-0-or-1\n",
+   "events": []
+  },
+  {
+   "name": "map missing param",
+   "in": "MAP 1 0\n",
+   "out": "ERR BADARG expected-MAP-<knob>-<slot>-<paramidx>\n",
+   "events": []
+  },
+  {
+   "name": "map query, factory (four knobs)",
+   "in": "MAP?\n",
+   "out": "MAPS 0:0 0:1 0:2 0:3\n",
+   "events": [],
+   "fields": {
+    "maps": [
+     [
+      0,
+      0
+     ],
+     [
+      0,
+      1
+     ],
+     [
+      0,
+      2
+     ],
+     [
+      0,
+      3
+     ]
+    ]
+   }
+  },
+  {
+   "name": "map query after loading B",
+   "in": "MAP?\n",
+   "out": "MAPS 0:0 0:1 0:2 1:0\n",
+   "setup": [
+    "FX 1 3"
+   ],
+   "events": []
+  },
+  {
+   "name": "map query with an unassigned knob",
+   "in": "MAP?\n",
+   "out": "MAPS 0:0 - 0:2 0:3\n",
+   "setup": [
+    "MAP 2 -"
+   ],
+   "events": [],
+   "fields": {
+    "maps": [
+     [
+      0,
+      0
+     ],
+     null,
+     [
+      0,
+      2
+     ],
+     [
+      0,
+      3
+     ]
+    ]
+   }
+  },
+  {
+   "name": "state snapshot, factory",
+   "in": "STATE?\n",
+   "out": "ST 1 1 0 1 0 BYPASS_TAP 0 0:0 0:1 0:2 0:3\n",
+   "events": [],
+   "fields": {
+    "fxA": 1,
+    "onA": 1,
+    "fxB": 0,
+    "onB": 1,
+    "byp": 0,
+    "swmode": "BYPASS_TAP",
+    "tempo_ms": 0,
+    "maps": [
+     [
+      0,
+      0
+     ],
+     [
+      0,
+      1
+     ],
+     [
+      0,
+      2
+     ],
+     [
+      0,
+      3
+     ]
+    ]
+   }
+  },
+  {
+   "name": "state snapshot after changes",
+   "in": "STATE?\n",
+   "out": "ST 1 1 3 0 0 AB 500 0:0 0:1 0:2 1:0\n",
+   "setup": [
+    "FX 1 3",
+    "ON 1 0",
+    "TEMPO 500",
+    "SWMODE AB"
+   ],
+   "events": [],
+   "fields": {
+    "fxA": 1,
+    "onA": 1,
+    "fxB": 3,
+    "onB": 0,
+    "byp": 0,
+    "swmode": "AB",
+    "tempo_ms": 500,
+    "maps": [
+     [
+      0,
+      0
+     ],
+     [
+      0,
+      1
+     ],
+     [
+      0,
+      2
+     ],
+     [
+      1,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "name": "state snapshot with bypass on",
+   "in": "STATE?\n",
+   "out": "ST 1 1 0 1 1 BYPASS_TAP 0 0:0 0:1 0:2 0:3\n",
+   "setup": [
+    "BYP 1"
+   ],
+   "events": []
+  },
+  {
+   "name": "knob positions (four knobs, then the expression value)",
+   "in": "KNOBS?\n",
+   "out": "KN 500 500 500 500 0\n",
+   "events": [],
+   "fields": {
+    "knobs": [
+     500,
+     500,
+     500,
+     500
+    ],
+    "exp": 0
+   }
+  },
+  {
+   "name": "knob positions after moving",
+   "in": "KNOBS?\n",
+   "out": "KN 0 250 1000 777 123\n",
+   "knobs": [
+    0,
+    250,
+    1000,
+    777
+   ],
+   "exp": 123,
+   "events": [],
+   "fields": {
+    "knobs": [
+     0,
+     250,
+     1000,
+     777
+    ],
+    "exp": 123
+   }
+  },
+  {
+   "name": "primitive catalogue (multi-line per primitive; see note)",
+   "in": "PRIMS\n",
+   "out": "PRIM gain 2 3 1\nPORT gain in a in\nPORT gain mod c in\nPORT gain out a out\nPPAR gain gain none 0 4 1\nPRIM mix2 2 4 1\nPORT mix2 a a in\nPORT mix2 b a in\nPORT mix2 mod c in\nPORT mix2 out a out\nPPAR mix2 mix none 0 1 0.5\nPRIM delay 20 3 4\nPORT delay in a in\nPORT delay mod c in\nPORT delay out a out\nPPAR delay time_ms ms 1 2000 350\nPPAR delay feedback none 0 0.98 0.3\nPPAR delay tone none 0 1 0.7\nPPAR delay mod_depth_ms ms 0 50 5\nPRIM moddelay 10 3 3\nPORT moddelay in a in\nPORT moddelay mod c in\nPORT moddelay out a out\nPPAR moddelay base_ms ms 0.5 50 7\nPPAR moddelay depth_ms ms 0 20 3\nPPAR moddelay feedback none -0.9 0.9 0\nPRIM lfo 1 1 5\nPORT lfo out c out\nPPAR lfo rate_hz Hz 0.05 20 1\nPPAR lfo shape enum 0 5 0\nPENUM lfo shape sine,tri,square,saw,ramp,random\nPPAR lfo phase none 0 1 0\nPPAR lfo depth none 0 1 1\nPPAR lfo offset none -1 1 0\nPRIM env 2 2 3\nPORT env in a in\nPORT env out c out\nPPAR env attack_ms ms 1 500 10\nPPAR env release_ms ms 5 2000 200\nPPAR env gain none 0 20 4\nPRIM filter 4 3 4\nPORT filter in a in\nPORT filter mod c in\nPORT filter out a out\nPPAR filter type enum 0 3 0\nPENUM filter type lp,hp,bp,notch\nPPAR filter cutoff_hz Hz 20 20000 1000\nPPAR filter q none 0.3 10 0.707\nPPAR filter mod_oct none 0 8 2\nPRIM shaper 6 2 3\nPORT shaper in a in\nPORT shaper out a out\nPPAR shaper drive none 1 50 5\nPPAR shaper type enum 0 3 0\nPENUM shaper type soft,hard,tube,fold\nPPAR shaper bias none -0.5 0.5 0\nPRIM tone 3 2 2\nPORT tone in a in\nPORT tone out a out\nPPAR tone bass dB -12 12 0\nPPAR tone treble dB -12 12 0\nPRIM reverb 45 2 3\nPORT reverb in a in\nPORT reverb out a out\nPPAR reverb size none 0 1 0.5\nPPAR reverb damp none 0 1 0.4\nPPAR reverb predelay_ms ms 0 100 0\nPRIM bitcrush 2 2 2\nPORT bitcrush in a in\nPORT bitcrush out a out\nPPAR bitcrush bits none 2 16 8\nPPAR bitcrush rate_div none 1 64 1\nPRIM dcblock 1 2 0\nPORT dcblock in a in\nPORT dcblock out a out\nBUDGET 100\nEND\n",
+   "events": [],
+   "note": "PRIM <type> <cost> <nports> <nparams>; PORT <type> <name> <a|c> <in|out>; PPAR <type> <name> <unit> <min> <max> <default>; PENUM <type> <name> <v1,v2,...>; BUDGET <n>; END. The one-line form in EFFECT_GRAPH.md cannot fit the 64-byte frame; protocol/primitives.json has the same data."
+  },
+  {
+   "name": "begin an upload",
+   "in": "UPLOAD 100 WobbleVerb 1034\n",
+   "out": "OK UPLOAD 100\n",
+   "events": []
+  },
+  {
+   "name": "upload id out of range",
+   "in": "UPLOAD 99 X 10\n",
+   "out": "ERR BADARG id-must-be-100-115\n",
+   "events": []
+  },
+  {
+   "name": "upload too big",
+   "in": "UPLOAD 100 X 5000\n",
+   "out": "ERR BADARG bytes-must-be-2-4096\n",
+   "events": []
+  },
+  {
+   "name": "upload bad name",
+   "in": "UPLOAD 100 has/slash 10\n",
+   "out": "OK UPLOAD 100\n",
+   "events": [],
+   "note": "the UPLOAD name is informational; the JSON 'name' is validated at COMMIT"
+  },
+  {
+   "name": "upload refused while that id is loaded in a slot",
+   "in": "UPLOAD 100 X 10\n",
+   "out": "ERR BUSY effect-loaded-in-a-slot\n",
+   "setup": [
+    "@upload 100",
+    "FX 0 100"
+   ],
+   "events": []
+  },
+  {
+   "name": "abort",
+   "in": "UPLOAD ABORT\n",
+   "out": "OK ABORT\n",
+   "events": []
+  },
+  {
+   "name": "data without an upload",
+   "in": "DATA YWJj\n",
+   "out": "ERR BADARG no-upload-in-progress\n",
+   "events": []
+  },
+  {
+   "name": "data chunk accepted",
+   "in": "DATA YWJj\n",
+   "out": "OK DATA 3\n",
+   "setup": [
+    "UPLOAD 100 T 3"
+   ],
+   "events": []
+  },
+  {
+   "name": "data chunk accumulates",
+   "in": "DATA YWJj\n",
+   "out": "OK DATA 6\n",
+   "setup": [
+    "UPLOAD 100 T 6",
+    "DATA YWJj"
+   ],
+   "events": []
+  },
+  {
+   "name": "bad base64 aborts the upload",
+   "in": "DATA !!!!\n",
+   "out": "ERR BADARG bad-base64\n",
+   "setup": [
+    "UPLOAD 100 T 3"
+   ],
+   "events": []
+  },
+  {
+   "name": "more data than declared",
+   "in": "DATA YWJj\n",
+   "out": "ERR BADARG more-data-than-declared\n",
+   "setup": [
+    "UPLOAD 100 T 2"
+   ],
+   "events": []
+  },
+  {
+   "name": "chunk longer than 48 chars",
+   "in": "DATA AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n",
+   "out": "ERR BADARG chunk-longer-than-48\n",
+   "setup": [
+    "UPLOAD 100 T 100"
+   ],
+   "events": []
+  },
+  {
+   "name": "commit without an upload",
+   "in": "COMMIT 00000000\n",
+   "out": "ERR BADARG no-upload-in-progress\n",
+   "events": []
+  },
+  {
+   "name": "commit before all bytes arrived",
+   "in": "COMMIT 00000000\n",
+   "out": "ERR BADARG length-mismatch\n",
+   "setup": [
+    "UPLOAD 100 T 10",
+    "DATA YWJj"
+   ],
+   "events": []
+  },
+  {
+   "name": "commit with the wrong crc",
+   "in": "COMMIT 00000000\n",
+   "out": "ERR BADARG crc-mismatch\n",
+   "setup": [
+    "UPLOAD 100 T 3",
+    "DATA YWJj"
+   ],
+   "events": []
+  },
+  {
+   "name": "commit with a bad crc token",
+   "in": "COMMIT xyz\n",
+   "out": "ERR BADARG bad-crc32-hex\n",
+   "setup": [
+    "UPLOAD 100 T 3",
+    "DATA YWJj"
+   ],
+   "events": []
+  },
+  {
+   "name": "commit of bytes that are not JSON",
+   "in": "COMMIT 352441c2\n",
+   "out": "ERR GRAPH PARSE at-0\n",
+   "setup": [
+    "UPLOAD 100 T 3",
+    "DATA YWJj"
+   ],
+   "events": []
+  },
+  {
+   "name": "commit the WobbleVerb example (cost 10+1+45+2)",
+   "in": "COMMIT 55654075\n",
+   "out": "OK COMMIT 100 58\n",
+   "setup": [
+    "UPLOAD 100 WobbleVerb 1034",
+    "DATA eyJzY2hlbWEiOjEsImlkIjoiNmYxYzJkM2UtN2E4Yi00Yzlk",
+    "DATA LWEwZTEtZjJhM2I0YzVkNmU3IiwibmFtZSI6IldvYmJsZVZl",
+    "DATA cmIiLCJ0aXRsZSI6IldvYmJsZSBWZXJiIiwibm90ZXMiOiJD",
+    "DATA aG9ydXMgaW50byBhIGRhcmsgaGFsbCIsImNyZWF0ZWQiOiIy",
+    "DATA MDI2LTEyLTI4VDIxOjQwOjAwWiIsIm5vZGVzIjpbeyJpZCI6",
+    "DATA ImNoIiwidHlwZSI6Im1vZGRlbGF5IiwicGFyYW1zIjp7ImJh",
+    "DATA c2VfbXMiOjEyLCJkZXB0aF9tcyI6NH19LHsiaWQiOiJsZm8i",
+    "DATA LCJ0eXBlIjoibGZvIiwicGFyYW1zIjp7InJhdGVfaHoiOjAu",
+    "DATA OCwic2hhcGUiOiJzaW5lIn19LHsiaWQiOiJydiIsInR5cGUi",
+    "DATA OiJyZXZlcmIiLCJwYXJhbXMiOnsic2l6ZSI6MC44LCJkYW1w",
+    "DATA IjowLjZ9fSx7ImlkIjoibWl4IiwidHlwZSI6Im1peDIiLCJw",
+    "DATA YXJhbXMiOnsibWl4IjowLjR9fV0sImNvbm5lY3Rpb25zIjpb",
+    "DATA eyJmcm9tIjoiaW4iLCJ0byI6ImNoLmluIn0seyJmcm9tIjoi",
+    "DATA bGZvLm91dCIsInRvIjoiY2gubW9kIn0seyJmcm9tIjoiY2gu",
+    "DATA b3V0IiwidG8iOiJydi5pbiJ9LHsiZnJvbSI6ImluIiwidG8i",
+    "DATA OiJtaXguYSJ9LHsiZnJvbSI6InJ2Lm91dCIsInRvIjoibWl4",
+    "DATA LmIifSx7ImZyb20iOiJtaXgub3V0IiwidG8iOiJvdXQifV0s",
+    "DATA InBhcmFtcyI6W3sibmFtZSI6IlJhdGUiLCJ1bml0IjoiSHoi",
+    "DATA LCJtaW4iOjAuMSwibWF4Ijo4LCJjdXJ2ZSI6ImxvZyIsImRl",
+    "DATA ZmF1bHQiOjAuOCwidGFyZ2V0cyI6W3sibm9kZSI6ImxmbyIs",
+    "DATA InBhcmFtIjoicmF0ZV9oeiJ9XX0seyJuYW1lIjoiRGVwdGgi",
+    "DATA LCJ1bml0IjoibXMiLCJtaW4iOjAsIm1heCI6MTAsImN1cnZl",
+    "DATA IjoibGluIiwiZGVmYXVsdCI6NCwidGFyZ2V0cyI6W3sibm9k",
+    "DATA ZSI6ImNoIiwicGFyYW0iOiJkZXB0aF9tcyJ9XX0seyJuYW1l",
+    "DATA IjoiTWl4IiwidW5pdCI6IiUiLCJtaW4iOjAsIm1heCI6MTAw",
+    "DATA LCJjdXJ2ZSI6ImxpbiIsImRlZmF1bHQiOjQwLCJ0YXJnZXRz",
+    "DATA IjpbeyJub2RlIjoibWl4IiwicGFyYW0iOiJtaXgiLCJzY2Fs",
+    "DATA ZSI6MC4wMX1dfV0sInRlbXBvIjp7InBhcmFtIjoiUmF0ZSIs",
+    "DATA ImRpdmlzaW9ucyI6WzEsMC41LDAuMjVdfX0="
+   ],
+   "events": []
+  },
+  {
+   "name": "commit a graph over budget",
+   "in": "COMMIT f60ee2e8\n",
+   "out": "ERR GRAPH BUDGET 110 100\n",
+   "setup": [
+    "UPLOAD 101 Big 134",
+    "DATA eyJzY2hlbWEiOjEsIm5hbWUiOiJCaWciLCJub2RlcyI6W3si",
+    "DATA aWQiOiJyMSIsInR5cGUiOiJyZXZlcmIifSx7ImlkIjoicjIi",
+    "DATA LCJ0eXBlIjoicmV2ZXJiIn0seyJpZCI6ImQiLCJ0eXBlIjoi",
+    "DATA ZGVsYXkifV0sImNvbm5lY3Rpb25zIjpbXX0="
+   ],
+   "events": []
+  },
+  {
+   "name": "commit a graph with an unknown node type",
+   "in": "COMMIT 6906595c\n",
+   "out": "ERR GRAPH UNKNOWN_NODE warp\n",
+   "setup": [
+    "UPLOAD 101 Bad 77",
+    "DATA eyJzY2hlbWEiOjEsIm5hbWUiOiJCYWQiLCJub2RlcyI6W3si",
+    "DATA aWQiOiJ4IiwidHlwZSI6IndhcnAifV0sImNvbm5lY3Rpb25z",
+    "DATA IjpbXX0="
+   ],
+   "events": []
+  },
+  {
+   "name": "commit a graph with a control->audio connection",
+   "in": "COMMIT a9f97954\n",
+   "out": "ERR GRAPH KIND_MISMATCH l.out out\n",
+   "setup": [
+    "UPLOAD 101 Bad 103",
+    "DATA eyJzY2hlbWEiOjEsIm5hbWUiOiJCYWQiLCJub2RlcyI6W3si",
+    "DATA aWQiOiJsIiwidHlwZSI6ImxmbyJ9XSwiY29ubmVjdGlvbnMi",
+    "DATA Olt7ImZyb20iOiJsLm91dCIsInRvIjoib3V0In1dfQ=="
+   ],
+   "events": []
+  },
+  {
+   "name": "commit a graph with a cycle",
+   "in": "COMMIT 2070b483\n",
+   "out": "ERR GRAPH CYCLE\n",
+   "setup": [
+    "UPLOAD 101 Bad 159",
+    "DATA eyJzY2hlbWEiOjEsIm5hbWUiOiJCYWQiLCJub2RlcyI6W3si",
+    "DATA aWQiOiJhIiwidHlwZSI6ImdhaW4ifSx7ImlkIjoiYiIsInR5",
+    "DATA cGUiOiJnYWluIn1dLCJjb25uZWN0aW9ucyI6W3siZnJvbSI6",
+    "DATA ImEub3V0IiwidG8iOiJiLmluIn0seyJmcm9tIjoiYi5vdXQi",
+    "DATA LCJ0byI6ImEuaW4ifV19"
+   ],
+   "events": []
+  },
+  {
+   "name": "graph query after an upload",
+   "in": "GRAPH? 100\n",
+   "out": "GRAPH 100 1034 55654075\n",
+   "setup": [
+    "@upload 100"
+   ],
+   "events": [],
+   "fields": {
+    "id": 100,
+    "bytes": 1034,
+    "crc32": "55654075"
+   }
+  },
+  {
+   "name": "graph query for an empty id",
+   "in": "GRAPH? 101\n",
+   "out": "ERR NOFX no-such-effect\n",
+   "events": []
+  },
+  {
+   "name": "graph query for a built-in",
+   "in": "GRAPH? 1\n",
+   "out": "ERR NOFX no-such-effect\n",
+   "events": []
+  },
+  {
+   "name": "effect list includes the custom effect",
+   "in": "FXLIST\n",
+   "out": "FXL 0 None 0 0\nFXL 1 Delay 4 1\nFXL 2 Tremolo 4 1\nFXL 3 Reverb 4 0\nFXL 4 Overdrive 4 0\nFXL 5 Chorus 4 1\nFXL 100 WobbleVerb 3 1\nEND\n",
+   "setup": [
+    "@upload 100"
+   ],
+   "events": []
+  },
+  {
+   "name": "params of a custom effect",
+   "in": "PARAMS 100\n",
+   "out": "PRM 0 Rate Hz 0.1 8 log\nPRM 1 Depth ms 0 10 lin\nPRM 2 Mix % 0 100 lin\nEND\n",
+   "setup": [
+    "@upload 100"
+   ],
+   "events": []
+  },
+  {
+   "name": "load a custom effect into A (3 params: knob 4 stays free)",
+   "in": "FX 0 100\n",
+   "out": "OK FX 0 100\n",
+   "setup": [
+    "@upload 100"
+   ],
+   "events": [
+    "EV FX 0 100\n",
+    "EV MAP 1 0:0\n",
+    "EV MAP 2 0:1\n",
+    "EV MAP 3 0:2\n",
+    "EV MAP 4 -\n"
+   ]
+  },
+  {
+   "name": "delete a custom effect",
+   "in": "DEL 100\n",
+   "out": "OK DEL 100\n",
+   "setup": [
+    "@upload 100"
+   ],
+   "events": []
+  },
+  {
+   "name": "delete refused while loaded",
+   "in": "DEL 100\n",
+   "out": "ERR BUSY effect-loaded-in-a-slot\n",
+   "setup": [
+    "@upload 100",
+    "FX 0 100"
+   ],
+   "events": []
+  },
+  {
+   "name": "delete something that is not there",
+   "in": "DEL 100\n",
+   "out": "ERR NOFX no-such-effect\n",
+   "events": []
+  },
+  {
+   "name": "delete a built-in",
+   "in": "DEL 1\n",
+   "out": "ERR NOFX no-such-effect\n",
+   "events": []
+  }
+ ],
+ "events": [
+  {
+   "line": "EV FX 1 100\n",
+   "fields": {
+    "type": "FX",
+    "slot": 1,
+    "fx": 100
+   },
+   "when": "effect in a slot changed (phone or on-pedal); followed by EV MAP for every knob"
+  },
+  {
+   "line": "EV ON 0 1\n",
+   "fields": {
+    "type": "ON",
+    "slot": 0,
+    "on": 1
+   },
+   "when": "slot switched on/off by footswitch, hold gesture or ON"
+  },
+  {
+   "line": "EV BYP 1\n",
+   "fields": {
+    "type": "BYP",
+    "on": 1
+   },
+   "when": "global bypass toggled (left footswitch in BYPASS_TAP, or BYP)"
+  },
+  {
+   "line": "EV SWMODE AB\n",
+   "fields": {
+    "type": "SWMODE",
+    "mode": "AB"
+   },
+   "when": "footswitch mode changed"
+  },
+  {
+   "line": "EV MAP 4 1:0\n",
+   "fields": {
+    "type": "MAP",
+    "knob": 4,
+    "slot": 1,
+    "param": 0
+   },
+   "when": "mapping changed, including defaults after FX"
+  },
+  {
+   "line": "EV MAP 2 -\n",
+   "fields": {
+    "type": "MAP",
+    "knob": 2,
+    "slot": null,
+    "param": null
+   },
+   "when": "knob unassigned"
+  },
+  {
+   "line": "EV TAP 500\n",
+   "fields": {
+    "type": "TAP",
+    "tempo_ms": 500
+   },
+   "when": "new tempo from footswitch (avg of last 3 taps), encoder, ext switch or TEMPO"
+  },
+  {
+   "line": "EV KNOB 3 742\n",
+   "fields": {
+    "type": "KNOB",
+    "knob": 3,
+    "value": 742
+   },
+   "when": "knob moved; <= 20/s total, only while EV LINK 1"
+  },
+  {
+   "line": "EV LINK 1\n",
+   "fields": {
+    "type": "LINK",
+    "up": 1
+   },
+   "when": "UART only: ESP32 -> Seed3 on connect/disconnect; the app never sees it"
+  }
+ ],
+ "framing": [
+  {
+   "name": "line split across packets, CRLF accepted",
+   "chunks": [
+    "PI",
+    "NG\r\n"
+   ],
+   "out": "PONG\n"
+  },
+  {
+   "name": "two lines in one packet plus a partial",
+   "chunks": [
+    "PING\nPI",
+    "NG\n"
+   ],
+   "out": "PONG\nPONG\n"
+  },
+  {
+   "name": "empty lines are ignored",
+   "chunks": [
+    "\n\r\n",
+    "PING\n"
+   ],
+   "out": "PONG\n"
+  },
+  {
+   "name": "63 chars + newline is the longest legal line",
+   "chunks": [
+    "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX\n"
+   ],
+   "out": "ERR BADCMD unknown-command\n"
+  },
+  {
+   "name": "64 chars + newline is too long and is dropped at its newline",
+   "chunks": [
+    "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX\n"
+   ],
+   "out": "ERR BADCMD line-too-long\n"
+  },
+  {
+   "name": "over-long garbage does not poison the next line",
+   "chunks": [
+    "YYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYY",
+    "\nPING\n"
+   ],
+   "out": "ERR BADCMD line-too-long\nPONG\n"
+  }
+ ],
+ "bridge": [
+  {
+   "name": "phone command is forwarded to the Seed3 as a whole line",
+   "dir": "ble->uart",
+   "in": "PING\n",
+   "uart_out": "PING\n",
+   "ble_out": ""
+  },
+  {
+   "name": "split BLE packets are reassembled before forwarding",
+   "dir": "ble->uart",
+   "in_chunks": [
+    "PI",
+    "NG\n"
+   ],
+   "uart_out": "PING\n",
+   "ble_out": ""
+  },
+  {
+   "name": "ESP? is answered by the bridge itself (rssi from the link)",
+   "dir": "ble->ble",
+   "in": "ESP?\n",
+   "rssi": -61,
+   "uart_out": "",
+   "ble_out": "ESP 0.1.0 -61\n"
+  },
+  {
+   "name": "ESP? with CRLF",
+   "dir": "ble->ble",
+   "in": "ESP?\r\n",
+   "rssi": -61,
+   "uart_out": "",
+   "ble_out": "ESP 0.1.0 -61\n"
+  },
+  {
+   "name": "VER reply is augmented with the bridge version",
+   "dir": "uart->ble",
+   "in": "VER seed3 0.1.0\n",
+   "uart_out": "",
+   "ble_out": "VER seed3 0.1.0 esp32 0.1.0\n"
+  },
+  {
+   "name": "other replies pass through unchanged",
+   "dir": "uart->ble",
+   "in": "PONG\n",
+   "uart_out": "",
+   "ble_out": "PONG\n"
+  },
+  {
+   "name": "events pass through unchanged",
+   "dir": "uart->ble",
+   "in": "EV KNOB 1 500\n",
+   "uart_out": "",
+   "ble_out": "EV KNOB 1 500\n"
+  },
+  {
+   "name": "nothing is sent to BLE while no phone is connected",
+   "dir": "uart->ble",
+   "connected": false,
+   "in": "EV TAP 500\n",
+   "uart_out": "",
+   "ble_out": ""
+  },
+  {
+   "name": "connect tells the Seed3",
+   "dir": "link",
+   "connected": true,
+   "uart_out": "EV LINK 1\n",
+   "ble_out": ""
+  },
+  {
+   "name": "disconnect tells the Seed3",
+   "dir": "link",
+   "connected": false,
+   "uart_out": "EV LINK 0\n",
+   "ble_out": ""
+  },
+  {
+   "name": "lines longer than the frame are passed through raw (the Seed3 rejects them)",
+   "dir": "ble->uart",
+   "in": "ZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ\n",
+   "uart_out": "ZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ\n",
+   "ble_out": ""
+  },
+  {
+   "name": "notifications are chunked to the negotiated MTU-3",
+   "dir": "uart->ble",
+   "mtu": 23,
+   "in": "ST 1 1 3 0 0 AB 500 0:0 0:1 0:2 1:0\n",
+   "uart_out": "",
+   "ble_out": "ST 1 1 3 0 0 AB 500 0:0 0:1 0:2 1:0\n",
+   "ble_packets": [
+    "ST 1 1 3 0 0 AB 500 ",
+    "0:0 0:1 0:2 1:0\n"
+   ]
+  }
+ ]
+}

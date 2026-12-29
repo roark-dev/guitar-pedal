@@ -1,9 +1,7 @@
 import Foundation
 
-/// An effect as the firmware would compile it: id, name, ordered parameters and whether
-/// tap tempo drives it. Used by the simulated pedal and by the draft conformance vectors
-/// (`vectors.draft.json` is generated from the same table by `tools/refcodec.py --emit`;
-/// keep them in sync — a test compares the two).
+/// An effect as the firmware compiles it: id, name, ordered parameters (with the ranges
+/// and curves `PRM` reports) and whether tap tempo drives it.
 public struct EffectDefinition: Hashable, Sendable, Codable, Identifiable {
     public let id: Int
     public let name: String
@@ -22,38 +20,55 @@ public struct EffectDefinition: Hashable, Sendable, Codable, Identifiable {
     }
 }
 
-/// The v1 built-in effect set. Names and units obey the protocol's name charset
-/// (`[A-Za-z0-9_-]{1,16}`), which is why there is no `%` — the unit token is `pct`.
-/// `-` means "no unit". Id 0 is `None` (an empty slot).
+/// The built-in effect set of the factory firmware, as `protocol/primitives.json`
+/// (`builtin_effects`) and `protocol/vectors.json` (PARAMS replies) describe it. The
+/// simulated pedal answers from this table; a test checks it against the bundled JSON.
 public enum V1Effects {
-    public static let seed3Version = "1.0.0"
+    /// Versions the vectors were generated with.
+    public static let seed3Version = "0.1.0"
     public static let esp32Version = "0.1.0"
 
-    private static func p(_ index: Int, _ name: String, _ unit: String) -> ParamInfo {
-        ParamInfo(index: index, name: name, unit: unit)
+    private static func p(_ index: Int, _ name: String, _ unit: String, _ min: Double, _ max: Double,
+                          _ curve: String, _ values: [String]? = nil) -> ParamInfo {
+        ParamInfo(index: index, name: name, unit: unit, min: min, max: max, curve: curve, values: values)
     }
 
     public static let none = EffectDefinition(id: 0, name: "None", params: [])
 
     public static let delay = EffectDefinition(id: 1, name: "Delay", params: [
-        p(0, "Time", "ms"), p(1, "Feedback", "pct"), p(2, "Mix", "pct"), p(3, "Tone", "pct"),
+        p(0, "Time", "ms", 20, 2000, "log"),
+        p(1, "Feedback", "%", 0, 95, "lin"),
+        p(2, "Mix", "%", 0, 100, "lin"),
+        p(3, "Tone", "%", 0, 100, "lin"),
     ], usesTempo: true)
 
     public static let tremolo = EffectDefinition(id: 2, name: "Tremolo", params: [
-        p(0, "Rate", "Hz"), p(1, "Depth", "pct"), p(2, "Shape", "pct"), p(3, "Volume", "dB"),
+        p(0, "Rate", "Hz", 0.5, 15, "log"),
+        p(1, "Depth", "%", 0, 100, "lin"),
+        p(2, "Shape", "none", 0, 2, "enum", ["Sine", "Tri", "Square"]),
+        p(3, "Level", "%", 0, 200, "lin"),
     ], usesTempo: true)
 
     public static let reverb = EffectDefinition(id: 3, name: "Reverb", params: [
-        p(0, "Size", "pct"), p(1, "Decay", "s"), p(2, "Damping", "pct"), p(3, "Mix", "pct"), p(4, "PreDelay", "ms"),
+        p(0, "Size", "%", 0, 100, "lin"),
+        p(1, "Damp", "%", 0, 100, "lin"),
+        p(2, "Mix", "%", 0, 100, "lin"),
+        p(3, "PreDelay", "ms", 0, 100, "lin"),
     ])
 
     public static let overdrive = EffectDefinition(id: 4, name: "Overdrive", params: [
-        p(0, "Drive", "pct"), p(1, "Tone", "pct"), p(2, "Level", "dB"), p(3, "Bass", "pct"),
+        p(0, "Drive", "%", 0, 100, "exp"),
+        p(1, "Tone", "Hz", 700, 8000, "log"),
+        p(2, "Level", "%", 0, 100, "lin"),
+        p(3, "Shape", "none", 0, 2, "enum", ["Soft", "Hard", "Tube"]),
     ])
 
     public static let chorus = EffectDefinition(id: 5, name: "Chorus", params: [
-        p(0, "Rate", "Hz"), p(1, "Depth", "pct"), p(2, "Mix", "pct"), p(3, "Voices", "-"),
-    ])
+        p(0, "Rate", "Hz", 0.1, 5, "log"),
+        p(1, "Depth", "ms", 0, 8, "lin"),
+        p(2, "Mix", "%", 0, 100, "lin"),
+        p(3, "Feedback", "%", 0, 80, "lin"),
+    ], usesTempo: true)
 
     public static let all: [EffectDefinition] = [none, delay, tremolo, reverb, overdrive, chorus]
 

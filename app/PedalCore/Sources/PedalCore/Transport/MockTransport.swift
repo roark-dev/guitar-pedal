@@ -1,21 +1,20 @@
 import Foundation
 
-/// A `Transport` backed by `MockPedal`, so the whole app runs without hardware.
-///
-/// It behaves like the real link on purpose: replies come back after a delay, lines are
-/// split across "packets" at an MTU boundary and several lines share one packet, knob
-/// values drift on a timer so the UI moves, and the link can be dropped on demand to
-/// exercise reconnection.
+/// A `Transport` backed by `MockBridge` + `MockPedal`, so the whole app runs without
+/// hardware and behaves like the real link: replies come back after a delay, lines are
+/// split into MTU-sized notifications and several lines share one packet, `ESP?` is
+/// answered by the "bridge", knob values drift on a timer so the UI moves, and the link
+/// can be dropped on demand to exercise reconnection.
 public actor MockTransport: Transport {
 
     public struct Options: Sendable {
         /// Round-trip delay for replies (BLE connection interval + UART).
         public var replyDelay: Duration = .milliseconds(25)
         public var connectDelay: Duration = .milliseconds(400)
-        /// Emit outbound bytes in `mtu`-sized packets regardless of line boundaries.
+        /// Emit outbound bytes in MTU-3 packets regardless of line boundaries.
         public var splitPackets = true
-        /// Payload bytes per packet. 20 = the BLE 4.0 minimum, the worst case.
-        public var mtu = 20
+        /// ATT MTU. 23 = the BLE 4.0 minimum (20-byte payloads), the worst case.
+        public var mtu = 23
         /// Move knobs on a timer while connected.
         public var knobDrift = true
         /// If set, every connect attempt fails with this reason.
@@ -23,6 +22,7 @@ public actor MockTransport: Transport {
         /// Fake RSSI reported every few seconds.
         public var rssi = -58
         public var pedal = MockPedal()
+        public var esp32Version = V1Effects.esp32Version
 
         public init() {}
 
@@ -44,6 +44,7 @@ public actor MockTransport: Transport {
         case toggleSlot(Slot)
         case tap(tempoMS: Int)
         case turnKnob(Int, to: Int)
+        case moveExpression(to: Int)
         /// Turn the encoder on the pedal: effect changes without the phone asking.
         case loadEffectOnPedal(slot: Slot, id: Int)
         case setSwitchMode(FootswitchMode)
@@ -62,8 +63,8 @@ public actor MockTransport: Transport {
     private let channel: EventChannel
     private var options: Options
     private var pedal: MockPedal
+    private var bridge: MockBridge
     private var state: ConnectionState = .disconnected(reason: nil)
-    private var inbound = LineAssembler()
     private var connectTask: Task<Void, Never>?
     private var driftTask: Task<Void, Never>?
     private var rssiTask: Task<Void, Never>?
@@ -72,6 +73,7 @@ public actor MockTransport: Transport {
     public init(options: Options = Options()) {
         self.options = options
         self.pedal = options.pedal
+        self.bridge = MockBridge(esp32Version: options.esp32Version, rssi: options.rssi, connected: false, mtu: options.mtu)
         self.channel = EventChannel()
         self.events = channel.stream
     }
@@ -94,7 +96,7 @@ public actor MockTransport: Transport {
             setState(.disconnected(reason: failure))
             return
         }
-        inbound.reset()
+        bridge = MockBridge(esp32Version: options.esp32Version, rssi: options.rssi, connected: true, mtu: options.mtu)
         setState(.connected)
         channel.send(.rssi(options.rssi))
         startBackgroundTasks()
@@ -104,16 +106,25 @@ public actor MockTransport: Transport {
         connectTask?.cancel()
         connectTask = nil
         stopBackgroundTasks()
+        bridge.connected = false
         if case .disconnected = state { return }
         setState(.disconnected(reason: nil))
     }
 
     public func send(_ data: Data) throws {
         guard state.isConnected else { throw TransportError.notConnected }
-        let lines = inbound.feed(data)
-        guard !lines.isEmpty else { return }
-        var out: [String] = []
-        for line in lines { out += pedal.handle(line: line) }
+        let (toUART, toBLE) = bridge.fromBLE(data)
+        var out: [String] = toBLE
+        for line in toUART {
+            // The Seed3 rejects frames of 64+ characters whole (framing vectors).
+            let replies: [String]
+            if line.utf8.count + 1 > PedalProtocol.maxLineBytes {
+                replies = ["ERR BADCMD line-too-long"]
+            } else {
+                replies = pedal.handle(line: line)
+            }
+            for r in replies { out += bridge.fromUART(r) }
+        }
         guard !out.isEmpty else { return }
         scheduleEmit(out)
     }
@@ -130,6 +141,8 @@ public actor MockTransport: Transport {
             emitNow(pedal.tap(tempoMS: ms))
         case .turnKnob(let knob, let value):
             emitNow(pedal.turnKnob(knob, to: value))
+        case .moveExpression(let value):
+            pedal.state.expression = min(max(value, 0), 1000)
         case .loadEffectOnPedal(let slot, let id):
             emitNow(pedal.load(effectID: id, into: slot))
         case .setSwitchMode(let mode):
@@ -137,6 +150,7 @@ public actor MockTransport: Transport {
         case .dropLink:
             stopBackgroundTasks()
             guard state.isConnected else { return }
+            bridge.connected = false
             setState(.disconnected(reason: "simulated link loss"))
         case .setBusy(let busy):
             pedal.options.busy = busy
@@ -163,26 +177,27 @@ public actor MockTransport: Transport {
         channel.send(.state(s))
     }
 
-    /// Emit after the configured reply delay. Each batch is emitted atomically (inside
-    /// one actor turn) so the packets of one line are never interleaved with another's.
+    /// Emit after the configured reply delay; by then the audio thread has swapped any
+    /// pending effect. Each batch is emitted inside one actor turn so the packets of one
+    /// line are never interleaved with another's.
     private func scheduleEmit(_ lines: [String]) {
         let delay = options.replyDelay
         Task {
             try? await Task.sleep(for: delay)
-            await self.emitNow(lines)
+            await self.settleAndEmit(lines)
         }
+    }
+
+    private func settleAndEmit(_ lines: [String]) {
+        pedal.settle()
+        emitNow(lines)
     }
 
     private func emitNow(_ lines: [String]) {
         guard state.isConnected, !lines.isEmpty else { return }
-        let bytes = Data(lines.map { $0 + "\n" }.joined().utf8)
+        let text = lines.map { $0 + "\n" }.joined()
         if options.splitPackets {
-            var offset = 0
-            while offset < bytes.count {
-                let end = min(offset + options.mtu, bytes.count)
-                channel.send(.data(bytes.subdata(in: offset..<end)))
-                offset = end
-            }
+            for packet in bridge.packets(for: text) { channel.send(.data(packet)) }
         } else {
             for line in lines { channel.send(.data(Data((line + "\n").utf8))) }
         }
@@ -211,13 +226,14 @@ public actor MockTransport: Transport {
 
     private func reportRSSI(_ value: Int) {
         guard state.isConnected else { return }
+        bridge.rssi = value
         channel.send(.rssi(value))
     }
 
     private func startDrift() {
         driftTask?.cancel()
         driftTask = Task {
-            // 6 ticks/s × up to 3 knobs stays under the spec's 20 events/s.
+            // ~6 ticks/s × up to 3 knobs stays under the spec's 20 events/s.
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(160))
                 guard !Task.isCancelled else { return }
@@ -243,7 +259,7 @@ public actor MockTransport: Transport {
             out += pedal.turnKnob(3, to: Int.random(in: 100...950))
         }
         // Knob 4: slow triangle, period ~40 s.
-        if tick % 3 == 0, s.knobCount >= 4 {
+        if tick % 3 == 0, s.knobs.count >= 4 {
             let t = Double(tick % 250) / 250.0
             let tri = t < 0.5 ? t * 2 : 2 - t * 2
             out += pedal.turnKnob(4, to: Int(100 + 800 * tri))

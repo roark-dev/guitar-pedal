@@ -19,10 +19,12 @@ public enum ComposerPrompt {
         - Limits: at most \(PedalProtocol.Graph.maxNodes) nodes, \(PedalProtocol.Graph.maxConnections) connections, \
         \(PedalProtocol.Graph.maxExposedParams) knobs; total node cost at most \(catalogue.budget).
         - Node ids: short, letters/digits/underscore, unique, never "in" or "out".
-        - Node params must use the names and ranges below. Enum params take one of the listed words.
-        - Knobs (params) have name (1-16 chars, letters digits _ -), unit, min < max, curve lin/log/exp (log needs min > 0), \
-        a default inside the range, and one or more targets naming a node and a numeric node param. \
-        Use scale when the knob range differs from the node param range (e.g. percent → 0-1 uses scale 0.01).
+        - Node params must use the names and ranges below ("none" = unitless). Enum params take one of the listed words.
+        - Only the primitives listed below exist. There is no pitch shifter.
+        - Knobs (params) have name (1-16 chars, letters digits _ -), unit (ms, Hz, %, dB or none), min < max, \
+        curve lin/log/exp (log needs min > 0), a default inside the range, and one or more targets naming a node and a \
+        numeric node param. Use scale when the knob range differs from the node param range (percent → 0-1 uses scale 0.01). \
+        A tempo section may only name a knob whose unit is ms or Hz.
         - The first knobs are the most musically important; the pedal has 4 physical knobs.
         - Name: 1-16 chars, letters digits _ -, no spaces. Keep graphs small: 2-5 nodes is typical.
         - When asked to change an existing graph, return the complete revised graph, keeping ids and knobs that still make sense.
@@ -33,7 +35,10 @@ public enum ComposerPrompt {
         for p in catalogue.primitives {
             let audio = p.ports.filter { $0.kind == .audio }.map { "\($0.name)(\($0.direction == .input ? "in" : "out"))" }
             let control = p.ports.filter { $0.kind == .control }.map { "\($0.name)(\($0.direction == .input ? "in" : "out"))" }
-            let params = p.params.map(\.token)
+            let params = p.params.map { q -> String in
+                if q.isEnum, let values = q.values { return "\(q.name):enum:\(values.joined(separator: "|"))" }
+                return "\(q.name):\(q.unit):\(PrimParamSpec.format(q.min)):\(PrimParamSpec.format(q.max))"
+            }
             s += "\(p.type) \(p.cost) | \(audio.joined(separator: " ")) | \(control.isEmpty ? "-" : control.joined(separator: " ")) | \(params.isEmpty ? "-" : params.joined(separator: " "))\n"
         }
         s += """

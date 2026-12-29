@@ -1,0 +1,93 @@
+# Building BTPedal on your Mac
+
+You need: a Mac with **Xcode 26.6** (you have it), Homebrew, and — to run on the iPhone —
+a free Apple ID signed into Xcode. Everything below is a one-time setup except the
+first two commands.
+
+## 1. Tests and project
+
+```sh
+brew install xcodegen          # once; generates the .xcodeproj from PedalApp/project.yml
+cd <repo>/app
+make test                      # swift test --package-path PedalCore  (≈75 tests, no UI)
+make xcode                     # xcodegen generate && open PedalApp/BTPedal.xcodeproj
+```
+
+`make test` is the ground truth for the protocol layer: it replays every case of
+`protocol/vectors.json` through the Swift parser, serializer, simulated pedal and model.
+
+The project uses synchronized folders, so **you run `xcodegen` once**; new Swift files
+under `PedalApp/Shared` appear in Xcode by themselves. Re-run `make xcode` only after
+editing `project.yml`. `BTPedal.xcodeproj` is git-ignored.
+
+## 2. Signing (free Apple ID is enough)
+
+1. Xcode → Settings → Accounts → **+** → sign in with your Apple ID.
+2. Select the project (blue icon) → target **BTPedal-macOS** → *Signing & Capabilities* →
+   tick *Automatically manage signing* → Team: *Your Name (Personal Team)*.
+3. Repeat for **BTPedal-iOS**. Change the bundle identifier prefix if Xcode says
+   `dev.btpedal.app` is taken: edit `bundleIdPrefix` in `project.yml`, run `make xcode`.
+
+A free account can install on your own iPhone; the build expires after **7 days** (just
+run again from Xcode). Paid membership ($99/yr) is only needed for iCloud Drive sync of the
+library (see §5) and for TestFlight.
+
+## 3. Run on the Mac first (real Bluetooth, no phone needed)
+
+Scheme **BTPedal-macOS** → ⌘R. The first scan triggers macOS's Bluetooth permission
+prompt (System Settings → Privacy & Security → Bluetooth if you dismissed it). The Mac
+app is sandboxed with the `com.apple.security.device.bluetooth` entitlement, which the
+project generates; nothing to click.
+
+The app starts in **simulator mode** (a software pedal). To talk to the real pedal: **Connect**
+tab → the scan lists `BTPedal-xxxx` → tap it. The last pedal is remembered and reconnected
+on launch.
+
+## 4. Run on the iPhone
+
+1. Plug in the iPhone, unlock it, trust the Mac.
+2. Scheme **BTPedal-iOS**, destination *your iPhone* → ⌘R.
+3. First launch: iPhone → Settings → General → VPN & Device Management → trust your
+   developer certificate (free accounts only), then open the app again.
+4. The Bluetooth permission prompt text is in `project.yml`
+   (`NSBluetoothAlwaysUsageDescription`).
+
+Wireless debugging: Window → Devices and Simulators → *Connect via network*.
+
+## 5. iCloud Drive for the effect library (optional, paid account only)
+
+The library is a folder of `*.pedalfx.json` files in Application Support. With a paid
+developer account you can move it to iCloud Drive so phone and Mac share it:
+
+1. Create `PedalApp/Resources/iCloud.entitlements` containing an
+   `com.apple.developer.icloud-container-identifiers` array with
+   `iCloud.<your bundle id>` and `com.apple.developer.ubiquity-container-identifiers` with
+   the same value (Xcode → target → Signing & Capabilities → **+ iCloud** → *iCloud
+   Documents* writes exactly this file; then move it to that path).
+2. In `project.yml` uncomment `CODE_SIGN_ENTITLEMENTS: Resources/iCloud.entitlements` for
+   the iOS target and add the same key to the macOS target; `make xcode`.
+3. In the app: Settings → *Sync library with iCloud Drive*. Without the entitlement the
+   toggle explains why it cannot turn on and the library stays local — nothing breaks.
+
+## 6. The AI composer (Apple Intelligence)
+
+The **Compose** tab uses Apple's on-device model (`FoundationModels`) when the device runs
+iOS 26 / macOS 26 with Apple Intelligence enabled (Settings → Apple Intelligence & Siri).
+Otherwise Compose explains what is missing. In simulator mode it always answers with the
+offline `FakeBackend`, so you can see the flow on any device. There is no cloud backend and
+no API key anywhere in this version.
+
+If `FoundationModelsBackend.swift` fails to compile with your SDK, add `BTPEDAL_NO_FM` to
+`SWIFT_ACTIVE_COMPILATION_CONDITIONS` in `project.yml` (`make xcode`) and run tests with
+`swift test --package-path PedalCore -Xswiftc -DBTPEDAL_NO_FM`.
+
+## 7. Troubleshooting
+
+| Symptom | Fix |
+|---|---|
+| `xcodegen: command not found` | `brew install xcodegen` (2.49 or newer: synced folders) |
+| "No signing certificate" | §2; make sure a Team is selected for *both* targets |
+| Scan finds nothing | Bluetooth permission (§3), pedal powered and advertising `BTPedal-…`, toggle *Show all devices* on Connect to see unnamed devices |
+| Connected but "Bridge only" banner | ESP32 answers, Seed3 does not: UART wiring/baud; see TESTING-WITH-ESP32.md |
+| "Pedal firmware x.y.z speaks a different protocol" | the Seed3 reports a protocol major the app does not know (app: 1.x); the app disconnects on purpose — update whichever side is behind |
+| Tests skipped "no vectors" | they should not: copies ship in the test bundle; run `make sync-protocol` if you moved `protocol/` |

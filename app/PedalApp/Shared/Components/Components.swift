@@ -69,8 +69,10 @@ struct KnobTile: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
                 Spacer(minLength: 4)
-                if let unit = knob.unit, unit != "-", unit != "" {
-                    Text(unit).font(Theme.captionFont).foregroundStyle(Theme.textDim)
+                if knob.param?.rangeText != nil {
+                    // The firmware sent a range, so the big number below is in real units;
+                    // keep the percent of travel small for orientation.
+                    Text(knob.percentText).font(Theme.captionFont).foregroundStyle(Theme.textDim).monospacedDigit()
                 }
             }
             GeometryReader { geo in
@@ -83,15 +85,17 @@ struct KnobTile: View {
                 }
             }
             .frame(height: 16)
-            Text(knob.percentText)
+            Text(knob.valueText)
                 .font(Theme.bigValueFont)
                 .foregroundStyle(knob.isAssigned ? Theme.text : Theme.textDim)
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
         }
         .card()
         .opacity(dimmed ? 0.5 : 1)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Knob \(knob.number), \(knob.label)")
-        .accessibilityValue(knob.percentText)
+        .accessibilityValue(knob.valueText == knob.percentText ? knob.percentText : "\(knob.valueText), \(knob.percentText)")
     }
 }
 
@@ -388,7 +392,7 @@ struct GraphDiagram: View {
 #Preview("Knob tiles") {
     VStack {
         KnobTile(knob: PedalModel.previewConnected.knobs[0])
-        KnobTile(knob: KnobReadout(number: 3, mapping: nil, paramName: nil, unit: nil, value: 0))
+        KnobTile(knob: KnobReadout(number: 3, mapping: nil, param: nil, value: 0))
         TempoView(tempoMS: 500, relevant: true) { _ in }
         BypassPill(bypassed: false, enabled: true) {}
         GraphDiagram(graph: GraphExamples.wobbleVerb)

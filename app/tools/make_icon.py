@@ -70,7 +70,9 @@ def render(size: int) -> Image.Image:
 def main(resources: str):
     appicon = os.path.join(resources, "Assets.xcassets", "AppIcon.appiconset")
     os.makedirs(appicon, exist_ok=True)
-    with open(os.path.join(resources, "icon.svg"), "w") as f:
+    # The editable master lives next to this script, NOT in Resources/ (a synced folder:
+    # anything in there would be copied into the app bundle).
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "icon.svg"), "w") as f:
         f.write(SVG)
     # iOS: a single 1024 image (Xcode 14+). macOS: the classic size set.
     images = []

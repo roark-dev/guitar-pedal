@@ -10,13 +10,18 @@ import Foundation
 ///  * **Ranges are lenient**: a knob value of 1001 still parses; the model clamps.
 ///  * **Unknown keywords are preserved** (`ReplyLine.unknown` / `Event.unknown`).
 ///  * Keywords are case-sensitive, as the spec says — `pong` is unknown, not PONG.
+///
+/// Mirrored line by line by `tools/refcodec.py`, which is run against the official
+/// vectors; keep the two in step.
 public enum LineParser {
 
     public static func parse(_ rawLine: String) -> Message {
         // The assembler already strips "\r\n", but the parser is also used directly on
         // strings from tests, the Console send box and vectors.
+        // NB: "\r\n" is ONE Character in Swift (a grapheme cluster), so compare with
+        // `isNewline`, never with "\r"/"\n" literals (found by the first Mac build).
         var line = Substring(rawLine)
-        while let last = line.last, last == "\r" || last == "\n" { line = line.dropLast() }
+        while let last = line.last, last.isNewline { line = line.dropLast() }
 
         // "Tokens separated by single spaces" — we tolerate runs of spaces on input.
         let tokens = line.split(separator: " ", omittingEmptySubsequences: true)
@@ -42,9 +47,8 @@ public enum LineParser {
             return .reply(.pong)
 
         case "VER":
-            // `VER seed3 <semver> esp32 <semver>`; the bridge appends its pair, so accept
-            // any number of (board, semver) pairs in any order — and zero pairs, which is
-            // what a bare Seed3 reply looks like if the bridge ever stops appending.
+            // `VER seed3 <semver>` from the Seed3, `… esp32 <semver>` appended by the bridge.
+            // Accept any number of (board, semver) pairs in any order, including none.
             guard args.count % 2 == 0 else { return bad("VER needs <board> <semver> pairs") }
             var entries: [VersionEntry] = []
             var i = 0
@@ -56,7 +60,7 @@ public enum LineParser {
             return .reply(.version(entries))
 
         case "FXL":
-            // `FXL <id> <name> <nparams> <usesTempo>` (+ optional `<custom>` — ambiguity 1).
+            // `FXL <id> <name> <nparams> <usesTempo>` (+ tolerated 5th token: custom flag).
             guard args.count == 4 || args.count == 5 else { return bad("FXL needs <id> <name> <nparams> <usesTempo>") }
             guard let id = Int(args[0]), id >= 0 else { return bad("FXL id must be a non-negative integer") }
             guard PedalProtocol.isValidName(args[1]) else { return bad("FXL name invalid") }
@@ -71,14 +75,26 @@ public enum LineParser {
                                                         usesTempo: tempo, isCustom: custom)))
 
         case "PRM":
-            // Spec: `PRM <idx> <name> <unit>`. A missing unit is tolerated (unit = "")
-            // because a parameter row is still useful without it.
-            guard args.count == 2 || args.count == 3 else { return bad("PRM needs <idx> <name> <unit>") }
+            // `PRM <idx> <name> <unit> [<min> <max> <curve>]`
+            guard args.count == 3 || args.count == 6 else { return bad("PRM needs <idx> <name> <unit> [<min> <max> <curve>]") }
             guard let idx = Int(args[0]), idx >= 0 else { return bad("PRM idx must be a non-negative integer") }
             guard PedalProtocol.isValidName(args[1]) else { return bad("PRM name invalid") }
-            let unit = args.count == 3 ? String(args[2]) : ""
-            if args.count == 3, !PedalProtocol.isValidName(args[2]) { return bad("PRM unit invalid") }
-            return .reply(.paramItem(ParamInfo(index: idx, name: String(args[1]), unit: unit)))
+            guard isUnit(args[2]) else { return bad("PRM unit invalid") }
+            var info = ParamInfo(index: idx, name: String(args[1]), unit: String(args[2]))
+            if args.count == 6 {
+                guard let lo = Double(args[3]), let hi = Double(args[4]) else { return bad("PRM min/max must be numbers") }
+                guard PedalProtocol.curves.contains(String(args[5])) else { return bad("PRM curve unknown") }
+                info.min = lo
+                info.max = hi
+                info.curve = String(args[5])
+            }
+            return .reply(.paramItem(info))
+
+        case "PRV":
+            guard args.count == 3, let idx = Int(args[0]), idx >= 0, let v = Int(args[1]), v >= 0 else {
+                return bad("PRV needs <idx> <i> <label>")
+            }
+            return .reply(.paramValue(index: idx, value: v, label: String(args[2])))
 
         case "END":
             guard args.isEmpty else { return bad("END takes no arguments") }
@@ -100,7 +116,6 @@ public enum LineParser {
             return .reply(.maps(map))
 
         case "ST":
-            // ST <fxA> <onA> <fxB> <onB> <byp> <swmode> <tempo_ms> <m1> <m2> <m3> [<m4>]
             guard args.count == 10 || args.count == 11 else {
                 return bad("ST needs <fxA> <onA> <fxB> <onB> <byp> <swmode> <tempo_ms> <m1> <m2> <m3> [<m4>]")
             }
@@ -136,22 +151,42 @@ public enum LineParser {
             return .reply(.esp(version: String(args[0]), rssi: rssi))
 
         case "PRIM":
-            // PRIM <type> <cost> <port tokens…> <param tokens…>; may continue on more lines.
-            guard args.count >= 2 else { return bad("PRIM needs <type> <cost>") }
-            guard PedalProtocol.isValidName(args[0]) else { return bad("PRIM type invalid") }
-            guard let cost = Int(args[1]), cost >= 0 else { return bad("PRIM cost must be a non-negative integer") }
-            var ports: [PortSpec] = []
-            var params: [PrimParamSpec] = []
-            for token in args.dropFirst(2) {
-                if let port = PortSpec(token: token) {
-                    ports.append(port)
-                } else if let param = PrimParamSpec(token: token) {
-                    params.append(param)
-                } else {
-                    return bad("PRIM token '\(token)' is neither a port nor a param")
-                }
+            guard args.count == 4, PedalProtocol.isValidName(args[0]),
+                  let cost = Int(args[1]), cost >= 0, let np = Int(args[2]), np >= 0, let npar = Int(args[3]), npar >= 0 else {
+                return bad("PRIM needs <type> <cost> <nports> <nparams>")
             }
-            return .reply(.primitive(PrimitiveSpec(type: String(args[0]), cost: cost, ports: ports, params: params)))
+            return .reply(.prim(type: String(args[0]), cost: cost, portCount: np, paramCount: npar))
+
+        case "PORT":
+            guard args.count == 4, PedalProtocol.isValidName(args[0]), !args[1].isEmpty else {
+                return bad("PORT needs <type> <name> <a|c> <in|out>")
+            }
+            let kind: PortSpec.Kind
+            switch args[2] {
+            case "a": kind = .audio
+            case "c": kind = .control
+            default: return bad("PORT kind must be a or c")
+            }
+            guard let dir = PortSpec.Direction(rawValue: String(args[3])) else { return bad("PORT direction must be in or out") }
+            return .reply(.port(type: String(args[0]), port: PortSpec(name: String(args[1]), kind: kind, direction: dir)))
+
+        case "PPAR":
+            guard args.count == 6, PedalProtocol.isValidName(args[0]), !args[1].isEmpty, isUnit(args[2]) else {
+                return bad("PPAR needs <type> <name> <unit> <min> <max> <default>")
+            }
+            guard let lo = Double(args[3]), let hi = Double(args[4]), let d = Double(args[5]) else {
+                return bad("PPAR min/max/default must be numbers")
+            }
+            return .reply(.primParam(type: String(args[0]),
+                                     param: PrimParamSpec(name: String(args[1]), unit: String(args[2]), min: lo, max: hi, defaultValue: d)))
+
+        case "PENUM":
+            guard args.count == 3, PedalProtocol.isValidName(args[0]), !args[1].isEmpty else {
+                return bad("PENUM needs <type> <name> <v1,v2,…>")
+            }
+            let values = args[2].split(separator: ",").map { String($0) }
+            guard !values.isEmpty else { return bad("PENUM needs at least one value") }
+            return .reply(.primEnum(type: String(args[0]), name: String(args[1]), values: values))
 
         case "BUDGET":
             guard args.count == 1, let units = Int(args[0]), units >= 0 else { return bad("BUDGET needs <units>") }
@@ -162,13 +197,13 @@ public enum LineParser {
             guard let id = Int(args[0]), id >= 0, let bytes = Int(args[1]), bytes >= 0 else {
                 return bad("GRAPH id/bytes must be non-negative integers")
             }
-            guard UInt32(args[2], radix: 16) != nil else { return bad("GRAPH crc32 must be hex") }
-            return .reply(.graphInfo(GraphInfo(id: id, bytes: bytes, crc32: String(args[2]))))
+            let info = GraphInfo(id: id, bytes: bytes, crc32: String(args[2]))
+            guard info.crcValue != nil else { return bad("GRAPH crc32 must be hex") }
+            return .reply(.graphInfo(info))
 
         case "ERR":
             guard let code = args.first else { return bad("ERR needs <code>") }
-            // Text is "the rest of the line"; joining with single spaces matches how the
-            // firmware is told to format it.
+            // The firmware sends one hyphenated token; join defensively anyway.
             let text = args.dropFirst().joined(separator: " ")
             return .reply(.error(code: String(code), text: text))
 
@@ -251,5 +286,10 @@ public enum LineParser {
             out.append(m)
         }
         return out
+    }
+
+    /// Units are short printable tokens: `%`, `none`, `ms`, `Hz`, `dB` are all normal.
+    static func isUnit(_ s: Substring) -> Bool {
+        !s.isEmpty && s.utf8.count <= 8 && s.utf8.allSatisfy { $0 > 0x20 && $0 < 0x7F }
     }
 }

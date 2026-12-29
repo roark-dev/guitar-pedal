@@ -69,7 +69,7 @@ public enum SessionError: Error, Equatable, Sendable, LocalizedError {
         switch self {
         case .notConnected: return "Not connected to a pedal"
         case .timeout(let c): return "No reply to \(c.line)"
-        case .pedalError(let code, let text): return text.isEmpty ? "Pedal says \(code)" : "Pedal says \(code): \(text)"
+        case .pedalError(let code, let text): return PedalErrorText.explain(code: code, text: text)
         case .transport(let why): return why
         case .incompatibleFirmware(let found, let major):
             return "Pedal firmware \(found) speaks a different protocol (app needs \(major).x)"
@@ -93,6 +93,52 @@ public enum HandshakeStatus: Equatable, Sendable {
         switch self {
         case .complete, .degraded, .incompatible: return true
         case .idle, .running: return false
+        }
+    }
+}
+
+/// Plain-language versions of the firmware's `ERR <CODE> <one-token-reason>` lines
+/// (the exact texts are fixed by protocol/vectors.json). Unknown reasons fall back to
+/// the raw line so nothing is hidden; the Console always has the original.
+public enum PedalErrorText {
+    public static func explain(code: String, text: String) -> String {
+        let raw = text.isEmpty ? "Pedal says \(code)" : "Pedal says \(code): \(text)"
+        switch (code, text) {
+        case ("BUSY", "slot-switching"):
+            return "The pedal is still switching that slot's effect — try again in a moment."
+        case ("BUSY", "effect-loaded-in-a-slot"):
+            return "That custom effect is loaded in a slot. Empty the slot (or load another effect) first."
+        case ("NOFX", _):
+            return "The pedal has no effect with that id. Refresh the effect list."
+        case ("NOSLOT", _):
+            return "Slot must be A or B."
+        case ("NOPARAM", _):
+            return "The effect in that slot has no such parameter. The knob keeps its previous assignment."
+        case ("BADARG", "tempo-must-be-100-2000-ms"):
+            return "Tempo must be between 100 and 2000 ms (30–600 BPM)."
+        case ("BADARG", "bypass-forced-off-in-AB-mode"):
+            return "Bypass is not available in A/B footswitch mode."
+        case ("BADARG", "knob-must-be-1-to-4"):
+            return "Knob number must be 1–4."
+        case ("BADARG", "id-must-be-100-115"):
+            return "Custom effect ids are 100–115 (115 is the scratch slot)."
+        case ("BADARG", "crc-mismatch"):
+            return "Upload failed: the pedal's checksum does not match. Try again."
+        case ("BADARG", "length-mismatch"):
+            return "Upload failed: the pedal received fewer bytes than announced. Try again."
+        case ("BADARG", "more-data-than-declared"), ("BADARG", "chunk-longer-than-48"),
+             ("BADARG", "bad-base64"), ("BADARG", "bad-crc32-hex"), ("BADARG", "bytes-must-be-2-4096"):
+            return "Upload rejected by the pedal (\(text)). This is an app bug — please report it with the Console transcript."
+        case ("BADARG", "no-upload-in-progress"):
+            return "The pedal has no upload in progress (it may have timed out). Start again."
+        case ("BADCMD", "line-too-long"):
+            return "The pedal refused a line longer than 64 bytes."
+        case ("BADCMD", _):
+            return "The pedal does not know that command (firmware older than the app?)."
+        case ("GRAPH", _):
+            return "The pedal rejected the effect graph: \(GraphIssue.describe(reason: text))."
+        default:
+            return raw
         }
     }
 }

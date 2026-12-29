@@ -35,6 +35,16 @@ public final class PedalSession {
     public private(set) var reconnectAttempt = 0
     public private(set) var reconnectScheduledAt: Date?
 
+    /// The user's saved knob maps per `(fxA, fxB)` pair (the app is the only map editor;
+    /// the firmware re-applies its default map after every `FX`, so the session re-sends
+    /// the saved one once the `EV MAP` burst has settled). Persisted by the app.
+    public var knobMapPresets: [String: [KnobMapping?]] = [:] {
+        didSet { onKnobMapPresetsChanged?(knobMapPresets) }
+    }
+    /// Called whenever a preset is saved or forgotten so the app can persist the table
+    /// (the session itself owns no files).
+    @ObservationIgnored public var onKnobMapPresetsChanged: (([String: [KnobMapping?]]) -> Void)?
+
     // MARK: Internals (not observed)
 
     @ObservationIgnored private let options: SessionOptions
@@ -258,6 +268,58 @@ public final class PedalSession {
         scheduleRefresh()
     }
 
+    // MARK: Knob map presets
+
+    /// Presets as stored in `AppSettings.knobMapPresets` (one `slot:param` / `-` token per knob).
+    public static func presetTokens(_ presets: [String: [KnobMapping?]]) -> [String: [String]] {
+        presets.mapValues { $0.map { KnobMapping.token(for: $0) } }
+    }
+
+    /// Inverse of `presetTokens`; malformed tokens become "unassigned" rather than failing.
+    public static func presets(fromTokens tokens: [String: [String]]) -> [String: [KnobMapping?]] {
+        tokens.mapValues { $0.map { KnobMapping.parse(Substring($0)) ?? nil } }
+    }
+
+    public var currentPresetKey: String {
+        AppSettings.presetKey(fxA: model.slot(.a).effectID, fxB: model.slot(.b).effectID)
+    }
+
+    /// The saved map for the effects currently loaded, if any.
+    public var currentPreset: [KnobMapping?]? { knobMapPresets[currentPresetKey] }
+
+    /// True when the pedal's map differs from the saved preset (or no preset exists).
+    public var currentMapIsSaved: Bool {
+        guard let preset = currentPreset else { return false }
+        return preset.map { KnobMapping.token(for: $0) } == model.knobMap.map { KnobMapping.token(for: $0) }
+    }
+
+    /// Remember the pedal's current map for this pair of effects.
+    public func saveCurrentMapAsPreset() {
+        knobMapPresets[currentPresetKey] = model.knobMap
+    }
+
+    public func forgetCurrentPreset() {
+        knobMapPresets[currentPresetKey] = nil
+    }
+
+    /// Send the saved map for the current pair, knob by knob, where it differs from
+    /// what the pedal reports. Called after every effect change and from the UI.
+    public func applyCurrentPreset() async {
+        guard let preset = currentPreset else { return }
+        for (i, wanted) in preset.enumerated() where i < model.knobCount {
+            let knob = i + 1
+            if KnobMapping.token(for: wanted) == KnobMapping.token(for: model.mapping(forKnob: knob)) { continue }
+            if Task.isCancelled { return }
+            if let m = wanted {
+                // A preset may point at a param the new effect does not have; the pedal
+                // answers NOPARAM and we move on rather than aborting the whole map.
+                _ = await run(.map(knob: knob, slot: m.slot, param: m.paramIndex))
+            } else {
+                _ = await run(.unmap(knob: knob))
+            }
+        }
+    }
+
     /// Re-read the live state (pull-to-refresh on Home).
     public func refresh() async {
         for command in [Command.currentEffects, .state, .knobs] {
@@ -266,7 +328,7 @@ public final class PedalSession {
         await loadMissingParams()
     }
 
-    /// `PRIMS` from the pedal; the bundled draft catalogue when the pedal cannot answer
+    /// `PRIMS` from the pedal; the bundled copy of primitives.json when the pedal cannot answer
     /// (simulator-less previews, old firmware).
     public func loadPrimitives() async -> PrimitiveCatalogue {
         if let cached = model.primitives { return cached }
@@ -535,6 +597,8 @@ public final class PedalSession {
         await loadMissingParams()
         if Task.isCancelled { return }
         _ = await run(.mapQuery)
+        if Task.isCancelled { return }
+        await applyCurrentPreset()
         if Task.isCancelled { return }
         _ = await run(.knobs)
     }

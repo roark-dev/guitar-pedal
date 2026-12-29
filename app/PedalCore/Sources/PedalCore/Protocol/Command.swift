@@ -11,7 +11,7 @@ public enum Command: Hashable, Sendable {
     /// `PARAMS <fxid>`
     case params(effectID: Int)
     /// `FX <slot> <fxid>` — load an effect into a slot; 0 empties it. The pedal re-applies
-    /// its default knob map and reports it with `EV MAP`.
+    /// its default knob map and reports it with four `EV MAP`s.
     case loadEffect(slot: Slot, id: Int)
     /// `FX?`
     case currentEffects
@@ -27,7 +27,7 @@ public enum Command: Hashable, Sendable {
     case setTempo(ms: Int)
     /// `MAP <knob> <slot> <paramidx>`
     case map(knob: Int, slot: Slot, param: Int)
-    /// `MAP <knob> -` — unassign. Not in the spec (ambiguity 2); the pedal may answer ERR.
+    /// `MAP <knob> -` — unassign (vectors.json convention).
     case unmap(knob: Int)
     /// `MAP?`
     case mapQuery
@@ -80,7 +80,7 @@ public enum Command: Hashable, Sendable {
         case .primitives: return "PRIMS"
         case .uploadBegin(let id, let name, let bytes): return "UPLOAD \(id) \(name) \(bytes)"
         case .uploadData(let chunk): return "DATA \(chunk)"
-        case .uploadCommit(let crc): return "COMMIT " + String(format: "%08x", crc)
+        case .uploadCommit(let crc): return "COMMIT " + CRC32.hex(crc)
         case .uploadAbort: return "UPLOAD ABORT"
         case .deleteGraph(let id): return "DEL \(id)"
         case .graphQuery(let id): return "GRAPH? \(id)"
@@ -107,7 +107,9 @@ public enum Command: Hashable, Sendable {
                 throw CommandError.invalidArgument("custom effect id must be 100-115")
             }
             guard PedalProtocol.isValidName(name) else { throw CommandError.invalidArgument("name must be [A-Za-z0-9_-]{1,16}") }
-            guard bytes > 0 else { throw CommandError.invalidArgument("bytes must be > 0") }
+            guard PedalProtocol.uploadBytesRange.contains(bytes) else {
+                throw CommandError.invalidArgument("graph must be \(PedalProtocol.uploadBytesRange.lowerBound)-\(PedalProtocol.uploadBytesRange.upperBound) bytes")
+            }
         case .uploadData(let chunk):
             guard !chunk.isEmpty, chunk.count <= PedalProtocol.uploadChunkChars else {
                 throw CommandError.invalidArgument("DATA chunk must be 1-\(PedalProtocol.uploadChunkChars) chars")
@@ -150,8 +152,8 @@ public enum Command: Hashable, Sendable {
         case .ping: return .single(keywords: ["PONG"])
         case .version: return .single(keywords: ["VER"])
         case .effectList: return .multi(itemKeywords: ["FXL"])
-        case .params: return .multi(itemKeywords: ["PRM"])
-        case .primitives: return .multi(itemKeywords: ["PRIM", "BUDGET"])
+        case .params: return .multi(itemKeywords: ["PRM", "PRV"])
+        case .primitives: return .multi(itemKeywords: ["PRIM", "PORT", "PPAR", "PENUM", "BUDGET"])
         case .loadEffect, .setOn, .setBypass, .setSwitchMode, .setTempo, .map, .unmap,
              .uploadBegin, .uploadData, .uploadCommit, .uploadAbort, .deleteGraph:
             return .single(keywords: ["OK"])
@@ -172,6 +174,7 @@ public enum Command: Hashable, Sendable {
         switch self {
         case .uploadCommit: return 6.0
         case .deleteGraph: return 4.0
+        case .primitives: return 8.0   // ~80 lines
         default:
             switch expectation {
             case .multi: return 4.0

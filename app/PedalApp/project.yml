@@ -1,7 +1,17 @@
-# XcodeGen spec for the BTPedal app. On the Mac:
+# XcodeGen spec for the BTPedal app (XcodeGen 2.49+, Xcode 26.x).
+#
 #   brew install xcodegen
-#   cd app/PedalApp && xcodegen generate && open BTPedal.xcodeproj
-# Two app targets share every SwiftUI file in Shared/; PedalCore is a local package.
+#   make xcode              # = cd PedalApp && xcodegen generate && open BTPedal.xcodeproj
+#
+# Sources are Xcode 16 "synchronized folders" (type: syncedFolder): the project mirrors
+# the folders on disk, so xcodegen runs ONCE and new files added later in Xcode or in the
+# editor are picked up without regenerating. BTPedal.xcodeproj is generated output and is
+# not committed.
+#
+# Two app targets (iOS, macOS) share every SwiftUI file in Shared/; PedalCore is a local
+# Swift package with the unit tests (`make test` = `swift test --package-path PedalCore`).
+# The macOS app is first-class: it is the quickest way to test real Bluetooth from the Mac
+# without provisioning an iPhone.
 name: BTPedal
 options:
   bundleIdPrefix: dev.btpedal          # change to your own reverse-DNS prefix before signing
@@ -9,6 +19,7 @@ options:
     iOS: "17.0"
     macOS: "14.0"
   xcodeVersion: "26.0"
+  projectFormat: xcode16_0             # required for syncedFolder sources
   createIntermediateGroups: true
   generateEmptyDirectories: true
 
@@ -19,7 +30,8 @@ settings:
     DEVELOPMENT_TEAM: ""                    # set in Xcode → Signing & Capabilities, or here
     CODE_SIGN_STYLE: Automatic
     ENABLE_USER_SCRIPT_SANDBOXING: YES
-    # Set to "BTPEDAL_NO_FM" if FoundationModelsBackend.swift does not compile with your SDK.
+    # Add "BTPEDAL_NO_FM" here if FoundationModelsBackend.swift does not compile with your SDK
+    # (the app then falls back to the offline FakeBackend for the composer).
     SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited)"
 
 packages:
@@ -32,7 +44,9 @@ targets:
     platform: iOS
     sources:
       - path: Shared
+        type: syncedFolder
       - path: Resources
+        type: syncedFolder
     dependencies:
       - package: PedalCore
     info:
@@ -72,7 +86,9 @@ targets:
     platform: macOS
     sources:
       - path: Shared
+        type: syncedFolder
       - path: Resources
+        type: syncedFolder
     dependencies:
       - package: PedalCore
     info:
@@ -82,7 +98,12 @@ targets:
         CFBundleShortVersionString: "0.1.0"
         CFBundleVersion: "1"
         LSMinimumSystemVersion: "14.0"
+        LSApplicationCategoryType: public.app-category.music
         NSBluetoothAlwaysUsageDescription: "BTPedal talks to your guitar pedal over Bluetooth to show its knobs and choose effects."
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Pedal effect graph
+            LSHandlerRank: Owner
+            LSItemContentTypes: [public.json]
     entitlements:
       path: macOS/BTPedal.entitlements
       properties:
@@ -96,6 +117,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: dev.btpedal.mac
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ENABLE_HARDENED_RUNTIME: YES
+        COMBINE_HIDPI_IMAGES: YES
 
 schemes:
   BTPedal-iOS:
@@ -104,9 +126,19 @@ schemes:
         BTPedal-iOS: all
     run:
       config: Debug
+    test:
+      config: Debug
+      gatherCoverageData: true
+      targets:
+        - package: PedalCore/PedalCoreTests
   BTPedal-macOS:
     build:
       targets:
         BTPedal-macOS: all
     run:
       config: Debug
+    test:
+      config: Debug
+      gatherCoverageData: true
+      targets:
+        - package: PedalCore/PedalCoreTests

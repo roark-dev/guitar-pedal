@@ -1,12 +1,13 @@
 import Foundation
 
-/// One effect slot as the app sees it.
+/// One effect slot as the app sees it. `isOn` is independent of whether an effect is
+/// loaded (the factory state has an empty slot B that is "on").
 public struct SlotState: Hashable, Sendable {
     /// 0 = empty (`None`).
     public var effectID: Int = PedalProtocol.noEffectID
-    public var isOn = false
+    public var isOn = true
 
-    public init(effectID: Int = PedalProtocol.noEffectID, isOn: Bool = false) {
+    public init(effectID: Int = PedalProtocol.noEffectID, isOn: Bool = true) {
         self.effectID = effectID
         self.isOn = isOn
     }
@@ -19,22 +20,24 @@ public struct KnobReadout: Hashable, Sendable, Identifiable {
     /// 1-based physical knob number.
     public let number: Int
     public let mapping: KnobMapping?
-    /// Parameter name, or nil when unassigned / unknown.
-    public let paramName: String?
-    public let unit: String?
+    /// The parameter this knob drives, when its list has been fetched.
+    public let param: ParamInfo?
     /// 0…1000 as reported by the pedal.
     public let value: Int
 
     public var id: Int { number }
     public var isAssigned: Bool { mapping != nil }
+    public var paramName: String? { param?.name }
+    public var unit: String? { param?.hasUnit == true ? param?.unit : nil }
     public var fraction: Double { Double(value) / 1000.0 }
-    /// "51%" — the app does not know the parameter's real range, so percent of travel
-    /// is the honest display (see README "Why no real units").
+    /// "51%" — percent of travel, always available.
     public var percentText: String { "\(Int((fraction * 100).rounded()))%" }
+    /// "350 ms" / "Square" when the firmware sent a range; otherwise the percent.
+    public var valueText: String { param?.displayValue(forKnob: value) ?? percentText }
     /// "A Time", "B Mix", "Unassigned" — or "A ?3" when the param list is not loaded yet.
     public var label: String {
         guard let mapping else { return "Unassigned" }
-        return "\(mapping.slot.letter) \(paramName ?? "?\(mapping.paramIndex)")"
+        return "\(mapping.slot.letter) \(param?.name ?? "?\(mapping.paramIndex)")"
     }
 }
 
@@ -50,7 +53,7 @@ public struct PedalModel: Equatable, Sendable {
     public var effects: [EffectSummary] = []
     /// Parameters per effect id, filled lazily by `PARAMS <fxid>`.
     public var paramsByEffect: [Int: [ParamInfo]] = [:]
-    /// Primitive catalogue from `PRIMS`; nil until asked (the bundled draft is used then).
+    /// Primitive catalogue from `PRIMS`; nil until asked (the bundled copy is used then).
     public var primitives: PrimitiveCatalogue?
 
     // MARK: Live state
@@ -61,14 +64,13 @@ public struct PedalModel: Equatable, Sendable {
     public var switchMode: FootswitchMode = .bypassTap
     /// 0 = no tempo set.
     public var tempoMS = 0
-    /// 3 or 4. Derived from the number of entries in `MAPS` (the only unambiguous
-    /// source — see STATUS.md ambiguity 4).
+    /// 4 on Ben's build; taken from the number of `MAPS` entries so 3 still works.
     public var knobCount: Int = PedalProtocol.defaultKnobCount
     /// Index 0 = knob 1. nil = unassigned.
     public var knobMap: [KnobMapping?] = Array(repeating: nil, count: PedalProtocol.defaultKnobCount)
     /// Index 0 = knob 1. 0…1000.
     public var knobValues: [Int] = Array(repeating: 0, count: PedalProtocol.defaultKnobCount)
-    /// Expression pedal 0…1000 if the firmware reports one.
+    /// Expression pedal 0…1000 (`KN` carries it after the knob values).
     public var expression: Int?
 
     // MARK: Versions / link
@@ -120,8 +122,7 @@ public struct PedalModel: Equatable, Sendable {
     public var knobs: [KnobReadout] {
         (1...knobCount).map { k in
             let m = mapping(forKnob: k)
-            let p = m.flatMap(param(for:))
-            return KnobReadout(number: k, mapping: m, paramName: p?.name, unit: p?.unit, value: value(forKnob: k))
+            return KnobReadout(number: k, mapping: m, param: m.flatMap(param(for:)), value: value(forKnob: k))
         }
     }
 
@@ -151,10 +152,10 @@ public struct PedalModel: Equatable, Sendable {
         versions.first(where: { $0.board == board }).flatMap { Semver($0.semver) }
     }
 
-    /// nil = unknown (no VER yet); false = refuse to pair.
+    /// nil = unknown (no VER yet); false = refuse to pair (firmware newer than the app).
     public var isProtocolCompatible: Bool? {
         guard let v = seed3Version else { return nil }
-        return v.major == PedalProtocol.supportedMajor
+        return PedalProtocol.isCompatible(seed3Major: v.major)
     }
 
     // MARK: Apply — events
@@ -162,7 +163,7 @@ public struct PedalModel: Equatable, Sendable {
     public mutating func apply(_ event: Event) {
         switch event {
         case .effectChanged(let slot, let id):
-            setEffect(id, in: slot)
+            slots[slot.rawValue].effectID = id
         case .slotOn(let slot, let on):
             slots[slot.rawValue].isOn = on
         case .bypass(let on):
@@ -201,8 +202,8 @@ public struct PedalModel: Equatable, Sendable {
         case .ok(let args):
             applyOK(args: args, for: command)
         case .currentEffects(let a, let b):
-            setEffect(a, in: .a)
-            setEffect(b, in: .b)
+            slots[Slot.a.rawValue].effectID = a
+            slots[Slot.b.rawValue].effectID = b
         case .maps(let map):
             applyMaps(map)
         case .state(let s):
@@ -223,8 +224,8 @@ public struct PedalModel: Equatable, Sendable {
         switch line {
         case .version(let entries): versions = entries
         case .currentEffects(let a, let b):
-            setEffect(a, in: .a)
-            setEffect(b, in: .b)
+            slots[Slot.a.rawValue].effectID = a
+            slots[Slot.b.rawValue].effectID = b
         case .maps(let map): applyMaps(map)
         case .state(let s): applyState(s)
         case .knobs(let values): applyKnobs(values)
@@ -232,17 +233,12 @@ public struct PedalModel: Equatable, Sendable {
         case .esp(let version, let rssi):
             espVersion = version
             espRSSI = rssi
-        case .pong, .effectListItem, .paramItem, .end, .ok, .error, .unknown, .primitive, .budget, .graphInfo:
+        default:
             break
         }
     }
 
     // MARK: Private
-
-    private mutating func setEffect(_ id: Int, in slot: Slot) {
-        slots[slot.rawValue].effectID = id
-        if id == PedalProtocol.noEffectID { slots[slot.rawValue].isOn = false }
-    }
 
     private mutating func setSwitchMode(_ mode: FootswitchMode) {
         switchMode = mode
@@ -256,12 +252,7 @@ public struct PedalModel: Equatable, Sendable {
             // `OK FX <slot> <fxid>` echoes both; trust the echo if it parses.
             var id = requested
             if args.count >= 3, args[0] == "FX", let echoed = Int(args[2]) { id = echoed }
-            setEffect(id, in: slot)
-            if id != PedalProtocol.noEffectID, !slots[slot.rawValue].isOn {
-                // Assumption 5 in STATUS.md: loading into a slot switches it on. The
-                // pedal's EV ON / STATE? corrects us if not.
-                slots[slot.rawValue].isOn = true
-            }
+            slots[slot.rawValue].effectID = id
         case .setOn(let slot, let on):
             slots[slot.rawValue].isOn = on
         case .setBypass(let on):
@@ -290,10 +281,8 @@ public struct PedalModel: Equatable, Sendable {
     }
 
     private mutating func applyState(_ s: StateSnapshot) {
-        setEffect(s.effectA, in: .a)
-        setEffect(s.effectB, in: .b)
-        slots[Slot.a.rawValue].isOn = s.onA
-        slots[Slot.b.rawValue].isOn = s.onB
+        slots[Slot.a.rawValue] = SlotState(effectID: s.effectA, isOn: s.onA)
+        slots[Slot.b.rawValue] = SlotState(effectID: s.effectB, isOn: s.onB)
         bypass = s.bypass
         setSwitchMode(s.switchMode)
         tempoMS = s.tempoMS
@@ -302,9 +291,8 @@ public struct PedalModel: Equatable, Sendable {
     }
 
     private mutating func applyKnobs(_ values: [Int]) {
-        // Interpretation rule (STATUS.md ambiguity 4): the first `knobCount` values are
-        // knobs; one extra value is the expression pedal; five values always mean four
-        // knobs plus expression.
+        // The firmware sends the knob values then the expression value (five numbers on
+        // a four-knob build). With fewer values than knobs, the rest are left alone.
         var vals = values
         if vals.count == 5 { ensureKnobCount(atLeast: 4) }
         let n = min(knobCount, vals.count)

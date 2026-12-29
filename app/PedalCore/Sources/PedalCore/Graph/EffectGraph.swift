@@ -1,8 +1,7 @@
 import Foundation
 
 /// A custom effect: a small signal graph of firmware primitives (EFFECT_GRAPH.md).
-/// This is the on-disk format, the AI composer's output format and — minus the
-/// app-only fields — the upload format.
+/// This is the on-disk format, the AI composer's output format and the upload format.
 public struct EffectGraph: Codable, Hashable, Sendable, Identifiable {
 
     /// A node parameter value: numbers for ranges, strings for enum choices.
@@ -64,6 +63,14 @@ public struct EffectGraph: Codable, Hashable, Sendable, Identifiable {
             type = try c.decode(String.self, forKey: .type)
             params = try c.decodeIfPresent([String: ParamValue].self, forKey: .params) ?? [:]
         }
+
+        public func encode(to encoder: Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(id, forKey: .id)
+            try c.encode(type, forKey: .type)
+            // Always written (possibly empty) so the firmware never sees a missing key.
+            try c.encode(params, forKey: .params)
+        }
     }
 
     public struct Connection: Codable, Hashable, Sendable {
@@ -78,8 +85,10 @@ public struct EffectGraph: Codable, Hashable, Sendable, Identifiable {
         }
     }
 
+    /// `enum` is the firmware extension: the exposed param selects one of `values`.
     public enum Curve: String, Codable, Hashable, Sendable, CaseIterable {
         case lin, log, exp
+        case `enum`
     }
 
     public struct Target: Codable, Hashable, Sendable {
@@ -105,11 +114,13 @@ public struct EffectGraph: Codable, Hashable, Sendable, Identifiable {
         public var curve: Curve
         public var defaultValue: Double
         public var targets: [Target]
+        /// Labels for `curve == .enum` (value = index).
+        public var values: [String]?
 
         public var id: String { name }
 
         public init(name: String, unit: String, min: Double, max: Double, curve: Curve = .lin,
-                    defaultValue: Double, targets: [Target]) {
+                    defaultValue: Double, targets: [Target], values: [String]? = nil) {
             self.name = name
             self.unit = unit
             self.min = min
@@ -117,27 +128,29 @@ public struct EffectGraph: Codable, Hashable, Sendable, Identifiable {
             self.curve = curve
             self.defaultValue = defaultValue
             self.targets = targets
+            self.values = values
         }
 
         enum CodingKeys: String, CodingKey {
-            case name, unit, min, max, curve, targets
+            case name, unit, min, max, curve, targets, values
             case defaultValue = "default"
         }
 
         public init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             name = try c.decode(String.self, forKey: .name)
-            unit = try c.decodeIfPresent(String.self, forKey: .unit) ?? "-"
+            unit = try c.decodeIfPresent(String.self, forKey: .unit) ?? "none"
             min = try c.decode(Double.self, forKey: .min)
             max = try c.decode(Double.self, forKey: .max)
             curve = try c.decodeIfPresent(Curve.self, forKey: .curve) ?? .lin
             defaultValue = try c.decodeIfPresent(Double.self, forKey: .defaultValue) ?? min
             targets = try c.decodeIfPresent([Target].self, forKey: .targets) ?? []
+            values = try c.decodeIfPresent([String].self, forKey: .values)
         }
     }
 
     public struct TempoBinding: Codable, Hashable, Sendable {
-        /// Name of the exposed param tap tempo drives.
+        /// Name of the exposed param tap tempo drives (unit must be ms or Hz).
         public var param: String
         public var divisions: [Double]
 
@@ -253,37 +266,17 @@ public struct EffectGraph: Codable, Hashable, Sendable, Identifiable {
         try decoder().decode(EffectGraph.self, from: data)
     }
 
-    /// What goes to the pedal: compact JSON, sorted keys, without the app-only fields
-    /// (title, notes, created). `UPLOAD … <bytes>` and the CRC are computed over this.
+    /// What goes to the pedal: the complete graph as compact JSON (sorted keys, no
+    /// whitespace). `UPLOAD … <bytes>` and the CRC are computed over exactly these bytes;
+    /// `GRAPH?` lets the app compare them later.
     public func wireData() throws -> Data {
         let e = JSONEncoder()
         e.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-        return try e.encode(WireGraph(self))
+        return try e.encode(self)
     }
 
     public func wireCRC32() throws -> UInt32 {
         CRC32.checksum(try wireData())
-    }
-
-    /// The upload projection of a graph.
-    public struct WireGraph: Encodable {
-        let schema: Int
-        let id: String
-        let name: String
-        let nodes: [Node]
-        let connections: [Connection]
-        let params: [ExposedParam]
-        let tempo: TempoBinding?
-
-        init(_ g: EffectGraph) {
-            schema = g.schema
-            id = g.id.uuidString.lowercased()
-            name = g.name
-            nodes = g.nodes
-            connections = g.connections
-            params = g.params
-            tempo = g.tempo
-        }
     }
 }
 
@@ -312,7 +305,6 @@ public struct GraphDiff: Hashable, Sendable {
 
     public init(from old: EffectGraph, to new: EffectGraph) {
         var out: [Change] = []
-        // Nodes and their params.
         let oldNodes = Dictionary(old.nodes.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         let newNodes = Dictionary(new.nodes.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         for id in Set(oldNodes.keys).union(newNodes.keys).sorted() {
@@ -332,12 +324,10 @@ public struct GraphDiff: Hashable, Sendable {
                 break
             }
         }
-        // Connections.
         let oldC = Set(old.connections.map { "\($0.from) → \($0.to)" })
         let newC = Set(new.connections.map { "\($0.from) → \($0.to)" })
         for c in oldC.subtracting(newC).sorted() { out.append(Change(path: "connection", before: c, after: nil)) }
         for c in newC.subtracting(oldC).sorted() { out.append(Change(path: "connection", before: nil, after: c)) }
-        // Exposed params.
         let oldP = Dictionary(old.params.map { ($0.name, $0) }, uniquingKeysWith: { a, _ in a })
         let newP = Dictionary(new.params.map { ($0.name, $0) }, uniquingKeysWith: { a, _ in a })
         for name in Set(oldP.keys).union(newP.keys).sorted() {

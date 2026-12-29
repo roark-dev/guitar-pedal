@@ -20,14 +20,21 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var composerBackend = "auto"
     /// Which slot "Try on pedal" loads into.
     public var composerSlot = Slot.b
+    /// The user's saved knob maps, keyed by `"<fxA>-<fxB>"`, four `slot:param` / `-`
+    /// tokens each. Re-sent after every `FX` because the firmware always re-applies its
+    /// default map (vectors.json conventions); the app is the only map editor.
+    public var knobMapPresets: [String: [String]] = [:]
 
     public init() {}
+
+    /// Preset key for a pair of effect ids.
+    public static func presetKey(fxA: Int, fxB: Int) -> String { "\(fxA)-\(fxB)" }
 
     // Tolerant decoding: a missing key keeps its default, so adding settings later never
     // throws away the file.
     enum CodingKeys: String, CodingKey {
         case useSimulator, lastDeviceID, lastDeviceName, reconnectPolicy, espPolling, useICloud,
-             showAllDevices, composerBackend, composerSlot
+             showAllDevices, composerBackend, composerSlot, knobMapPresets
     }
 
     public init(from decoder: Decoder) throws {
@@ -42,6 +49,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         showAllDevices = try c.decodeIfPresent(Bool.self, forKey: .showAllDevices) ?? d.showAllDevices
         composerBackend = try c.decodeIfPresent(String.self, forKey: .composerBackend) ?? d.composerBackend
         composerSlot = try c.decodeIfPresent(Slot.self, forKey: .composerSlot) ?? d.composerSlot
+        knobMapPresets = try c.decodeIfPresent([String: [String]].self, forKey: .knobMapPresets) ?? [:]
     }
 }
 

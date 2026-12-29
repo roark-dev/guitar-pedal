@@ -63,12 +63,8 @@ public struct ReplyCollector: Sendable {
         case .unknown(let k, let a): return .unknown(keyword: k, args: a)
         // These only make sense inside a multi-line reply; reaching here means the
         // expectation table and the parser disagree. Surface rather than crash.
-        case .effectListItem(let e):
-            return .unknown(keyword: "FXL", args: [String(e.id), e.name, String(e.paramCount), e.usesTempo ? "1" : "0"])
-        case .paramItem(let p): return .unknown(keyword: "PRM", args: [String(p.index), p.name, p.unit])
-        case .primitive(let p): return .unknown(keyword: "PRIM", args: [p.type, String(p.cost)])
-        case .budget(let b): return .unknown(keyword: "BUDGET", args: [String(b)])
-        case .end: return .unknown(keyword: "END", args: [])
+        case .effectListItem, .paramItem, .paramValue, .prim, .port, .primParam, .primEnum, .budget, .end:
+            return .unknown(keyword: line.keyword, args: [])
         }
     }
 
@@ -79,19 +75,53 @@ public struct ReplyCollector: Sendable {
                 if case .effectListItem(let e) = line { return e }
                 return nil
             })
+
         case .params:
-            return .params(items.compactMap { line in
-                if case .paramItem(let p) = line { return p }
-                return nil
-            })
+            // PRM rows in order; PRV rows attach labels to the parameter they name.
+            var params: [ParamInfo] = []
+            for line in items {
+                switch line {
+                case .paramItem(let p):
+                    params.append(p)
+                case .paramValue(let idx, let value, let label):
+                    if let i = params.firstIndex(where: { $0.index == idx }) {
+                        var values = params[i].values ?? []
+                        while values.count <= value { values.append("") }
+                        values[value] = label
+                        params[i].values = values
+                    }
+                default:
+                    break
+                }
+            }
+            return .params(params)
+
         case .primitives:
             var prims: [PrimitiveSpec] = []
             var budget = 0
+            func index(of type: String) -> Int? { prims.firstIndex(where: { $0.type == type }) }
             for line in items {
-                if case .primitive(let p) = line { prims.append(p) }
-                if case .budget(let b) = line { budget = b }
+                switch line {
+                case .prim(let type, let cost, _, _):
+                    if index(of: type) == nil { prims.append(PrimitiveSpec(type: type, cost: cost, ports: [], params: [])) }
+                case .port(let type, let port):
+                    if let i = index(of: type) { prims[i].ports.append(port) }
+                case .primParam(let type, let param):
+                    if let i = index(of: type) { prims[i].params.append(param) }
+                case .primEnum(let type, let name, let values):
+                    if let i = index(of: type), let j = prims[i].params.firstIndex(where: { $0.name == name }) {
+                        let p = prims[i].params[j]
+                        prims[i].params[j] = PrimParamSpec(name: p.name, unit: p.unit, min: p.min, max: p.max,
+                                                           defaultValue: p.defaultValue, values: values)
+                    }
+                case .budget(let b):
+                    budget = b
+                default:
+                    break
+                }
             }
-            return .primitives(PrimitiveCatalogue(lines: prims, budget: budget))
+            return .primitives(PrimitiveCatalogue(budget: budget, primitives: prims))
+
         default:
             return .unknown(keyword: "END", args: [])
         }

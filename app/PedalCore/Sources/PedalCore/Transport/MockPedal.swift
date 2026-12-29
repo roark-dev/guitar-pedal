@@ -1,11 +1,12 @@
 import Foundation
 
-/// A simulated pedal: the firmware's command handler as a pure value type.
+/// The simulated Seed3: the firmware's command handler as a pure value type, reproducing
+/// `protocol/vectors.json` byte for byte (every ERR text included). No timers or I/O
+/// live here, so the same code backs `MockTransport`, the conformance tests and the
+/// Python mirror in `tools/refcodec.py`.
 ///
-/// `handle(line:)` returns the lines the pedal would send back (replies *and* the
-/// events a command triggers), without terminators. No timers or I/O live here, so the
-/// same code backs `MockTransport`, the conformance tests and the Python reference in
-/// `tools/refcodec.py` (which mirrors this file).
+/// The ESP32 bridge is a separate type (`MockBridge`): the vectors' request section is
+/// the UART side (so `ESP?` is unknown here and `VER` has no esp32 pair).
 public struct MockPedal: Equatable, Sendable {
 
     /// A custom effect stored in the simulated flash.
@@ -22,54 +23,36 @@ public struct MockPedal: Equatable, Sendable {
         public var id: Int
         public var name: String
         public var declaredBytes: Int
-        public var base64 = ""
+        public var data = Data()
     }
 
+    /// Vectors' `factory_state`: Delay in A, nothing in B, both slots on, not bypassed,
+    /// BYPASS_TAP, no tempo, knobs centred, default map.
     public struct State: Equatable, Sendable {
-        public var slots: [SlotState]
-        public var bypass: Bool
-        public var switchMode: FootswitchMode
-        public var tempoMS: Int
-        public var knobCount: Int
-        public var map: [KnobMapping?]
-        public var knobs: [Int]
-        public var expression: Int?
-        public var espRSSI: Int
+        public var slots: [SlotState] = [SlotState(effectID: 1, isOn: true), SlotState(effectID: 0, isOn: true)]
+        public var bypass = false
+        public var switchMode: FootswitchMode = .bypassTap
+        public var tempoMS = 0
+        public var knobs: [Int] = [500, 500, 500, 500]
+        public var expression = 0
+        public var map: [KnobMapping?] = [KnobMapping(slot: .a, paramIndex: 0), KnobMapping(slot: .a, paramIndex: 1),
+                                          KnobMapping(slot: .a, paramIndex: 2), KnobMapping(slot: .a, paramIndex: 3)]
         public var graphs: [Int: StoredGraph] = [:]
         public var upload: Upload?
+        /// Slots whose last `FX` has not been "swapped by the audio thread" yet: a second
+        /// `FX` to the same slot answers `ERR BUSY slot-switching` (vectors). Cleared by
+        /// any other command, or by `settle()`.
+        public var pendingSwap: Set<Int> = []
 
-        /// The vectors' fixture: Delay in A (on), B empty, four knobs mid-travel,
-        /// default map applied.
-        public static let fixture = State(
-            slots: [SlotState(effectID: 1, isOn: true), SlotState()],
-            bypass: false, switchMode: .bypassTap, tempoMS: 0, knobCount: 4,
-            map: [KnobMapping(slot: .a, paramIndex: 0), KnobMapping(slot: .a, paramIndex: 1),
-                  KnobMapping(slot: .a, paramIndex: 2), KnobMapping(slot: .a, paramIndex: 3)],
-            knobs: [500, 300, 700, 250], expression: nil, espRSSI: -62
-        )
-
-        public init(slots: [SlotState], bypass: Bool, switchMode: FootswitchMode, tempoMS: Int,
-                    knobCount: Int, map: [KnobMapping?], knobs: [Int], expression: Int?, espRSSI: Int) {
-            self.slots = slots
-            self.bypass = bypass
-            self.switchMode = switchMode
-            self.tempoMS = tempoMS
-            self.knobCount = knobCount
-            self.map = map
-            self.knobs = knobs
-            self.expression = expression
-            self.espRSSI = espRSSI
-        }
+        public init() {}
     }
 
     public struct Options: Equatable, Sendable {
-        /// Append the expression value to `KN` replies.
-        public var reportsExpression = false
-        /// Answer everything (except `ESP?`, which the bridge answers) with `ERR BUSY`.
-        public var busy = false
-        /// Emulate a pedal that is *not there*: Seed3 commands get no answer at all,
-        /// only `ESP?` works. This is exactly what testing against the bare ESP32 looks like.
+        /// Emulate a pedal that is *not there*: no command gets an answer. This is what
+        /// testing against the bare ESP32 bridge looks like.
         public var seed3Absent = false
+        /// Answer everything with `ERR BUSY` (for error-path tests).
+        public var busy = false
 
         public init() {}
     }
@@ -78,21 +61,24 @@ public struct MockPedal: Equatable, Sendable {
     public var state: State
     public var options: Options
     public var seed3Version: String
-    public var esp32Version: String
     public var catalogue: PrimitiveCatalogue
+    private var inbound = LineAssembler()
 
     public init(effects: [EffectDefinition] = V1Effects.all,
-                state: State = .fixture,
+                state: State = State(),
                 options: Options = Options(),
                 seed3Version: String = V1Effects.seed3Version,
-                esp32Version: String = V1Effects.esp32Version,
-                catalogue: PrimitiveCatalogue = .compiledIn) {
+                catalogue: PrimitiveCatalogue = .bundled) {
         self.effects = effects
         self.state = state
         self.options = options
         self.seed3Version = seed3Version
-        self.esp32Version = esp32Version
         self.catalogue = catalogue
+    }
+
+    public static func == (a: MockPedal, b: MockPedal) -> Bool {
+        a.effects == b.effects && a.state == b.state && a.options == b.options
+            && a.seed3Version == b.seed3Version && a.catalogue == b.catalogue
     }
 
     // MARK: Lookups
@@ -119,19 +105,38 @@ public struct MockPedal: Equatable, Sendable {
         return params(ofEffect: id)?.count ?? 0
     }
 
-    /// Firmware default map (orchestrator decision): knobs 1–3 → slot A's first three
-    /// params, knob 4 → slot B's first param if B is loaded, else A's fourth. On a
-    /// 3-knob build knob 3 takes B's first param if B is loaded, else A's third.
+    /// Firmware default map (vectors.json conventions): one slot loaded → knobs 1..4 =
+    /// its params 0..3; both loaded → knobs 1..3 = A params 0..2, knob 4 = B param 0;
+    /// missing params stay `-`.
     public func defaultMap() -> [KnobMapping?] {
         let na = paramCount(in: .a), nb = paramCount(in: .b)
-        let n = state.knobCount
-        return (0..<n).map { k in
-            if k == n - 1 {
-                if nb > 0 { return KnobMapping(slot: .b, paramIndex: 0) }
-                return na > k ? KnobMapping(slot: .a, paramIndex: k) : nil
-            }
-            return na > k ? KnobMapping(slot: .a, paramIndex: k) : nil
+        if na > 0 && nb > 0 {
+            return (0..<3).map { na > $0 ? KnobMapping(slot: .a, paramIndex: $0) : nil } + [KnobMapping(slot: .b, paramIndex: 0)]
         }
+        if na > 0 { return (0..<4).map { na > $0 ? KnobMapping(slot: .a, paramIndex: $0) : nil } }
+        if nb > 0 { return (0..<4).map { nb > $0 ? KnobMapping(slot: .b, paramIndex: $0) : nil } }
+        return [nil, nil, nil, nil]
+    }
+
+    // MARK: Byte stream entry (what the UART sees)
+
+    /// Feed raw bytes; returns reply/event lines. Lines of 64+ characters are rejected
+    /// whole with `ERR BADCMD line-too-long` (framing vectors).
+    public mutating func feed(_ data: Data) -> [String] {
+        var out: [String] = []
+        for line in inbound.feed(data) {
+            if line.utf8.count + 1 > PedalProtocol.maxLineBytes {
+                out.append("ERR BADCMD line-too-long")
+            } else {
+                out += handle(line: line)
+            }
+        }
+        return out
+    }
+
+    /// Time passes: the audio thread has swapped any pending effect.
+    public mutating func settle() {
+        state.pendingSwap.removeAll()
     }
 
     // MARK: Command handling
@@ -139,31 +144,23 @@ public struct MockPedal: Equatable, Sendable {
     /// Handle one line from the phone. Returns reply + event lines, in order.
     public mutating func handle(line rawLine: String) -> [String] {
         var line = Substring(rawLine)
-        while let last = line.last, last == "\n" || last == "\r" { line = line.dropLast() }
+        while let last = line.last, last.isNewline { line = line.dropLast() }
         let tokens = line.split(separator: " ", omittingEmptySubsequences: true)
         guard let keyword = tokens.first else { return [] }
         let args = Array(tokens.dropFirst())
 
-        // The bridge answers ESP? itself, before anything reaches the Seed3.
-        if keyword == "ESP?" {
-            guard args.isEmpty else { return ["ERR BADARG ESP? takes no arguments"] }
-            return ["ESP \(esp32Version) \(state.espRSSI)"]
-        }
         if options.seed3Absent { return [] }
-        if options.busy { return ["ERR BUSY try again"] }
+        if options.busy { return ["ERR BUSY try-again"] }
+        if keyword != "FX" { state.pendingSwap.removeAll() }
 
         switch keyword {
         case "PING":
-            guard args.isEmpty else { return ["ERR BADARG PING takes no arguments"] }
             return ["PONG"]
 
         case "VER?":
-            guard args.isEmpty else { return ["ERR BADARG VER? takes no arguments"] }
-            // Seed3 says `VER seed3 x`; the bridge appends ` esp32 y` before forwarding.
-            return ["VER seed3 \(seed3Version) esp32 \(esp32Version)"]
+            return ["VER seed3 \(seed3Version)"]
 
         case "FXLIST":
-            guard args.isEmpty else { return ["ERR BADARG FXLIST takes no arguments"] }
             var out = effects.map { "FXL \($0.id) \($0.name) \($0.params.count) \($0.usesTempo ? 1 : 0)" }
             for id in state.graphs.keys.sorted() {
                 if let g = state.graphs[id] {
@@ -173,91 +170,86 @@ public struct MockPedal: Equatable, Sendable {
             return out + ["END"]
 
         case "PARAMS":
-            guard args.count == 1, let id = Int(args[0]) else { return ["ERR BADARG PARAMS needs <fxid>"] }
-            guard let list = params(ofEffect: id) else { return ["ERR NOFX no effect \(id)"] }
-            return list.map { "PRM \($0.index) \($0.name) \($0.unit)" } + ["END"]
+            guard args.count == 1, let id = Int(args[0]) else { return ["ERR BADARG expected-PARAMS-<fxid>"] }
+            guard let list = params(ofEffect: id) else { return ["ERR NOFX no-such-effect"] }
+            var out: [String] = []
+            for p in list {
+                let lo = PrimParamSpec.format(p.min ?? 0), hi = PrimParamSpec.format(p.max ?? 1)
+                out.append("PRM \(p.index) \(p.name) \(p.unit) \(lo) \(hi) \(p.curve ?? "lin")")
+                if p.curve == "enum", let values = p.values {
+                    for (i, label) in values.enumerated() { out.append("PRV \(p.index) \(i) \(label)") }
+                }
+            }
+            return out + ["END"]
 
         case "FX":
-            guard args.count == 2, let id = Int(args[1]) else { return ["ERR BADARG FX needs <slot> <fxid>"] }
-            guard let slot = Slot(token: args[0]) else { return ["ERR NOSLOT slot must be 0 or 1"] }
-            guard id == PedalProtocol.noEffectID || effectExists(id) else { return ["ERR NOFX no effect \(id)"] }
+            guard args.count == 2, Int(args[0]) != nil, let id = Int(args[1]) else {
+                return ["ERR BADARG expected-FX-<slot>-<fxid>"]
+            }
+            guard let slot = Slot(token: args[0]) else { return ["ERR NOSLOT slot-must-be-0-or-1"] }
+            guard id == PedalProtocol.noEffectID || effectExists(id) else { return ["ERR NOFX no-such-effect"] }
+            guard !state.pendingSwap.contains(slot.rawValue) else { return ["ERR BUSY slot-switching"] }
+            state.pendingSwap.insert(slot.rawValue)
             return ["OK FX \(slot.rawValue) \(id)"] + load(effectID: id, into: slot)
 
         case "FX?":
-            guard args.isEmpty else { return ["ERR BADARG FX? takes no arguments"] }
             return ["FX \(state.slots[0].effectID) \(state.slots[1].effectID)"]
 
         case "ON":
-            guard args.count == 2 else { return ["ERR BADARG ON needs <slot> <0/1>"] }
-            guard let slot = Slot(token: args[0]) else { return ["ERR NOSLOT slot must be 0 or 1"] }
-            guard let on = flag(args[1]) else { return ["ERR BADARG ON needs <slot> <0/1>"] }
-            guard state.slots[slot.rawValue].effectID != PedalProtocol.noEffectID else {
-                return ["ERR NOFX slot \(slot.rawValue) is empty"]
-            }
+            guard args.count == 2, Int(args[0]) != nil else { return ["ERR BADARG expected-ON-<slot>-<0/1>"] }
+            guard let slot = Slot(token: args[0]) else { return ["ERR NOSLOT slot-must-be-0-or-1"] }
+            guard let on = flag(args[1]) else { return ["ERR BADARG expected-ON-<slot>-<0/1>"] }
             return ["OK ON \(slot.rawValue) \(on ? 1 : 0)"] + setOn(on, slot: slot)
 
         case "BYP":
-            guard args.count == 1, let on = flag(args[0]) else { return ["ERR BADARG BYP needs <0/1>"] }
-            guard state.switchMode != .ab else { return ["ERR BADARG bypass unavailable in AB mode"] }
+            guard args.count == 1, let on = flag(args[0]) else { return ["ERR BADARG expected-BYP-<0/1>"] }
+            guard state.switchMode != .ab else { return ["ERR BADARG bypass-forced-off-in-AB-mode"] }
             return ["OK BYP \(on ? 1 : 0)"] + setBypass(on)
 
         case "SWMODE":
-            guard args.count == 1 else { return ["ERR BADARG SWMODE needs <mode>"] }
-            guard let mode = FootswitchMode(rawValue: String(args[0])) else { return ["ERR BADARG unknown mode"] }
+            guard args.count == 1, let mode = FootswitchMode(rawValue: String(args[0])) else {
+                return ["ERR BADARG expected-SWMODE-BYPASS_TAP|AB"]
+            }
             return ["OK SWMODE \(mode.rawValue)"] + setSwitchMode(mode)
 
         case "SWMODE?":
-            guard args.isEmpty else { return ["ERR BADARG SWMODE? takes no arguments"] }
             return ["SWMODE \(state.switchMode.rawValue)"]
 
         case "TEMPO":
-            guard args.count == 1, let ms = Int(args[0]) else { return ["ERR BADARG TEMPO needs <ms>"] }
-            guard PedalProtocol.tempoRange.contains(ms) else { return ["ERR BADARG tempo must be 100-2000 ms"] }
+            guard args.count == 1, let ms = Int(args[0]), PedalProtocol.tempoRange.contains(ms) else {
+                return ["ERR BADARG tempo-must-be-100-2000-ms"]
+            }
             return ["OK TEMPO \(ms)"] + tap(tempoMS: ms)
 
         case "MAP":
-            // MAP <knob> <slot> <paramidx>  |  MAP <knob> -  (unassign, assumption 2)
-            guard args.count == 2 || args.count == 3, let knob = Int(args[0]) else {
-                return ["ERR BADARG MAP needs <knob> <slot> <paramidx>"]
-            }
-            guard knob >= 1, knob <= state.knobCount, knob <= state.map.count else {
-                return ["ERR BADARG knob must be 1-\(state.knobCount)"]
-            }
-            if args.count == 2 {
-                guard args[1] == "-" else { return ["ERR BADARG MAP needs <knob> <slot> <paramidx>"] }
+            if args.count == 2, args[1] == "-", let knob = Int(args[0]) {
+                guard PedalProtocol.knobRange.contains(knob) else { return ["ERR BADARG knob-must-be-1-to-4"] }
                 state.map[knob - 1] = nil
                 return ["OK MAP \(knob) -", "EV MAP \(knob) -"]
             }
-            guard let slot = Slot(token: args[1]) else { return ["ERR NOSLOT slot must be 0 or 1"] }
-            guard let param = Int(args[2]), param >= 0 else { return ["ERR BADARG MAP needs <knob> <slot> <paramidx>"] }
-            guard state.slots[slot.rawValue].effectID != PedalProtocol.noEffectID else {
-                return ["ERR NOFX slot \(slot.rawValue) is empty"]
+            guard args.count == 3, let knob = Int(args[0]), Int(args[1]) != nil, let param = Int(args[2]) else {
+                return ["ERR BADARG expected-MAP-<knob>-<slot>-<paramidx>"]
             }
-            let count = paramCount(in: slot)
-            guard param < count else { return ["ERR NOPARAM slot \(slot.rawValue) has \(count) params"] }
+            guard PedalProtocol.knobRange.contains(knob) else { return ["ERR BADARG knob-must-be-1-to-4"] }
+            guard let slot = Slot(token: args[1]) else { return ["ERR NOSLOT slot-must-be-0-or-1"] }
+            guard param >= 0, param < paramCount(in: slot) else { return ["ERR NOPARAM no-such-param-in-slot"] }
             let m = KnobMapping(slot: slot, paramIndex: param)
             state.map[knob - 1] = m
             return ["OK MAP \(knob) \(m.token)", "EV MAP \(knob) \(m.token)"]
 
         case "MAP?":
-            guard args.isEmpty else { return ["ERR BADARG MAP? takes no arguments"] }
             return ["MAPS " + mapTokens()]
 
         case "STATE?":
-            guard args.isEmpty else { return ["ERR BADARG STATE? takes no arguments"] }
             let a = state.slots[0], b = state.slots[1]
             return ["ST \(a.effectID) \(a.isOn ? 1 : 0) \(b.effectID) \(b.isOn ? 1 : 0) \(state.bypass ? 1 : 0) "
                     + "\(state.switchMode.rawValue) \(state.tempoMS) " + mapTokens()]
 
         case "KNOBS?":
-            guard args.isEmpty else { return ["ERR BADARG KNOBS? takes no arguments"] }
-            var values = state.knobs.prefix(state.knobCount).map { String($0) }
-            if options.reportsExpression, let exp = state.expression { values.append(String(exp)) }
-            return ["KN " + values.joined(separator: " ")]
+            return ["KN " + state.knobs.map { String($0) }.joined(separator: " ") + " \(state.expression)"]
 
         case "PRIMS":
-            guard args.isEmpty else { return ["ERR BADARG PRIMS takes no arguments"] }
-            return catalogue.primitives.flatMap { $0.wireLines() } + ["BUDGET \(catalogue.budget)", "END"]
+            return catalogue.wireLines()
 
         case "UPLOAD":
             if args.count == 1, args[0] == "ABORT" {
@@ -265,49 +257,49 @@ public struct MockPedal: Equatable, Sendable {
                 return ["OK ABORT"]
             }
             guard args.count == 3, let id = Int(args[0]), let bytes = Int(args[2]) else {
-                return ["ERR BADARG UPLOAD needs <id> <name> <bytes>"]
+                return ["ERR BADARG expected-UPLOAD-<id>-<name>-<bytes>"]
             }
-            guard PedalProtocol.customEffectIDs.contains(id) else { return ["ERR BADARG id must be 100-115"] }
-            guard PedalProtocol.isValidName(args[1]) else { return ["ERR BADARG bad name"] }
-            guard bytes > 0 else { return ["ERR BADARG bytes must be > 0"] }
-            guard !state.slots.contains(where: { $0.effectID == id }) else {
-                return ["ERR BUSY effect \(id) is loaded in a slot"]
-            }
-            state.upload = Upload(id: id, name: String(args[1]), declaredBytes: bytes)
+            guard PedalProtocol.customEffectIDs.contains(id) else { return ["ERR BADARG id-must-be-100-115"] }
+            guard PedalProtocol.uploadBytesRange.contains(bytes) else { return ["ERR BADARG bytes-must-be-2-4096"] }
+            guard !state.slots.contains(where: { $0.effectID == id }) else { return ["ERR BUSY effect-loaded-in-a-slot"] }
+            // A new UPLOAD silently discards a partial one; the name is not validated.
+            state.upload = Upload(id: id, name: String(args[1].prefix(PedalProtocol.nameMaxLength)), declaredBytes: bytes)
             return ["OK UPLOAD \(id)"]
 
         case "DATA":
+            guard var up = state.upload else { return ["ERR BADARG no-upload-in-progress"] }
             guard args.count == 1, args[0].count <= PedalProtocol.uploadChunkChars else {
-                return ["ERR BADARG DATA needs <base64 <= 48 chars>"]
+                return ["ERR BADARG chunk-longer-than-48"]
             }
-            guard var up = state.upload else { return ["ERR BADARG no upload in progress"] }
-            up.base64 += args[0]
+            guard let chunk = Data(base64Encoded: String(args[0])) else {
+                state.upload = nil
+                return ["ERR BADARG bad-base64"]
+            }
+            guard up.data.count + chunk.count <= up.declaredBytes else { return ["ERR BADARG more-data-than-declared"] }
+            up.data.append(chunk)
             state.upload = up
-            let received = Data(base64Encoded: up.base64)?.count ?? (up.base64.count * 3 / 4)
-            return ["OK DATA \(received)"]
+            return ["OK DATA \(up.data.count)"]
 
         case "COMMIT":
-            guard args.count == 1, let crc = UInt32(args[0], radix: 16) else { return ["ERR BADARG COMMIT needs <crc32 hex>"] }
-            guard let up = state.upload else { return ["ERR BADARG no upload in progress"] }
+            guard let up = state.upload else { return ["ERR BADARG no-upload-in-progress"] }
             state.upload = nil
+            guard args.count == 1, let crc = Self.parseCRC(args[0]) else { return ["ERR BADARG bad-crc32-hex"] }
             return commit(up, expectedCRC: crc)
 
         case "DEL":
-            guard args.count == 1, let id = Int(args[0]) else { return ["ERR BADARG DEL needs <id>"] }
-            guard state.graphs[id] != nil else { return ["ERR NOFX no effect \(id)"] }
-            guard !state.slots.contains(where: { $0.effectID == id }) else {
-                return ["ERR BUSY effect \(id) is loaded in a slot"]
-            }
+            guard args.count == 1, let id = Int(args[0]) else { return ["ERR BADARG expected-DEL-<id>"] }
+            guard state.graphs[id] != nil else { return ["ERR NOFX no-such-effect"] }
+            guard !state.slots.contains(where: { $0.effectID == id }) else { return ["ERR BUSY effect-loaded-in-a-slot"] }
             state.graphs[id] = nil
             return ["OK DEL \(id)"]
 
         case "GRAPH?":
-            guard args.count == 1, let id = Int(args[0]) else { return ["ERR BADARG GRAPH? needs <id>"] }
-            guard let g = state.graphs[id] else { return ["ERR NOFX no effect \(id)"] }
+            guard args.count == 1, let id = Int(args[0]) else { return ["ERR BADARG expected-GRAPH?-<id>"] }
+            guard let g = state.graphs[id] else { return ["ERR NOFX no-such-effect"] }
             return ["GRAPH \(id) \(g.bytes.count) \(CRC32.hex(g.crc32))"]
 
         default:
-            return ["ERR BADCMD \(String(keyword.prefix(16)))"]
+            return ["ERR BADCMD unknown-command"]
         }
     }
 
@@ -318,61 +310,58 @@ public struct MockPedal: Equatable, Sendable {
     }
 
     private func mapTokens() -> String {
-        state.map.prefix(state.knobCount).map { KnobMapping.token(for: $0) }.joined(separator: " ")
+        state.map.map { KnobMapping.token(for: $0) }.joined(separator: " ")
+    }
+
+    static func parseCRC(_ token: Substring) -> UInt32? {
+        var s = token
+        if s.hasPrefix("0x") || s.hasPrefix("0X") { s = s.dropFirst(2) }
+        guard (1...8).contains(s.count) else { return nil }
+        return UInt32(s, radix: 16)
     }
 
     // MARK: Upload commit
 
     private mutating func commit(_ up: Upload, expectedCRC: UInt32) -> [String] {
-        guard let data = Data(base64Encoded: up.base64) else { return ["ERR GRAPH PARSE bad base64"] }
-        guard data.count == up.declaredBytes else {
-            return ["ERR GRAPH PARSE got \(data.count) bytes expected \(up.declaredBytes)"]
-        }
-        guard CRC32.checksum(data) == expectedCRC else { return ["ERR GRAPH PARSE crc mismatch"] }
+        let data = up.data
+        guard data.count == up.declaredBytes else { return ["ERR BADARG length-mismatch"] }
+        guard CRC32.checksum(data) == expectedCRC else { return ["ERR BADARG crc-mismatch"] }
         let graph: EffectGraph
         do {
             graph = try EffectGraph.decode(data)
         } catch {
-            return ["ERR GRAPH PARSE"]
+            return ["ERR GRAPH PARSE at-0"]
         }
-        let report = GraphValidator.validate(graph, catalogue: catalogue)
+        let report = GraphValidator.validate(graph, catalogue: catalogue, jsonBytes: data.count)
         if let reason = report.firstErrorReason {
             return ["ERR GRAPH \(reason)"]
         }
         let params = graph.params.enumerated().map { i, p in
-            ParamInfo(index: i, name: p.name, unit: Self.wireUnit(p.unit))
+            ParamInfo(index: i, name: p.name, unit: p.unit, min: p.min, max: p.max, curve: p.curve.rawValue, values: p.values)
         }
         state.graphs[up.id] = StoredGraph(name: up.name, bytes: data, crc32: expectedCRC, cost: report.cost,
                                           params: params, usesTempo: graph.tempo != nil)
         return ["OK COMMIT \(up.id) \(report.cost)"]
     }
 
-    /// `PRM` units must obey the name charset; `%` becomes `pct`, anything else odd `-`.
-    static func wireUnit(_ unit: String) -> String {
-        if unit == "%" { return "pct" }
-        return PedalProtocol.isValidName(unit) ? unit : "-"
-    }
-
     // MARK: On-pedal actions (footswitches, encoder, knobs) → events
 
-    /// Load an effect into a slot (phone or encoder). Re-applies the default map and
-    /// reports every knob, as PROTOCOL.md promises ("reports it with EV MAP").
+    /// Load an effect into a slot (phone or encoder): `EV FX` then the whole default
+    /// map as four `EV MAP`s. Slot on/off is untouched.
     @discardableResult
     public mutating func load(effectID id: Int, into slot: Slot) -> [String] {
         guard id == PedalProtocol.noEffectID || effectExists(id) else { return [] }
-        var out = ["EV FX \(slot.rawValue) \(id)"]
         state.slots[slot.rawValue].effectID = id
-        let wasOn = state.slots[slot.rawValue].isOn
-        let nowOn = id != PedalProtocol.noEffectID
-        state.slots[slot.rawValue].isOn = nowOn
-        if wasOn != nowOn { out.append("EV ON \(slot.rawValue) \(nowOn ? 1 : 0)") }
         state.map = defaultMap()
+        var out = ["EV FX \(slot.rawValue) \(id)"]
         for (i, m) in state.map.enumerated() { out.append("EV MAP \(i + 1) \(KnobMapping.token(for: m))") }
         return out
     }
 
+    /// Events only when the state actually changes (vectors: "no event").
     @discardableResult
     public mutating func setOn(_ on: Bool, slot: Slot) -> [String] {
+        guard state.slots[slot.rawValue].isOn != on else { return [] }
         state.slots[slot.rawValue].isOn = on
         return ["EV ON \(slot.rawValue) \(on ? 1 : 0)"]
     }
@@ -384,22 +373,27 @@ public struct MockPedal: Equatable, Sendable {
 
     @discardableResult
     public mutating func setBypass(_ on: Bool) -> [String] {
+        guard state.bypass != on else { return [] }
         state.bypass = on
         return ["EV BYP \(on ? 1 : 0)"]
     }
 
+    /// Left footswitch in BYPASS_TAP mode; no-op in AB mode like the real pedal.
     @discardableResult
     public mutating func toggleBypass() -> [String] {
         guard state.switchMode != .ab else { return [] }
         return setBypass(!state.bypass)
     }
 
+    /// `EV SWMODE` first, then `EV BYP 0` if AB mode had to force bypass off.
     @discardableResult
     public mutating func setSwitchMode(_ mode: FootswitchMode) -> [String] {
-        state.switchMode = mode
         var out: [String] = []
-        if mode == .ab, state.bypass { out += setBypass(false) }
-        out.append("EV SWMODE \(mode.rawValue)")
+        if state.switchMode != mode {
+            state.switchMode = mode
+            out.append("EV SWMODE \(mode.rawValue)")
+        }
+        if mode == .ab { out += setBypass(false) }
         return out
     }
 
@@ -413,10 +407,67 @@ public struct MockPedal: Equatable, Sendable {
     /// and de-duplicates the same way).
     @discardableResult
     public mutating func turnKnob(_ knob: Int, to value: Int) -> [String] {
-        guard knob >= 1, knob <= state.knobCount, knob <= state.knobs.count else { return [] }
+        guard PedalProtocol.knobRange.contains(knob), knob <= state.knobs.count else { return [] }
         let clamped = min(max(value, 0), 1000)
         guard state.knobs[knob - 1] != clamped else { return [] }
         state.knobs[knob - 1] = clamped
         return ["EV KNOB \(knob) \(clamped)"]
+    }
+}
+
+/// The simulated ESP32-C3 bridge: answers `ESP?` itself, appends its version to `VER`,
+/// forwards everything else, and chunks notifications to the MTU (vectors.json `bridge`).
+public struct MockBridge: Sendable {
+    public var esp32Version: String
+    public var rssi: Int
+    public var connected: Bool
+    /// ATT MTU; payload per notification is `mtu - 3`.
+    public var mtu: Int
+    private var bleInbound = LineAssembler()
+
+    public init(esp32Version: String = V1Effects.esp32Version, rssi: Int = -61, connected: Bool = true, mtu: Int = 23) {
+        self.esp32Version = esp32Version
+        self.rssi = rssi
+        self.connected = connected
+        self.mtu = mtu
+    }
+
+    /// Bytes from the phone. Returns lines to forward to the UART and lines to answer
+    /// on BLE directly (only `ESP?`). Over-long lines are forwarded raw — the Seed3
+    /// rejects them.
+    public mutating func fromBLE(_ data: Data) -> (toUART: [String], toBLE: [String]) {
+        var toUART: [String] = []
+        var toBLE: [String] = []
+        for line in bleInbound.feed(data) {
+            if line.trimmingCharacters(in: .whitespaces) == "ESP?" {
+                toBLE.append("ESP \(esp32Version) \(rssi)")
+            } else {
+                toUART.append(line)
+            }
+        }
+        return (toUART, toBLE)
+    }
+
+    /// A line from the Seed3 (no terminator) → lines to notify on BLE.
+    public func fromUART(_ line: String) -> [String] {
+        guard connected else { return [] }
+        if line.hasPrefix("VER "), !(" " + line + " ").contains(" esp32 ") {
+            return ["\(line) esp32 \(esp32Version)"]
+        }
+        return [line]
+    }
+
+    /// Split notification text into MTU-3 byte packets.
+    public func packets(for text: String) -> [Data] {
+        let bytes = Data(text.utf8)
+        let n = max(1, mtu - 3)
+        var out: [Data] = []
+        var offset = 0
+        while offset < bytes.count {
+            let end = min(offset + n, bytes.count)
+            out.append(bytes.subdata(in: offset..<end))
+            offset = end
+        }
+        return out
     }
 }

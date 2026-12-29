@@ -24,6 +24,17 @@ public enum DemoScript {
                            stepTimeout: Duration = .seconds(10),
                            narrate: @MainActor (String) -> Void) async throws {
 
+        // The demo asserts the firmware's *default* map after each FX; a saved map for
+        // Delay / Delay+Reverb would be re-applied and break that. Park the presets.
+        let savedPresets = session.knobMapPresets
+        let savedHook = session.onKnobMapPresetsChanged
+        session.onKnobMapPresetsChanged = nil
+        session.knobMapPresets = [:]
+        defer {
+            session.knobMapPresets = savedPresets
+            session.onKnobMapPresetsChanged = savedHook
+        }
+
         narrate("Connecting to the simulator…")
         session.connect()
         try await waitUntil("handshake", stepTimeout) { session.handshake.isFinished }

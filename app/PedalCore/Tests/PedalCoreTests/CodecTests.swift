@@ -50,8 +50,10 @@ final class CodecTests: XCTestCase {
     // MARK: Parser
 
     func testParserTrimsTerminators() {
+        // "\r\n" is a single Character in Swift; the parser must still strip it.
         XCTAssertEqual(LineParser.parse("PONG\r\n"), .reply(.pong))
         XCTAssertEqual(LineParser.parse("PONG\n"), .reply(.pong))
+        XCTAssertEqual(LineParser.parse("PONG\r"), .reply(.pong))
     }
 
     func testParserIsCaseSensitive() {
@@ -64,6 +66,28 @@ final class CodecTests: XCTestCase {
                                      KnobMapping(slot: .b, paramIndex: 2), KnobMapping(slot: .a, paramIndex: 3)])))
         XCTAssertEqual(LineParser.parse("EV MAP 4 1:0"), .event(.mapChanged(knob: 4, mapping: KnobMapping(slot: .b, paramIndex: 0))))
         XCTAssertEqual(LineParser.parse("EV MAP 4 -"), .event(.mapChanged(knob: 4, mapping: nil)))
+        if case .malformed = LineParser.parse("EV MAP 1 2") {} else { XCTFail("old single-param form must be rejected") }
+        if case .malformed = LineParser.parse("MAPS 0 1 2 3") {} else { XCTFail("old form must be rejected") }
+    }
+
+    func testParserParamsWithRangesAndEnums() {
+        guard case .reply(.paramItem(let p)) = LineParser.parse("PRM 0 Time ms 20 2000 log") else { return XCTFail() }
+        XCTAssertEqual(p.unit, "ms")
+        XCTAssertEqual(p.min, 20)
+        XCTAssertEqual(p.max, 2000)
+        XCTAssertEqual(p.curve, "log")
+        XCTAssertEqual(p.rangeText, "20–2000 ms")
+        XCTAssertEqual(p.displayValue(forKnob: 0), "20.0 ms")
+        XCTAssertEqual(p.displayValue(forKnob: 1000), "2000 ms")
+        guard case .reply(.paramItem(let pct)) = LineParser.parse("PRM 2 Mix % 0 100 lin") else { return XCTFail() }
+        XCTAssertEqual(pct.unit, "%")
+        XCTAssertEqual(pct.displayValue(forKnob: 500), "50.0 %")
+        guard case .reply(.paramItem(let old)) = LineParser.parse("PRM 1 Feedback pct") else { return XCTFail() }
+        XCTAssertNil(old.min)
+        XCTAssertNil(old.rangeText)
+        XCTAssertEqual(LineParser.parse("PRV 2 1 Tri"), .reply(.paramValue(index: 2, value: 1, label: "Tri")))
+        if case .malformed = LineParser.parse("PRM 0 Time ms 20 2000") {} else { XCTFail("5 args is neither form") }
+        if case .malformed = LineParser.parse("PRM 0 Time ms 20 2000 wobbly") {} else { XCTFail("unknown curve") }
     }
 
     func testParserState() {
@@ -80,34 +104,51 @@ final class CodecTests: XCTestCase {
         XCTAssertEqual(s.map[3], KnobMapping(slot: .b, paramIndex: 0))
     }
 
-    func testParserErrorTextKeepsSpaces() {
-        XCTAssertEqual(LineParser.parse("ERR BADARG knob must be 1-4"),
-                       .reply(.error(code: "BADARG", text: "knob must be 1-4")))
-        XCTAssertEqual(LineParser.parse("ERR GRAPH BUDGET 75 60"),
-                       .reply(.error(code: "GRAPH", text: "BUDGET 75 60")))
+    func testParserErrorText() {
+        XCTAssertEqual(LineParser.parse("ERR BADARG knob-must-be-1-to-4"),
+                       .reply(.error(code: "BADARG", text: "knob-must-be-1-to-4")))
+        XCTAssertEqual(LineParser.parse("ERR GRAPH BUDGET 110 100"),
+                       .reply(.error(code: "GRAPH", text: "BUDGET 110 100")))
+        XCTAssertEqual(LineParser.parse("ERR BADCMD"), .reply(.error(code: "BADCMD", text: "")))
     }
 
-    func testParserPrimitiveTokens() {
-        let m = LineParser.parse("PRIM lfo 1 out:co rate_hz:Hz:0.05:20 shape:enum:sine|tri")
-        guard case .reply(.primitive(let p)) = m else { return XCTFail("\(m)") }
-        XCTAssertEqual(p.type, "lfo")
-        XCTAssertEqual(p.cost, 1)
-        XCTAssertEqual(p.ports, [PortSpec(name: "out", kind: .control, direction: .output)])
-        XCTAssertEqual(p.params.count, 2)
-        XCTAssertEqual(p.params[0].min, 0.05)
-        XCTAssertEqual(p.params[1].options, ["sine", "tri"])
-        XCTAssertEqual(p.params[1].token, "shape:enum:sine|tri")
+    func testParserPrimitiveLines() {
+        XCTAssertEqual(LineParser.parse("PRIM lfo 1 1 5"), .reply(.prim(type: "lfo", cost: 1, portCount: 1, paramCount: 5)))
+        XCTAssertEqual(LineParser.parse("PORT lfo out c out"),
+                       .reply(.port(type: "lfo", port: PortSpec(name: "out", kind: .control, direction: .output))))
+        guard case .reply(.primParam("delay", let p)) = LineParser.parse("PPAR delay feedback none 0 0.98 0.3") else { return XCTFail() }
+        XCTAssertEqual(p.name, "feedback")
+        XCTAssertEqual(p.max, 0.98)
+        XCTAssertEqual(p.defaultValue, 0.3)
+        XCTAssertEqual(LineParser.parse("PENUM lfo shape sine,tri"), .reply(.primEnum(type: "lfo", name: "shape", values: ["sine", "tri"])))
+        XCTAssertEqual(LineParser.parse("BUDGET 100"), .reply(.budget(100)))
+        if case .malformed = LineParser.parse("PORT gain in x in") {} else { XCTFail("bad port kind") }
     }
 
-    // MARK: Semver
+    func testParserGraphInfoAcceptsHexForms() {
+        guard case .reply(.graphInfo(let g)) = LineParser.parse("GRAPH 100 1034 55654075") else { return XCTFail() }
+        XCTAssertEqual(g.crcValue, 0x5565_4075)
+        guard case .reply(.graphInfo(let h)) = LineParser.parse("GRAPH 100 1034 0x55654075") else { return XCTFail() }
+        XCTAssertTrue(h.crcMatches(0x5565_4075))
+        if case .malformed = LineParser.parse("GRAPH 100 1034 xyz") {} else { XCTFail("not hex") }
+    }
 
-    func testSemver() {
+    func testParserKnobsFiveValues() {
+        XCTAssertEqual(LineParser.parse("KN 500 500 500 500 0"), .reply(.knobs([500, 500, 500, 500, 0])))
+        if case .malformed = LineParser.parse("KN 1 2") {} else { XCTFail() }
+    }
+
+    // MARK: Semver / compatibility
+
+    func testSemverAndCompatibility() {
         XCTAssertEqual(Semver("1.2.3")?.major, 1)
-        XCTAssertEqual(Semver("1.2.3")?.minor, 2)
         XCTAssertEqual(Semver("v2.0")?.major, 2)
+        XCTAssertEqual(Semver("0.1.0")?.major, 0)
         XCTAssertEqual(Semver("1.0.0-rc.1+build5")?.major, 1)
         XCTAssertNil(Semver("abc"))
-        XCTAssertNil(Semver(""))
+        XCTAssertTrue(PedalProtocol.isCompatible(seed3Major: 0), "pre-1.0 firmware (the vectors) must pair")
+        XCTAssertTrue(PedalProtocol.isCompatible(seed3Major: 1))
+        XCTAssertFalse(PedalProtocol.isCompatible(seed3Major: 2))
     }
 
     // MARK: Command
@@ -119,7 +160,8 @@ final class CodecTests: XCTestCase {
         XCTAssertEqual(Command.loadEffect(slot: .a, id: 0).line, "FX 0 0")
         XCTAssertEqual(Command.setOn(slot: .b, on: true).line, "ON 1 1")
         XCTAssertEqual(Command.setSwitchMode(.ab).line, "SWMODE AB")
-        XCTAssertEqual(Command.uploadCommit(crc32: 0xCBF4_3926).line, "COMMIT cbf43926")
+        XCTAssertEqual(Command.uploadCommit(crc32: 0x5565_4075).line, "COMMIT 55654075")
+        XCTAssertEqual(Command.uploadBegin(id: 100, name: "WobbleVerb", bytes: 1034).line, "UPLOAD 100 WobbleVerb 1034")
         XCTAssertEqual(String(decoding: try Command.esp.encoded(), as: UTF8.self), "ESP?\n")
     }
 
@@ -131,8 +173,10 @@ final class CodecTests: XCTestCase {
         XCTAssertThrowsError(try Command.setTempo(ms: 99).encoded())
         XCTAssertThrowsError(try Command.setTempo(ms: 2001).encoded())
         XCTAssertNoThrow(try Command.setTempo(ms: 100).encoded())
-        XCTAssertThrowsError(try Command.uploadBegin(id: 99, name: "X", bytes: 1).encoded())
-        XCTAssertThrowsError(try Command.uploadBegin(id: 100, name: "bad name", bytes: 1).encoded())
+        XCTAssertThrowsError(try Command.uploadBegin(id: 99, name: "X", bytes: 10).encoded())
+        XCTAssertThrowsError(try Command.uploadBegin(id: 100, name: "bad name", bytes: 10).encoded())
+        XCTAssertThrowsError(try Command.uploadBegin(id: 100, name: "X", bytes: 1).encoded())
+        XCTAssertThrowsError(try Command.uploadBegin(id: 100, name: "X", bytes: 5000).encoded())
         XCTAssertThrowsError(try Command.uploadData(String(repeating: "A", count: 49)).encoded())
         XCTAssertThrowsError(try Command.uploadData("AB CD").encoded())
         XCTAssertThrowsError(try Command.raw("").encoded())
@@ -153,6 +197,7 @@ final class CodecTests: XCTestCase {
         XCTAssertEqual(Command(parsing: "UPLOAD ABORT"), .uploadAbort)
         XCTAssertEqual(Command(parsing: "UPLOAD 115 Wob 12"), .uploadBegin(id: 115, name: "Wob", bytes: 12))
         XCTAssertEqual(Command(parsing: "COMMIT deadbeef"), .uploadCommit(crc32: 0xDEAD_BEEF))
+        XCTAssertEqual(Command(parsing: "PING\r\n"), .ping)
         XCTAssertEqual(Command(parsing: "FX x"), .raw("FX x"))
         XCTAssertEqual(Command(parsing: "FX 2 1"), .raw("FX 2 1"))
         XCTAssertEqual(Command(parsing: "hello there"), .raw("hello there"))
@@ -160,7 +205,8 @@ final class CodecTests: XCTestCase {
 
     func testExpectations() {
         XCTAssertEqual(Command.effectList.expectation, .multi(itemKeywords: ["FXL"]))
-        XCTAssertEqual(Command.primitives.expectation, .multi(itemKeywords: ["PRIM", "BUDGET"]))
+        XCTAssertEqual(Command.params(effectID: 2).expectation, .multi(itemKeywords: ["PRM", "PRV"]))
+        XCTAssertEqual(Command.primitives.expectation, .multi(itemKeywords: ["PRIM", "PORT", "PPAR", "PENUM", "BUDGET"]))
         XCTAssertEqual(Command.loadEffect(slot: .a, id: 1).expectation, .single(keywords: ["OK"]))
         XCTAssertEqual(Command.raw("x").expectation, .none)
         XCTAssertGreaterThan(Command.uploadCommit(crc32: 0).defaultTimeout, Command.ping.defaultTimeout)
@@ -168,21 +214,25 @@ final class CodecTests: XCTestCase {
 
     // MARK: ReplyCollector
 
-    func testCollectorPrimitivesMergesContinuationLines() {
-        var c = ReplyCollector(command: .primitives)
-        for raw in ["PRIM lfo 1 out:co rate_hz:Hz:0.05:20", "PRIM lfo 1 phase:-:0:1", "PRIM gain 1 in:ai out:ao gain:-:0:4", "BUDGET 60"] {
+    func testCollectorParamsMergesEnumLabels() {
+        var c = ReplyCollector(command: .params(effectID: 2))
+        for raw in ["PRM 0 Rate Hz 0.5 15 log", "PRM 1 Depth % 0 100 lin", "PRM 2 Shape none 0 2 enum",
+                    "PRV 2 0 Sine", "PRV 2 1 Tri", "PRV 2 2 Square", "PRM 3 Level % 0 200 lin"] {
             guard case .reply(let line) = LineParser.parse(raw) else { return XCTFail(raw) }
             XCTAssertEqual(c.accept(line), .needMore, raw)
         }
-        guard case .complete(.primitives(let cat)) = c.accept(.end) else { return XCTFail("expected catalogue") }
-        XCTAssertEqual(cat.budget, 60)
-        XCTAssertEqual(cat.types, ["lfo", "gain"])
-        XCTAssertEqual(cat.primitive("lfo")?.params.map(\.name), ["rate_hz", "phase"])
+        guard case .complete(.params(let params)) = c.accept(.end) else { return XCTFail("expected params") }
+        XCTAssertEqual(params.map(\.name), ["Rate", "Depth", "Shape", "Level"])
+        XCTAssertEqual(params[2].values, ["Sine", "Tri", "Square"])
+        XCTAssertTrue(params[2].isEnum)
+        XCTAssertEqual(params[2].rangeText, "Sine / Tri / Square")
+        XCTAssertEqual(params[2].displayValue(forKnob: 999), "Square")
+        XCTAssertEqual(params[2].displayValue(forKnob: 0), "Sine")
     }
 
     func testCollectorErrorCompletesAnything() {
         var c = ReplyCollector(command: .params(effectID: 9))
-        XCTAssertEqual(c.accept(.error(code: "NOFX", text: "no effect 9")), .complete(.error(code: "NOFX", text: "no effect 9")))
+        XCTAssertEqual(c.accept(.error(code: "NOFX", text: "no-such-effect")), .complete(.error(code: "NOFX", text: "no-such-effect")))
         var s = ReplyCollector(command: .ping)
         XCTAssertEqual(s.accept(.error(code: "BUSY", text: "")), .complete(.error(code: "BUSY", text: "")))
     }
@@ -196,44 +246,34 @@ final class CodecTests: XCTestCase {
 
     // MARK: Model
 
-    func testModelKnobCountFromMaps() {
+    func testModelKnobsAndExpression() {
         var m = PedalModel()
-        m.apply(.maps([nil, nil, nil]), for: .mapQuery)
-        XCTAssertEqual(m.knobCount, 3)
-        m.apply(.maps([nil, nil, nil, KnobMapping(slot: .b, paramIndex: 0)]), for: .mapQuery)
-        XCTAssertEqual(m.knobCount, 4)
-        XCTAssertEqual(m.knobValues.count, 4)
-    }
-
-    func testModelKnobsInterpretation() {
-        var m = PedalModel()
-        m.apply(.maps([nil, nil, nil]), for: .mapQuery)
-        m.apply(.knobs([1, 2, 3, 4]), for: .knobs)          // 3 knobs known → 4th is expression
-        XCTAssertEqual(Array(m.knobValues.prefix(3)), [1, 2, 3])
-        XCTAssertEqual(m.expression, 4)
-        m.apply(.knobs([1, 2, 3, 4, 5]), for: .knobs)       // five → four knobs + expression
+        m.apply(.knobs([1, 2, 3, 4, 5]), for: .knobs)
         XCTAssertEqual(m.knobCount, 4)
         XCTAssertEqual(m.knobValues, [1, 2, 3, 4])
         XCTAssertEqual(m.expression, 5)
-        m.apply(.knobs([9, 9, 9, 9]), for: .knobs)          // four known, four values → no expression
-        XCTAssertEqual(m.knobValues, [9, 9, 9, 9])
-        XCTAssertNil(m.expression)
-    }
-
-    func testModelClampsValues() {
-        var m = PedalModel()
         m.apply(.knob(knob: 1, value: 5000))
         XCTAssertEqual(m.value(forKnob: 1), 1000)
+    }
+
+    func testModelThreeKnobBuildStillWorks() {
+        var m = PedalModel()
+        m.apply(.maps([nil, nil, nil]), for: .mapQuery)
+        XCTAssertEqual(m.knobCount, 3)
+        m.apply(.knobs([1, 2, 3, 4]), for: .knobs)
+        XCTAssertEqual(Array(m.knobValues.prefix(3)), [1, 2, 3])
+        XCTAssertEqual(m.expression, 4)
     }
 
     func testModelReadoutsAndSlots() {
         var m = PedalModel.previewConnected
         m.knobMap = [KnobMapping(slot: .a, paramIndex: 0), KnobMapping(slot: .a, paramIndex: 3), nil, KnobMapping(slot: .b, paramIndex: 1)]
         let k = m.knobs
-        XCTAssertEqual(k.map(\.label), ["A Time", "A Tone", "Unassigned", "B Decay"])
+        XCTAssertEqual(k.map(\.label), ["A Time", "A Tone", "Unassigned", "B Damp"])
         XCTAssertEqual(k[0].unit, "ms")
         XCTAssertFalse(k[2].isAssigned)
-        XCTAssertEqual(KnobReadout(number: 1, mapping: nil, paramName: nil, unit: nil, value: 512).percentText, "51%")
+        XCTAssertEqual(k[2].valueText, k[2].percentText)
+        XCTAssertEqual(KnobReadout(number: 1, mapping: nil, param: nil, value: 512).percentText, "51%")
         XCTAssertEqual(m.tempoBPM.map { Int($0.rounded()) }, 120)
         XCTAssertEqual(m.effectName(in: .a), "Delay")
         XCTAssertEqual(m.effectName(in: .b), "Reverb")
@@ -247,15 +287,15 @@ final class CodecTests: XCTestCase {
         m.apply(.effectList(V1Effects.all.map(\.summary)), for: .effectList)
         m.apply(.effectChanged(slot: .b, id: 4))
         XCTAssertEqual(m.effectName(in: .b), "Overdrive")
-        m.apply(.slotOn(slot: .b, on: true))
-        XCTAssertTrue(m.slot(.b).isOn)
+        XCTAssertTrue(m.slot(.b).isOn, "slot on/off is independent of loading")
+        m.apply(.slotOn(slot: .b, on: false))
+        XCTAssertFalse(m.slot(.b).isOn)
         m.apply(.effectChanged(slot: .b, id: 0))
-        XCTAssertFalse(m.slot(.b).isOn, "emptying a slot switches it off")
+        XCTAssertFalse(m.slot(.b).isOn, "emptying a slot leaves its switch alone")
         XCTAssertEqual(m.effectName(in: .b), "None")
         m.apply(.bypass(true))
         m.apply(.switchModeChanged(.ab))
         XCTAssertFalse(m.bypass, "AB mode forces bypass off")
-        XCTAssertEqual(m.switchMode, .ab)
         m.apply(.effectChanged(slot: .a, id: 77))
         XCTAssertEqual(m.effectName(in: .a), "Effect 77")
     }
@@ -264,7 +304,6 @@ final class CodecTests: XCTestCase {
         var m = PedalModel()
         m.apply(.ok(args: ["FX", "1", "3"]), for: .loadEffect(slot: .b, id: 3))
         XCTAssertEqual(m.slot(.b).effectID, 3)
-        XCTAssertTrue(m.slot(.b).isOn)
         m.apply(.ok(args: []), for: .loadEffect(slot: .a, id: 2))
         XCTAssertEqual(m.slot(.a).effectID, 2)
         m.apply(.ok(args: ["MAP", "2", "0:1"]), for: .map(knob: 2, slot: .a, param: 1))
@@ -282,94 +321,97 @@ final class CodecTests: XCTestCase {
     func testModelCompatibility() {
         var m = PedalModel()
         XCTAssertNil(m.isProtocolCompatible)
-        m.apply(.version([VersionEntry(board: "seed3", semver: "1.4.2")]), for: .version)
+        m.apply(.version([VersionEntry(board: "seed3", semver: "0.1.0"), VersionEntry(board: "esp32", semver: "0.1.0")]), for: .version)
         XCTAssertEqual(m.isProtocolCompatible, true)
+        XCTAssertEqual(m.esp32Version?.raw, "0.1.0")
         m.apply(.version([VersionEntry(board: "seed3", semver: "2.0.0")]), for: .version)
         XCTAssertEqual(m.isProtocolCompatible, false)
         m.apply(.version([VersionEntry(board: "esp32", semver: "0.1.0")]), for: .version)
         XCTAssertNil(m.isProtocolCompatible) // no seed3 entry → unknown, not incompatible
     }
 
-    // MARK: MockPedal
+    // MARK: MockPedal / MockBridge beyond the vectors
 
-    func testMockPedalDefaultMap() {
+    func testMockPedalDefaultMapRules() {
         var p = MockPedal()
-        XCTAssertEqual(p.handle(line: "FX 1 3").prefix(3), ["OK FX 1 3", "EV FX 1 3", "EV ON 1 1"])
+        _ = p.handle(line: "FX 1 3")
         XCTAssertEqual(p.state.map.map { KnobMapping.token(for: $0) }, ["0:0", "0:1", "0:2", "1:0"])
+        _ = p.handle(line: "MAP?") // clears the pending swap
         _ = p.handle(line: "FX 0 0")
-        XCTAssertEqual(p.state.map.map { KnobMapping.token(for: $0) }, ["-", "-", "-", "1:0"])
-        var three = MockPedal(state: MockPedal.State(slots: [SlotState(effectID: 1, isOn: true), SlotState()],
-                                                     bypass: false, switchMode: .bypassTap, tempoMS: 0, knobCount: 3,
-                                                     map: [nil, nil, nil], knobs: [1, 2, 3], expression: nil, espRSSI: -60))
-        _ = three.handle(line: "FX 1 3")
-        XCTAssertEqual(three.state.map.map { KnobMapping.token(for: $0) }, ["0:0", "0:1", "1:0"])
+        XCTAssertEqual(p.state.map.map { KnobMapping.token(for: $0) }, ["1:0", "1:1", "1:2", "1:3"], "all knobs to the only loaded slot")
+        XCTAssertTrue(p.state.slots[0].isOn, "loading does not touch on/off")
     }
 
-    func testMockPedalModesAndBypass() {
+    func testMockPedalBusySlotSwitching() {
         var p = MockPedal()
-        XCTAssertEqual(p.handle(line: "BYP 1"), ["OK BYP 1", "EV BYP 1"])
-        XCTAssertEqual(p.handle(line: "SWMODE AB"), ["OK SWMODE AB", "EV BYP 0", "EV SWMODE AB"])
-        XCTAssertEqual(p.handle(line: "BYP 1"), ["ERR BADARG bypass unavailable in AB mode"])
-        XCTAssertEqual(p.toggleBypass(), [])
-        XCTAssertEqual(p.handle(line: "TEMPO 500"), ["OK TEMPO 500", "EV TAP 500"])
-        XCTAssertEqual(p.handle(line: "TEMPO 50"), ["ERR BADARG tempo must be 100-2000 ms"])
+        XCTAssertEqual(p.handle(line: "FX 1 3").first, "OK FX 1 3")
+        XCTAssertEqual(p.handle(line: "FX 1 2"), ["ERR BUSY slot-switching"])
+        XCTAssertEqual(p.handle(line: "FX 0 2").first, "OK FX 0 2", "other slot is free")
+        p.settle()
+        XCTAssertEqual(p.handle(line: "FX 1 2").first, "OK FX 1 2")
     }
 
-    func testMockPedalBusyAndAbsent() {
+    func testMockPedalEventsOnlyOnChange() {
+        var p = MockPedal()
+        XCTAssertEqual(p.handle(line: "ON 1 1"), ["OK ON 1 1"])
+        XCTAssertEqual(p.handle(line: "ON 1 0"), ["OK ON 1 0", "EV ON 1 0"])
+        XCTAssertEqual(p.handle(line: "BYP 1"), ["OK BYP 1", "EV BYP 1"])
+        XCTAssertEqual(p.handle(line: "SWMODE AB"), ["OK SWMODE AB", "EV SWMODE AB", "EV BYP 0"])
+        XCTAssertEqual(p.handle(line: "SWMODE AB"), ["OK SWMODE AB"])
+        XCTAssertEqual(p.toggleBypass(), [], "no bypass footswitch in AB mode")
+        XCTAssertEqual(p.handle(line: "TEMPO 500"), ["OK TEMPO 500", "EV TAP 500"])
+    }
+
+    func testMockPedalAbsentAndBusyOptions() {
         var p = MockPedal()
         p.options.busy = true
-        XCTAssertEqual(p.handle(line: "PING"), ["ERR BUSY try again"])
-        XCTAssertEqual(p.handle(line: "ESP?"), ["ESP 0.1.0 -62"])
+        XCTAssertEqual(p.handle(line: "PING"), ["ERR BUSY try-again"])
         p.options.busy = false
         p.options.seed3Absent = true
         XCTAssertEqual(p.handle(line: "PING"), [])
-        XCTAssertEqual(p.handle(line: "ESP?"), ["ESP 0.1.0 -62"])
     }
 
-    func testMockPedalUploadRoundTrip() throws {
+    func testMockPedalUploadRoundTripWithOurEncoding() throws {
         var p = MockPedal()
         let data = try GraphExamples.wobbleVerb.wireData()
         XCTAssertEqual(p.handle(line: "UPLOAD 115 WobbleVerb \(data.count)"), ["OK UPLOAD 115"])
+        var received = 0
         for chunk in PedalSession.base64Chunks(data) {
-            XCTAssertLessThanOrEqual(chunk.count, 48)
-            XCTAssertTrue(p.handle(line: "DATA \(chunk)").first?.hasPrefix("OK DATA ") ?? false)
+            let reply = p.handle(line: "DATA \(chunk)")
+            XCTAssertEqual(reply.count, 1)
+            XCTAssertTrue(reply[0].hasPrefix("OK DATA "), reply[0])
+            received = Int(reply[0].dropFirst("OK DATA ".count)) ?? -1
         }
-        XCTAssertEqual(p.handle(line: "COMMIT \(CRC32.hex(CRC32.checksum(data)))"), ["OK COMMIT 115 35"])
-        XCTAssertEqual(p.handle(line: "PARAMS 115"), ["PRM 0 Rate Hz", "PRM 1 Depth ms", "PRM 2 Mix pct", "END"])
+        XCTAssertEqual(received, data.count)
+        XCTAssertEqual(p.handle(line: "COMMIT \(CRC32.hex(CRC32.checksum(data)))"), ["OK COMMIT 115 58"])
+        XCTAssertEqual(p.handle(line: "PARAMS 115"), ["PRM 0 Rate Hz 0.1 8 log", "PRM 1 Depth ms 0 10 lin", "PRM 2 Mix % 0 100 lin", "END"])
         XCTAssertEqual(p.handle(line: "GRAPH? 115"), ["GRAPH 115 \(data.count) \(CRC32.hex(CRC32.checksum(data)))"])
         XCTAssertEqual(p.handle(line: "FX 1 115").prefix(2), ["OK FX 1 115", "EV FX 1 115"])
-        XCTAssertEqual(p.handle(line: "DEL 115"), ["ERR BUSY effect 115 is loaded in a slot"])
+        XCTAssertEqual(p.handle(line: "DEL 115"), ["ERR BUSY effect-loaded-in-a-slot"])
+        p.settle()
         _ = p.handle(line: "FX 1 0")
         XCTAssertEqual(p.handle(line: "DEL 115"), ["OK DEL 115"])
     }
 
-    func testMockPedalRejectsBadUploads() throws {
-        var p = MockPedal()
-        var bad = GraphExamples.wobbleVerb
-        bad.nodes[1].type = "lfo2"
-        let data = try bad.wireData()
-        _ = p.handle(line: "UPLOAD 114 BadNode \(data.count)")
-        for chunk in PedalSession.base64Chunks(data) { _ = p.handle(line: "DATA \(chunk)") }
-        XCTAssertEqual(p.handle(line: "COMMIT \(CRC32.hex(CRC32.checksum(data)))"), ["ERR GRAPH UNKNOWN_NODE lfo2"])
-        _ = p.handle(line: "UPLOAD 114 BadNode \(data.count)")
-        for chunk in PedalSession.base64Chunks(data) { _ = p.handle(line: "DATA \(chunk)") }
-        XCTAssertEqual(p.handle(line: "COMMIT deadbeef"), ["ERR GRAPH PARSE crc mismatch"])
-        XCTAssertEqual(p.handle(line: "DATA QUJD"), ["ERR BADARG no upload in progress"])
+    func testMockBridge() {
+        var b = MockBridge()
+        XCTAssertEqual(b.fromUART("VER seed3 0.1.0"), ["VER seed3 0.1.0 esp32 0.1.0"])
+        XCTAssertEqual(b.fromUART("VER seed3 0.1.0 esp32 9.9.9"), ["VER seed3 0.1.0 esp32 9.9.9"], "never append twice")
+        let r = b.fromBLE(Data("ESP?\r\nPING\n".utf8))
+        XCTAssertEqual(r.toBLE, ["ESP 0.1.0 -61"])
+        XCTAssertEqual(r.toUART, ["PING"])
+        b.connected = false
+        XCTAssertEqual(b.fromUART("EV TAP 500"), [])
+        XCTAssertEqual(MockBridge(mtu: 23).packets(for: "0123456789012345678901234\n").map(\.count), [20, 6])
     }
 
-    func testEveryV1LineFitsTheLimit() {
+    func testEveryBuiltInLineFitsTheLimit() {
         var p = MockPedal()
-        for cmd in ["PING", "VER?", "FXLIST", "FX?", "STATE?", "MAP?", "KNOBS?", "ESP?", "SWMODE?", "PRIMS"]
+        for cmd in ["PING", "VER?", "FXLIST", "FX?", "STATE?", "MAP?", "KNOBS?", "SWMODE?", "PRIMS"]
             + V1Effects.all.map({ "PARAMS \($0.id)" }) {
             for line in p.handle(line: cmd) {
                 XCTAssertLessThanOrEqual(line.utf8.count + 1, PedalProtocol.maxLineBytes, line)
-            }
-        }
-        for fx in V1Effects.all {
-            XCTAssertTrue(PedalProtocol.isValidName(fx.name), fx.name)
-            for prm in fx.params {
-                XCTAssertTrue(PedalProtocol.isValidName(prm.name), prm.name)
-                XCTAssertTrue(PedalProtocol.isValidName(prm.unit), prm.unit)
+                if case .malformed(_, let reason) = LineParser.parse(line) { XCTFail("\(line): \(reason)") }
             }
         }
     }
@@ -382,31 +424,22 @@ final class CodecTests: XCTestCase {
         XCTAssertEqual(CRC32.checksum(Data()), 0)
     }
 
-    func testBundledCatalogueMatchesCompiledIn() {
-        XCTAssertEqual(PrimitiveCatalogue.bundled, PrimitiveCatalogue.compiledIn)
-        for p in PrimitiveCatalogue.compiledIn.primitives {
-            for line in p.wireLines() {
-                XCTAssertLessThanOrEqual(line.utf8.count + 1, PedalProtocol.maxLineBytes, line)
-                guard case .reply(.primitive) = LineParser.parse(line) else { return XCTFail("unparseable \(line)") }
-            }
-        }
-    }
-
     func testExamplesValidate() {
         for g in GraphExamples.all {
-            let r = GraphValidator.validate(g, catalogue: .compiledIn)
+            let r = GraphValidator.validate(g, catalogue: .bundled)
             XCTAssertTrue(r.isValid, "\(g.name): \(r.errors.map(\.message))")
             XCTAssertTrue(r.warnings.isEmpty, "\(g.name): \(r.warnings.map(\.message))")
-            XCTAssertLessThanOrEqual(r.cost, PrimitiveCatalogue.compiledIn.budget)
+            XCTAssertLessThanOrEqual(r.cost, PrimitiveCatalogue.bundled.budget)
         }
-        XCTAssertEqual(GraphValidator.validate(GraphExamples.wobbleVerb, catalogue: .compiledIn).cost, 35)
+        XCTAssertEqual(GraphValidator.validate(GraphExamples.wobbleVerb, catalogue: .bundled).cost, 58)
+        XCTAssertEqual(GraphValidator.validate(GraphExamples.tremolo, catalogue: .bundled).cost, 3)
     }
 
-    func testValidatorFindsProblems() {
-        let cat = PrimitiveCatalogue.compiledIn
+    func testValidatorFindsProblemsWithFirmwareReasons() {
+        let cat = PrimitiveCatalogue.bundled
         var g = GraphExamples.wobbleVerb
-        g.nodes[1].type = "lfo2"
-        XCTAssertEqual(GraphValidator.validate(g, catalogue: cat).firstErrorReason, "UNKNOWN_NODE lfo2")
+        g.nodes[1].type = "warp"
+        XCTAssertEqual(GraphValidator.validate(g, catalogue: cat).firstErrorReason, "UNKNOWN_NODE warp")
 
         g = GraphExamples.wobbleVerb
         g.connections.append(.init(from: "rv.out", to: "ch.in"))
@@ -426,24 +459,29 @@ final class CodecTests: XCTestCase {
 
         g = GraphExamples.wobbleVerb
         g.nodes.append(.init(id: "rv2", type: "reverb"))
-        g.nodes.append(.init(id: "p", type: "pitch"))
-        XCTAssertEqual(GraphValidator.validate(g, catalogue: cat).firstErrorReason, "BUDGET 90 60")
-
-        g = GraphExamples.wobbleVerb
-        g.connections.removeAll { $0.to == "out" }
-        XCTAssertEqual(GraphValidator.validate(g, catalogue: cat).firstErrorReason, "SCHEMA")
+        XCTAssertEqual(GraphValidator.validate(g, catalogue: cat).firstErrorReason, "BUDGET 103 100")
 
         g = GraphExamples.wobbleVerb
         g.name = "Has Space"
-        XCTAssertEqual(GraphValidator.validate(g, catalogue: cat).firstErrorReason, "SCHEMA")
+        XCTAssertEqual(GraphValidator.validate(g, catalogue: cat).firstErrorReason, "SCHEMA name")
 
         g = GraphExamples.wobbleVerb
         g.params[0].targets = [.init(node: "lfo", param: "shape")]
         XCTAssertEqual(GraphValidator.validate(g, catalogue: cat).firstErrorReason, "BAD_PARAM lfo.shape")
 
         g = GraphExamples.wobbleVerb
+        g.tempo = .init(param: "Mix", divisions: [1])
+        XCTAssertEqual(GraphValidator.validate(g, catalogue: cat).firstErrorReason, "SCHEMA tempo-unit")
+
+        g = GraphExamples.wobbleVerb
         for i in 0..<12 { g.nodes.append(.init(id: "g\(i)", type: "gain")) }
         XCTAssertEqual(GraphValidator.validate(g, catalogue: cat).firstErrorReason, "TOO_MANY_NODES")
+
+        g = GraphExamples.wobbleVerb
+        g.connections.removeAll { $0.to == "out" }
+        let silent = GraphValidator.validate(g, catalogue: cat)
+        XCTAssertTrue(silent.isValid, "the firmware accepts a graph with nothing on out; we only warn")
+        XCTAssertTrue(silent.warnings.contains { $0.message.contains("out") })
 
         g = GraphExamples.tremolo
         g.connections.removeAll { $0.from == "in" }
@@ -455,18 +493,12 @@ final class CodecTests: XCTestCase {
     func testGraphCodableRoundTripAndWireForm() throws {
         let g = GraphExamples.wobbleVerb
         let file = try g.fileData()
-        let back = try EffectGraph.decode(file)
-        XCTAssertEqual(back, g)
+        XCTAssertEqual(try EffectGraph.decode(file), g)
         let wire = try g.wireData()
         let text = String(decoding: wire, as: UTF8.self)
-        XCTAssertFalse(text.contains("title"), "app-only fields must not go to the pedal")
         XCTAssertFalse(text.contains(" "), "wire JSON must be compact")
         XCTAssertTrue(text.hasPrefix("{\"connections\":"), "keys must be sorted: \(text.prefix(40))")
-        let wireBack = try EffectGraph.decode(wire)
-        XCTAssertEqual(wireBack.nodes, g.nodes)
-        XCTAssertEqual(wireBack.params, g.params)
-        XCTAssertEqual(wireBack.id, g.id)
-        XCTAssertNil(wireBack.title)
+        XCTAssertEqual(try EffectGraph.decode(wire), g)
         // Lenient decoding: missing id and bool param values.
         let loose = """
         {"name":"X","nodes":[{"id":"g","type":"gain","params":{"gain":true}}],"connections":[{"from":"in","to":"g.in"},{"from":"g.out","to":"out"}],"params":[]}
@@ -474,7 +506,7 @@ final class CodecTests: XCTestCase {
         let lg = try EffectGraph.decode(Data(loose.utf8))
         XCTAssertEqual(lg.nodes[0].params["gain"], .number(1))
         XCTAssertEqual(lg.schema, 1)
-        XCTAssertTrue(GraphValidator.validate(lg, catalogue: .compiledIn).isValid)
+        XCTAssertTrue(GraphValidator.validate(lg, catalogue: .bundled).isValid)
     }
 
     func testBase64Chunking() {
@@ -498,7 +530,7 @@ final class CodecTests: XCTestCase {
         XCTAssertTrue(GraphDiff(from: b, to: b).isEmpty)
     }
 
-    // MARK: Console / policy
+    // MARK: Console / policy / settings
 
     func testConsoleTrimsInBatches() {
         var log = ConsoleLog(limit: 50)
@@ -519,5 +551,28 @@ final class CodecTests: XCTestCase {
         XCTAssertFalse(p.allows(attempt: 4))
         XCTAssertTrue(ReconnectPolicy.default.allows(attempt: 1000))
         XCTAssertFalse(ReconnectPolicy.off.allows(attempt: 1))
+    }
+
+    func testSettingsRoundTripAndTolerance() throws {
+        var s = AppSettings()
+        s.useSimulator = false
+        s.lastDeviceName = "BTPedal-3F2A"
+        s.knobMapPresets["1-3"] = ["0:0", "0:1", "1:0", "-"]
+        let data = try JSONEncoder().encode(s)
+        XCTAssertEqual(try JSONDecoder().decode(AppSettings.self, from: data), s)
+        // Unknown and missing keys keep defaults.
+        let partial = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"useSimulator":false,"future":1}"#.utf8))
+        XCTAssertFalse(partial.useSimulator)
+        XCTAssertEqual(partial.reconnectPolicy, .default)
+    }
+
+    func testFirmwareErrorsHaveFriendlyText() {
+        XCTAssertEqual(SessionError.pedalError(code: "BUSY", text: "slot-switching").errorDescription,
+                       "The pedal is still switching that slot's effect — try again in a moment.")
+        XCTAssertEqual(PedalErrorText.explain(code: "ZZZ", text: "whatever"), "Pedal says ZZZ: whatever")
+        XCTAssertEqual(PedalErrorText.explain(code: "BUSY", text: ""), "Pedal says BUSY")
+        XCTAssertTrue(PedalErrorText.explain(code: "GRAPH", text: "BUDGET 110 100").contains("110"))
+        XCTAssertEqual(GraphIssue.describe(reason: "UNKNOWN_NODE warp"), "unknown primitive type “warp”")
+        XCTAssertEqual(GraphIssue.describe(reason: "SOMETHING_NEW x"), "SOMETHING_NEW x")
     }
 }

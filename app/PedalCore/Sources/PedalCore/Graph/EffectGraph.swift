@@ -217,9 +217,15 @@ public struct EffectGraph: Codable, Hashable, Sendable, Identifiable {
         try c.encode(schema, forKey: .schema)
         try c.encode(id.uuidString.lowercased(), forKey: .id)
         try c.encode(name, forKey: .name)
-        try c.encodeIfPresent(title, forKey: .title)
-        try c.encodeIfPresent(notes, forKey: .notes)
-        try c.encodeIfPresent(created, forKey: .created)
+        // The wire form (what is uploaded to the pedal and CRC'd) carries only what the
+        // firmware reads. title/notes/created are phone-side metadata; `created` in
+        // particular would change the CRC of an otherwise identical graph.
+        let wireForm = (encoder.userInfo[Self.wireFormUserInfoKey] as? Bool) == true
+        if !wireForm {
+            try c.encodeIfPresent(title, forKey: .title)
+            try c.encodeIfPresent(notes, forKey: .notes)
+            try c.encodeIfPresent(created, forKey: .created)
+        }
         try c.encode(nodes, forKey: .nodes)
         try c.encode(connections, forKey: .connections)
         try c.encode(params, forKey: .params)
@@ -269,9 +275,13 @@ public struct EffectGraph: Codable, Hashable, Sendable, Identifiable {
     /// What goes to the pedal: the complete graph as compact JSON (sorted keys, no
     /// whitespace). `UPLOAD … <bytes>` and the CRC are computed over exactly these bytes;
     /// `GRAPH?` lets the app compare them later.
+    /// Set to `true` in an encoder's `userInfo` to get the wire form (no title/notes/created).
+    public static let wireFormUserInfoKey = CodingUserInfoKey(rawValue: "PedalCore.EffectGraph.wireForm")!
+
     public func wireData() throws -> Data {
         let e = JSONEncoder()
         e.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        e.userInfo[Self.wireFormUserInfoKey] = true
         return try e.encode(self)
     }
 

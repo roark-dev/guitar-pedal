@@ -498,7 +498,9 @@ final class CodecTests: XCTestCase {
         let text = String(decoding: wire, as: UTF8.self)
         XCTAssertFalse(text.contains(" "), "wire JSON must be compact")
         XCTAssertTrue(text.hasPrefix("{\"connections\":"), "keys must be sorted: \(text.prefix(40))")
-        XCTAssertEqual(try EffectGraph.decode(wire), g)
+        XCTAssertFalse(text.contains("\"title\"") || text.contains("\"created\""), "wire form carries no phone-side metadata")
+        XCTAssertEqual(try EffectGraph.decode(wire).wireData(), wire, "wire form round-trips byte-for-byte")
+        XCTAssertEqual(try EffectGraph.decode(wire).nodes, g.nodes)
         // Lenient decoding: missing id and bool param values.
         let loose = """
         {"name":"X","nodes":[{"id":"g","type":"gain","params":{"gain":true}}],"connections":[{"from":"in","to":"g.in"},{"from":"g.out","to":"out"}],"params":[]}

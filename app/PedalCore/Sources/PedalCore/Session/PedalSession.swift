@@ -722,7 +722,7 @@ extension PedalSession {
 
     /// Base64 of `data` split into ≤ 48-char pieces (multiples of 4, so each piece is
     /// independently decodable if the firmware decodes incrementally).
-    public static func base64Chunks(_ data: Data) -> [String] {
+    nonisolated public static func base64Chunks(_ data: Data) -> [String] {
         let text = data.base64EncodedString()
         var out: [String] = []
         var start = text.startIndex

@@ -29,7 +29,7 @@ H_ROWS = 17
 FADE = 0.28
 
 WIRE_COLORS = {"red": "#d62728", "black": "#222222", "orange": "#ff7f0e", "blue": "#1f77b4", "green": "#2ca02c",
-               "yellow": "#e3c000", "white": "#f0f0f0", "violet": "#7b3fbf", "grey": "#8c8c8c"}
+               "yellow": "#e3c000", "white": "#f0f0f0", "violet": "#7b3fbf", "grey": "#8c8c8c", "brown": "#8b5a2b"}
 BAND = {"0": "#111", "1": "#8B4513", "2": "#d62728", "3": "#ff7f0e", "4": "#e3c000", "5": "#2ca02c", "6": "#1f77b4", "7": "#7b3fbf", "8": "#8c8c8c", "9": "#fff"}
 HUMAN_BAND = {"0": "black", "1": "brown", "2": "red", "3": "orange", "4": "yellow", "5": "green", "6": "blue", "7": "violet", "8": "grey", "9": "white"}
 
@@ -394,13 +394,18 @@ def svg_board(board, stage, pos, highlight_stage=None, title=""):
     return "\n".join(o)
 
 
-def png(svg_path):
+def png(svg_path, target_w=1600):
+    """Rasterise the SVG; vector sources narrower than target_w are rendered at target_w px (sharp either way)."""
     png_path = svg_path[:-4] + ".png"
+    import re
+    m = re.search(r'<svg[^>]*\swidth="([\d.]+)', open(svg_path).read(4000))
+    w = float(m.group(1)) if m else target_w
+    args = ["-w", str(target_w)] if w < target_w else ["-z", "1"]
     try:
-        subprocess.run(["rsvg-convert", "-z", "1", "-o", png_path, svg_path], check=True)
+        subprocess.run(["rsvg-convert", *args, "-o", png_path, svg_path], check=True)
     except Exception:
         import cairosvg
-        cairosvg.svg2png(url=svg_path, write_to=png_path)
+        cairosvg.svg2png(url=svg_path, write_to=png_path, output_width=target_w if w < target_w else None)
     return png_path
 
 

@@ -1,0 +1,169 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000" viewBox="0 0 1600 1000" font-family="Helvetica, Arial, sans-serif" xmlns:c2pa="http://c2pa.org/manifest">
+<rect width="100%" height="100%" fill="#fff"/>
+<text x="20" y="34" font-size="24" font-weight="bold">Harness: board pads → panel parts (plan view; lid parts drawn where they sit above the board)</text>
+<text x="20" y="58" font-size="14" fill="#555">Board columns 1–30 left→right, rows A (rear) → X (front). Wire colour = net class. Lengths in generated/harness.md. Twist each part's wires together.</text>
+<rect x="180" y="120" width="1225.0" height="735.0" rx="20" fill="#e8f4f1" stroke="#2a7f7f" stroke-width="3"/>
+<text x="188" y="138" font-size="12" fill="#2a7f7f">enclosure 175 × 105 (rear wall at the top)</text>
+<rect x="477.5" y="165.5" width="630.0" height="490.0" fill="#c9b27c" stroke="#8a7a52" stroke-width="2"/>
+<text x="483.5" y="181.5" font-size="12">perfboard (top view)</text>
+<circle cx="407.5" cy="263.5" r="16" fill="#fff" stroke="#333" stroke-width="2"/>
+<text x="407.5" y="241.5" font-size="12" text-anchor="middle" font-weight="bold">RV1 knob 1</text>
+<path d="M407.5 263.5 Q 561.001158370181 196.80762734868065 694.71 188.25" fill="none" stroke="#222222" stroke-width="2.5" opacity="0.85"/>
+<circle cx="694.71" cy="188.25" r="4" fill="#222222" stroke="#333"/>
+<path d="M407.5 263.5 Q 604.445 213.655 801.3900000000001 223.81" fill="none" stroke="#2ca02c" stroke-width="2.5" opacity="0.85"/>
+<circle cx="801.3900000000001" cy="223.81" r="4" fill="#2ca02c" stroke="#333"/>
+<path d="M407.5 263.5 Q 594.5488416298191 232.36762734868066 801.3900000000001 259.37" fill="none" stroke="#ff7f0e" stroke-width="2.5" opacity="0.85"/>
+<circle cx="801.3900000000001" cy="259.37" r="4" fill="#ff7f0e" stroke="#333"/>
+<circle cx="666.5" cy="263.5" r="16" fill="#fff" stroke="#333" stroke-width="2"/>
+<text x="666.5" y="241.5" font-size="12" text-anchor="middle" font-weight="bold">RV2 knob 2</text>
+<path d="M666.5 263.5 Q 699.391158370181 196.80762734868065 712.49 188.25" fill="none" stroke="#222222" stroke-width="2.5" opacity="0.85"/>
+<circle cx="712.49" cy="188.25" r="4" fill="#222222" stroke="#333"/>
+<path d="M666.5 263.5 Q 742.835 213.655 819.1700000000001 223.81" fill="none" stroke="#2ca02c" stroke-width="2.5" opacity="0.85"/>
+<circle cx="819.1700000000001" cy="223.81" r="4" fill="#2ca02c" stroke="#333"/>
+<path d="M666.5 263.5 Q 688.488841629819 232.36762734868066 730.27 259.37" fill="none" stroke="#ff7f0e" stroke-width="2.5" opacity="0.85"/>
+<circle cx="730.27" cy="259.37" r="4" fill="#ff7f0e" stroke="#333"/>
+<circle cx="918.5" cy="263.5" r="16" fill="#fff" stroke="#333" stroke-width="2"/>
+<text x="918.5" y="241.5" font-size="12" text-anchor="middle" font-weight="bold">RV3 knob 3</text>
+<path d="M918.5 263.5 Q 823.378841629819 196.80762734868065 748.05 188.25" fill="none" stroke="#222222" stroke-width="2.5" opacity="0.85"/>
+<circle cx="748.05" cy="188.25" r="4" fill="#222222" stroke="#333"/>
+<path d="M918.5 263.5 Q 877.725 213.655 836.95 223.81" fill="none" stroke="#2ca02c" stroke-width="2.5" opacity="0.85"/>
+<circle cx="836.95" cy="223.81" r="4" fill="#2ca02c" stroke="#333"/>
+<path d="M918.5 263.5 Q 825.391158370181 232.36762734868066 712.49 259.37" fill="none" stroke="#ff7f0e" stroke-width="2.5" opacity="0.85"/>
+<circle cx="712.49" cy="259.37" r="4" fill="#ff7f0e" stroke="#333"/>
+<circle cx="1177.5" cy="263.5" r="16" fill="#fff" stroke="#333" stroke-width="2"/>
+<text x="1177.5" y="241.5" font-size="12" text-anchor="middle" font-weight="bold">RV4 knob 4</text>
+<path d="M1177.5 263.5 Q 970.658841629819 196.80762734868065 783.6099999999999 188.25" fill="none" stroke="#222222" stroke-width="2.5" opacity="0.85"/>
+<circle cx="783.6099999999999" cy="188.25" r="4" fill="#222222" stroke="#333"/>
+<path d="M1177.5 263.5 Q 936.105 204.765 694.71 206.03" fill="none" stroke="#2ca02c" stroke-width="2.5" opacity="0.85"/>
+<circle cx="694.71" cy="206.03" r="4" fill="#2ca02c" stroke="#333"/>
+<path d="M1177.5 263.5 Q 946.001158370181 232.36762734868066 694.71 259.37" fill="none" stroke="#ff7f0e" stroke-width="2.5" opacity="0.85"/>
+<circle cx="694.71" cy="259.37" r="4" fill="#ff7f0e" stroke="#333"/>
+<circle cx="1268.5" cy="459.5" r="16" fill="#fff" stroke="#333" stroke-width="2"/>
+<text x="1268.5" y="437.5" font-size="12" text-anchor="middle" font-weight="bold">ENC1 encoder</text>
+<path d="M1268.5 459.5 Q 962.4279784558319 502.0175231432888 694.71 597.19" fill="none" stroke="#8c8c8c" stroke-width="2.5" opacity="0.85"/>
+<circle cx="694.71" cy="597.19" r="4" fill="#8c8c8c" stroke="#333"/>
+<path d="M1268.5 459.5 Q 980.598841629819 499.2776273486807 712.49 597.19" fill="none" stroke="#8c8c8c" stroke-width="2.5" opacity="0.85"/>
+<circle cx="712.49" cy="597.19" r="4" fill="#8c8c8c" stroke="#333"/>
+<path d="M1268.5 459.5 Q 937.155 471.67499999999995 605.81 543.8499999999999" fill="none" stroke="#222222" stroke-width="2.5" opacity="0.85"/>
+<circle cx="605.81" cy="543.8499999999999" r="4" fill="#222222" stroke="#333"/>
+<path d="M1268.5 459.5 Q 1009.281158370181 499.2776273486807 730.27 597.19" fill="none" stroke="#8c8c8c" stroke-width="2.5" opacity="0.85"/>
+<circle cx="730.27" cy="597.19" r="4" fill="#8c8c8c" stroke="#333"/>
+<path d="M1268.5 459.5 Q 956.3320215441681 466.4575231432888 605.81 526.07" fill="none" stroke="#222222" stroke-width="2.5" opacity="0.85"/>
+<circle cx="605.81" cy="526.07" r="4" fill="#222222" stroke="#333"/>
+<circle cx="792.5" cy="473.5" r="16" fill="#fff" stroke="#333" stroke-width="2"/>
+<text x="792.5" y="451.5" font-size="12" text-anchor="middle" font-weight="bold">J6 OLED</text>
+<path d="M792.5 473.5 Q 636.3294495990667 451.1643339337854 534.69 472.73" fill="none" stroke="#222222" stroke-width="2.5" opacity="0.85"/>
+<circle cx="534.69" cy="472.73" r="4" fill="#222222" stroke="#333"/>
+<path d="M792.5 473.5 Q 644.4179784558319 437.8975231432888 534.69 454.95" fill="none" stroke="#ff7f0e" stroke-width="2.5" opacity="0.85"/>
+<circle cx="534.69" cy="454.95" r="4" fill="#ff7f0e" stroke="#333"/>
+<path d="M792.5 473.5 Q 769.268841629819 506.2776273486807 765.8299999999999 597.19" fill="none" stroke="#1f77b4" stroke-width="2.5" opacity="0.85"/>
+<circle cx="765.8299999999999" cy="597.19" r="4" fill="#1f77b4" stroke="#333"/>
+<path d="M792.5 473.5 Q 796.945 505.345 801.3900000000001 597.19" fill="none" stroke="#1f77b4" stroke-width="2.5" opacity="0.85"/>
+<circle cx="801.3900000000001" cy="597.19" r="4" fill="#1f77b4" stroke="#333"/>
+<path d="M792.5 473.5 Q 815.731158370181 506.2776273486807 819.1700000000001 597.19" fill="none" stroke="#1f77b4" stroke-width="2.5" opacity="0.85"/>
+<circle cx="819.1700000000001" cy="597.19" r="4" fill="#1f77b4" stroke="#333"/>
+<path d="M792.5 473.5 Q 807.2320215441681 509.0175231432888 783.6099999999999 597.19" fill="none" stroke="#1f77b4" stroke-width="2.5" opacity="0.85"/>
+<circle cx="783.6099999999999" cy="597.19" r="4" fill="#1f77b4" stroke="#333"/>
+<path d="M792.5 473.5 Q 797.5405504009334 513.3943339337854 748.05 597.19" fill="none" stroke="#1f77b4" stroke-width="2.5" opacity="0.85"/>
+<circle cx="748.05" cy="597.19" r="4" fill="#1f77b4" stroke="#333"/>
+<circle cx="638.5" cy="697.5" r="16" fill="#fff" stroke="#333" stroke-width="2"/>
+<text x="638.5" y="675.5" font-size="12" text-anchor="middle" font-weight="bold">D6 LED red</text>
+<path d="M638.5 697.5 Q 627.1419893354091 573.1290699831201 605.81 508.28999999999996" fill="none" stroke="#222222" stroke-width="2.5" opacity="0.85"/>
+<circle cx="605.81" cy="508.28999999999996" r="4" fill="#222222" stroke="#333"/>
+<path d="M638.5 697.5 Q 581.6080106645909 528.67906998312 534.69 419.39" fill="none" stroke="#7b3fbf" stroke-width="2.5" opacity="0.85"/>
+<circle cx="534.69" cy="419.39" r="4" fill="#7b3fbf" stroke="#333"/>
+<circle cx="946.5" cy="697.5" r="16" fill="#fff" stroke="#333" stroke-width="2"/>
+<text x="946.5" y="675.5" font-size="12" text-anchor="middle" font-weight="bold">D7 LED blue</text>
+<path d="M946.5 697.5 Q 771.1680106645908 617.5790699831201 605.81 597.19" fill="none" stroke="#222222" stroke-width="2.5" opacity="0.85"/>
+<circle cx="605.81" cy="597.19" r="4" fill="#222222" stroke="#333"/>
+<path d="M946.5 697.5 Q 754.4719893354091 528.67906998312 552.47 419.39" fill="none" stroke="#7b3fbf" stroke-width="2.5" opacity="0.85"/>
+<circle cx="552.47" cy="419.39" r="4" fill="#7b3fbf" stroke="#333"/>
+<circle cx="407.5" cy="753.5" r="16" fill="#fff" stroke="#333" stroke-width="2"/>
+<text x="407.5" y="731.5" font-size="12" text-anchor="middle" font-weight="bold">SW1 footswitch L</text>
+<path d="M407.5 753.5 Q 520.5319893354092 645.5790699831201 623.59 597.19" fill="none" stroke="#8c8c8c" stroke-width="2.5" opacity="0.85"/>
+<circle cx="623.59" cy="597.19" r="4" fill="#8c8c8c" stroke="#333"/>
+<path d="M407.5 753.5 Q 501.66801066459084 636.68906998312 605.81 579.41" fill="none" stroke="#222222" stroke-width="2.5" opacity="0.85"/>
+<circle cx="605.81" cy="579.41" r="4" fill="#222222" stroke="#333"/>
+<circle cx="1177.5" cy="753.5" r="16" fill="#fff" stroke="#333" stroke-width="2"/>
+<text x="1177.5" y="731.5" font-size="12" text-anchor="middle" font-weight="bold">SW2 footswitch R</text>
+<path d="M1177.5 753.5 Q 904.4480106645908 645.5790699831201 641.37 597.19" fill="none" stroke="#8c8c8c" stroke-width="2.5" opacity="0.85"/>
+<circle cx="641.37" cy="597.19" r="4" fill="#8c8c8c" stroke="#333"/>
+<path d="M1177.5 753.5 Q 896.6419893354091 627.7990699831201 605.81 561.63" fill="none" stroke="#222222" stroke-width="2.5" opacity="0.85"/>
+<circle cx="605.81" cy="561.63" r="4" fill="#222222" stroke="#333"/>
+<circle cx="1422.5" cy="347.5" r="16" fill="#fff" stroke="#333" stroke-width="2"/>
+<text x="1422.5" y="325.5" font-size="12" text-anchor="middle" font-weight="bold">J1 IN jack (right wall)</text>
+<path d="M1422.5 347.5 Q 1231.4180106645908 380.34906998312016 1050.31 472.73" fill="none" stroke="#999" stroke-width="2.5" opacity="0.85"/>
+<circle cx="1050.31" cy="472.73" r="4" fill="#999" stroke="#333"/>
+<path d="M1422.5 347.5 Q 1241.391989335409 371.4590699831202 1050.31 454.95" fill="none" stroke="#222222" stroke-width="2.5" opacity="0.85"/>
+<circle cx="1050.31" cy="454.95" r="4" fill="#222222" stroke="#333"/>
+<circle cx="162.5" cy="347.5" r="16" fill="#fff" stroke="#333" stroke-width="2"/>
+<text x="162.5" y="325.5" font-size="12" text-anchor="middle" font-weight="bold">J2 OUT L (left wall)</text>
+<path d="M162.5 347.5 Q 442.48198933540914 371.4590699831202 712.49 454.95" fill="none" stroke="#999" stroke-width="2.5" opacity="0.85"/>
+<circle cx="712.49" cy="454.95" r="4" fill="#999" stroke="#333"/>
+<path d="M162.5 347.5 Q 414.72801066459084 291.4490699831201 676.93 294.92999999999995" fill="none" stroke="#222222" stroke-width="2.5" opacity="0.85"/>
+<circle cx="676.93" cy="294.92999999999995" r="4" fill="#222222" stroke="#333"/>
+<circle cx="162.5" cy="543.5" r="16" fill="#fff" stroke="#333" stroke-width="2"/>
+<text x="162.5" y="521.5" font-size="12" text-anchor="middle" font-weight="bold">J3 OUT R (left wall)</text>
+<path d="M162.5 543.5 Q 486.9319893354092 407.22906998312016 801.3900000000001 330.49" fill="none" stroke="#999" stroke-width="2.5" opacity="0.85"/>
+<circle cx="801.3900000000001" cy="330.49" r="4" fill="#999" stroke="#333"/>
+<path d="M162.5 543.5 Q 450.28801066459084 389.4490699831201 748.05 294.92999999999995" fill="none" stroke="#222222" stroke-width="2.5" opacity="0.85"/>
+<circle cx="748.05" cy="294.92999999999995" r="4" fill="#222222" stroke="#333"/>
+<circle cx="792.5" cy="95.5" r="16" fill="#fff" stroke="#333" stroke-width="2"/>
+<text x="792.5" y="73.5" font-size="12" text-anchor="middle" font-weight="bold">J4 DC jack (rear wall)</text>
+<path d="M792.5 95.5 Q 809.7380106645909 112.10906998312012 836.95 188.25" fill="none" stroke="#222222" stroke-width="2.5" opacity="0.85"/>
+<circle cx="836.95" cy="188.25" r="4" fill="#222222" stroke="#333"/>
+<path d="M792.5 95.5 Q 819.7119893354092 147.66906998312012 836.95 259.37" fill="none" stroke="#d62728" stroke-width="2.5" opacity="0.85"/>
+<circle cx="836.95" cy="259.37" r="4" fill="#d62728" stroke="#333"/>
+<circle cx="1212.5" cy="95.5" r="16" fill="#fff" stroke="#333" stroke-width="2"/>
+<text x="1212.5" y="73.5" font-size="12" text-anchor="middle" font-weight="bold">J5 EXP TRS (rear wall)</text>
+<path d="M1212.5 95.5 Q 934.818841629819 130.58762734868066 676.93 223.81" fill="none" stroke="#e3c000" stroke-width="2.5" opacity="0.85"/>
+<circle cx="676.93" cy="223.81" r="4" fill="#e3c000" stroke="#333"/>
+<path d="M1212.5 95.5 Q 944.7149999999999 138.54500000000002 676.93 241.59" fill="none" stroke="#8b5a2b" stroke-width="2.5" opacity="0.85"/>
+<circle cx="676.93" cy="241.59" r="4" fill="#8b5a2b" stroke="#333"/>
+<path d="M1212.5 95.5 Q 954.6111583701809 112.80762734868065 676.93 188.25" fill="none" stroke="#222222" stroke-width="2.5" opacity="0.85"/>
+<circle cx="676.93" cy="188.25" r="4" fill="#222222" stroke="#333"/>
+<text x="841.95" y="254.37" font-size="8" fill="#333">18E</text>
+<text x="841.95" y="183.25" font-size="8" fill="#333">18A</text>
+<text x="1055.31" y="467.73" font-size="8" fill="#333">30Q</text>
+<text x="1055.31" y="449.95" font-size="8" fill="#333">30P</text>
+<text x="717.49" y="449.95" font-size="8" fill="#333">11P</text>
+<text x="681.93" y="289.92999999999995" font-size="8" fill="#333">9G</text>
+<text x="806.3900000000001" y="325.49" font-size="8" fill="#333">16I</text>
+<text x="753.05" y="289.92999999999995" font-size="8" fill="#333">13G</text>
+<text x="681.93" y="218.81" font-size="8" fill="#333">9C</text>
+<text x="681.93" y="236.59" font-size="8" fill="#333">9D</text>
+<text x="681.93" y="183.25" font-size="8" fill="#333">9A</text>
+<text x="806.3900000000001" y="218.81" font-size="8" fill="#333">16C</text>
+<text x="824.1700000000001" y="218.81" font-size="8" fill="#333">17C</text>
+<text x="841.95" y="218.81" font-size="8" fill="#333">18C</text>
+<text x="699.71" y="201.03" font-size="8" fill="#333">10B</text>
+<text x="806.3900000000001" y="254.37" font-size="8" fill="#333">16E</text>
+<text x="735.27" y="254.37" font-size="8" fill="#333">12E</text>
+<text x="717.49" y="254.37" font-size="8" fill="#333">11E</text>
+<text x="699.71" y="254.37" font-size="8" fill="#333">10E</text>
+<text x="699.71" y="183.25" font-size="8" fill="#333">10A</text>
+<text x="717.49" y="183.25" font-size="8" fill="#333">11A</text>
+<text x="753.05" y="183.25" font-size="8" fill="#333">13A</text>
+<text x="788.6099999999999" y="183.25" font-size="8" fill="#333">15A</text>
+<text x="628.59" y="592.19" font-size="8" fill="#333">6X</text>
+<text x="610.81" y="574.41" font-size="8" fill="#333">5W</text>
+<text x="646.37" y="592.19" font-size="8" fill="#333">7X</text>
+<text x="610.81" y="556.63" font-size="8" fill="#333">5V</text>
+<text x="699.71" y="592.19" font-size="8" fill="#333">10X</text>
+<text x="717.49" y="592.19" font-size="8" fill="#333">11X</text>
+<text x="610.81" y="538.8499999999999" font-size="8" fill="#333">5U</text>
+<text x="735.27" y="592.19" font-size="8" fill="#333">12X</text>
+<text x="610.81" y="521.07" font-size="8" fill="#333">5T</text>
+<text x="539.69" y="414.39" font-size="8" fill="#333">1N</text>
+<text x="610.81" y="503.28999999999996" font-size="8" fill="#333">5S</text>
+<text x="557.47" y="414.39" font-size="8" fill="#333">2N</text>
+<text x="610.81" y="592.19" font-size="8" fill="#333">5X</text>
+<text x="539.69" y="467.73" font-size="8" fill="#333">1Q</text>
+<text x="539.69" y="449.95" font-size="8" fill="#333">1P</text>
+<text x="770.8299999999999" y="592.19" font-size="8" fill="#333">14X</text>
+<text x="806.3900000000001" y="592.19" font-size="8" fill="#333">16X</text>
+<text x="824.1700000000001" y="592.19" font-size="8" fill="#333">17X</text>
+<text x="788.6099999999999" y="592.19" font-size="8" fill="#333">15X</text>
+<text x="753.05" y="592.19" font-size="8" fill="#333">13X</text>
+<text x="180" y="885.0" font-size="13" fill="#333">Legend: black GND, red power, orange 3V3, green knobs, blue OLED, yellow expression, violet LEDs, white/grey audio tips, grey switches. Audio tip wires: twist with their own GND wire.</text>
+<metadata><c2pa:manifest>AAAWgmp1bWIAAAAeanVtZGMycGEAEQAQgAAAqgA4m3EDYzJwYQAAABZcanVtYgAAAEdqdW1kYzJtYQARABCAAACqADibcQN1cm46YzJwYTo3YWVhMzc1MC1mY2EzLTQ4MjItYmFjMy0zMDUzYTRmNTE1ZDkAAAADl2p1bWIAAAApanVtZGMyYXMAEQAQgAAAqgA4m3EDYzJwYS5hc3NlcnRpb25zAAAAALxqdW1iAAAARGp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuaW5ncmVkaWVudC52MwAAAAAYYzJzaD9B+KzGCq5afTJt1CDUbYoAAABwY2JvcqNpZGM6Zm9ybWF0bWltYWdlL3N2Zyt4bWxqaW5zdGFuY2VJRHgseG1wOmlpZDo1ZTI4OGNiMS0wYzk5LTRhZDktYTE2OC00OThiMTBkYTFkNzBscmVsYXRpb25zaGlwaHBhcmVudE9mAAAB4mp1bWIAAABBanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5hY3Rpb25zLnYyAAAAABhjMnNoTctRJG5Ryq4F5qg6Oz1fTAAAAZljYm9yomdhY3Rpb25zgqJmYWN0aW9ua2MycGEub3BlbmVkanBhcmFtZXRlcnOha2luZ3JlZGllbnRzgaJjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFggwC4W9gBo//aauBoB9imOcoxSy9ESqNGfSAwvzbEfd6GkZmFjdGlvbngdY29tLmFudGhyb3BpYy5jbGF1ZGUucHJvdmlkZWRqcGFyYW1ldGVyc6F4H2NvbS5hbnRocm9waWMub3JpZ2luLWNvbmZpZGVuY2VndW5rbm93bmtkZXNjcmlwdGlvbnhmQ2xhdWRlIHByb3ZpZGVkIHRoaXMgZmlsZSBhdCB0aGUgcmVxdWVzdCBvZiBhIHVzZXIgYW5kIG1heSBoYXZlIGNyZWF0ZWQgb3IgbW9kaWZpZWQgdGhlIGZpbGUgY29udGVudHMubXNvZnR3YXJlQWdlbnShZG5hbWVmQ2xhdWRlcmFsbEFjdGlvbnNJbmNsdWRlZPUAAADIanVtYgAAAEBqdW1kY2JvcgARABCAAACqADibcRNjMnBhLmhhc2guZGF0YQAAAAAYYzJzaBqcZLQmYm+UkCVCPB63oE4AAACAY2JvcqVjYWxnZnNoYTI1NmNwYWRMAAAAAAAAAAAAAAAAZGhhc2hYIBwXvH9KTQGnMKbQZv15rgY8hD/aKZcdR1yAmrejMAXnZG5hbWVuanVtYmYgbWFuaWZlc3RqZXhjbHVzaW9uc4GiZXN0YXJ0GT8BZmxlbmd0aBkeBAAAAj5qdW1iAAAAJ2p1bWRjMmNsABEAEIAAAKoAOJtxA2MycGEuY2xhaW0udjIAAAACD2Nib3KlY2FsZ2ZzaGEyNTZpc2lnbmF0dXJleE1zZWxmI2p1bWJmPS9jMnBhL3VybjpjMnBhOjdhZWEzNzUwLWZjYTMtNDgyMi1iYWMzLTMwNTNhNGY1MTVkOS9jMnBhLnNpZ25hdHVyZWppbnN0YW5jZUlEeCx4bXA6aWlkOmQ2MGI5Njg4LTA5NWYtNDRkMi1iOGQ1LTA2NDg0YjMyZTQzZHJjcmVhdGVkX2Fzc2VydGlvbnODomN1cmx4LXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaW5ncmVkaWVudC52M2RoYXNoWCDALhb2AGj/9pq4GgH2KY5yjFLL0RKo0Z9IDC/NsR93oaJjdXJseCpzZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmFjdGlvbnMudjJkaGFzaFggL5JSmNDUD3UnVa+daEnmGCfhGomT2v0GsSBuUUZ+d46iY3VybHgpc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5oYXNoLmRhdGFkaGFzaFggIwxy4o4aCXtLS0dxv4pdBqg9xlL3zP1OU//ayjJIljB0Y2xhaW1fZ2VuZXJhdG9yX2luZm+jZG5hbWVvQW50aHJvcGljIEZpbGVzZ3ZlcnNpb25lMS4wLjBrc3BlY1ZlcnNpb25lMi40LjAAABA4anVtYgAAAChqdW1kYzJjcwARABCAAACqADibcQNjMnBhLnNpZ25hdHVyZQAAABAIY2JvctKEWQISogEmGCFZAgowggIGMIIBjaADAgECAhRA5aAK7sI50L64g/oGQgU9Z1UTADAKBggqhkjOPQQDAzBJMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEuMCwGA1UEAxMlQW50aHJvcGljIENvbnRlbnQgQ3JlZGVudGlhbHMgUm9vdCBDQTAeFw0yNjA4MDcxODQzNTZaFw0yODA4MDYxOTQzNTZaMEQxFzAVBgNVBAoTDkFudGhyb3BpYywgUEJDMSkwJwYDVQQDEyBBbnRocm9waWMgQ2xhdWRlIENvbnRlbnQgU2lnbmluZzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJh6CmvLUBgFFNU0vUKlOVtE6djd17L5SuwX0LemFisBM3dkd/3cyjxFA3Qo5S46fX0/ihY0VZ7mfb9KF703t5OjWDBWMA4GA1UdDwEB/wQEAwIHgDAVBgNVHSUEDjAMBgorBgEEAYPoXgIBMAwGA1UdEwEB/wQCMAAwHwYDVR0jBBgwFoAUzlHiBIFOZFsj+OPEz5o+nMHXXMIwCgYIKoZIzj0EAwMDZwAwZAIwMXMdFJ4BetLLVY7ORuE9noqbbAZOZn/aArXyTwFAZfKrPzxF2vPoJNf1+UCdg1XGAjBwX1zd9WGqYkqmL5SFqw1QySjr1zJfpJM9+1rdDwSPLMOPOjKuiXjoU/pUUeG9RwmhY3BhZFkNngAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPZYQAQepgmcozU74ETw8BUGLpc5afDkT944D5cD0W5KsBDykCp77bNB3kJXcdJHZTb0fCmG0GK9yDPb10UTkTNDzyA=</c2pa:manifest></metadata></svg>

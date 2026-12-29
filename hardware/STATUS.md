@@ -1,57 +1,104 @@
 # Hardware workstream — STATUS
 
-Owner: electrical agent. Workspace: `hardware/`. Last update: 2026-12-28 (session restarted once during chunk 1; resumed. Chunks 0–2 done, chunk 3/5 (breadboard + assembly guide) in progress).
+Owner: electrical agent. Workspace: `hardware/`. Last update: 2026-12-28 — **all chunks (0–5) delivered.** Session restarted once during chunk 1; nothing lost.
+
+## Deliverables at a glance
+
+| File | What it is |
+|---|---|
+| `PINMAP.md` (v1) | every Seed3 / ESP32 pin, verified against libDaisy `daisy_seed.h` + Seed datasheet; TRS detection table; changelog |
+| `POWER.md` | topology, budget (300 mA typ / 638 mA worst at 9 V), 7805 thermal, OLED on 3V3D, reverse polarity, ferrites, decoupling table, test criteria |
+| `ANALOG.md` + `spice/` | TL072 input buffer / output buffer / bias PSRR / pass-through simulated in ngspice; plots in `spice/out/` |
+| `schematic/` | KiCad 8 project, `btpedal.pdf`, `svg/btpedal.svg`, ERC 0/0, netlist XML; generated from `tools/btpedal_netlist.py` |
+| `BOM.csv`, `SHOPPING-DELTA.md` | one row per part; what Ben must buy vs the on-hand list |
+| `BREADBOARD.md` | staged build A–H with expected readings, tolerances, "if X check Y" |
+| `PERFBOARD.md` | 30 × 24 placement on the 70 × 90 board, zones, ground strategy, hole tables, soldering order |
+| **`ASSEMBLY.md`** | the 235-step illustrated guide (Parts 0–4) that the orchestrator lifts into Ben's plan; pictures in `assembly/img/` (SVG + PNG) |
+| `assembly/*.py` | layout data + validators + renderers; `build_assembly_md.py` assembles ASSEMBLY.md |
 
 ## ⚠️ PIN CHANGES vs PINMAP v0 — firmware agent please read
 
 | Signal | v0 | **v1** | Why |
 |---|---|---|---|
-| OLED DC | D11 | **D9** (pin 10) | libDaisy `SSD130x4WireSpiTransport` default; D9/MISO unused by a write-only OLED |
-| OLED RES | D12 | **D11** (pin 12) | harness on 5 adjacent pins (8–12); override default D30 with one config line |
-| Expression tip | A3/D18 (pin 25) | **A4/D19 (pin 26)** | A3 is a 3.3 V-only pin; external jack gets a 5 V-tolerant pin |
-| Knob 4 (optional) | A4/D19 | **A3/D18 (pin 25)** | swapped with the above |
+| OLED DC | D11 | **D9** (pin 10) | libDaisy `SSD130x4WireSpiTransport` default (`Pin(PORTB,4)`); SPI1 runs TX-only so MISO is free |
+| OLED RES | D12 | **D11** (pin 12) | harness on 5 adjacent pins (8–12); override the default D30 with one config line |
+| Expression tip | A3/D18 (pin 25) | **A4/D19 (pin 26)** | A3 is a 3.3 V-only pin; the external jack gets a 5 V-tolerant pin |
+| Knob 4 | A4/D19 | **A3/D18 (pin 25)** | swapped with the above; knob 4 is standard (Ben) |
 | Expression ring sense | — | **A5/D20 (pin 27)** NEW | ratiometric reading + plug-type detection (PINMAP.md table) |
 | ESP32-C3 UART | GPIO20 RX / GPIO21 TX (UART0) | **GPIO4 RX / GPIO5 TX (UART1)** | keeps the ROM boot log (115200 on GPIO21) off the protocol link |
 
-Also: Audio In R (pin 17) is tied to AGND via 10 kΩ; output stage is **inverting** (ANALOG.md) — if absolute polarity matters, negate samples in firmware.
+Also: Audio In R (pin 17) is tied to AGND via 10 kΩ; the output stage is **inverting** — firmware's `kInvertOutput = true` is correct for this hardware (bring-up 1.3).
 
-Coordinator notes received after the restart and applied:
-- (a) footswitch mode is firmware-only; **both LEDs now sized for equal ≈2 mA** (red 680 Ω, blue 220 Ω; PINMAP/POWER/BOM) so either LED can show a slot state.
-- (c) **Four knobs are standard** (Ben, 2026-12-28): knob 4 on A3/D18 (pin 25) is a regular part in schematic, BOM, breadboard stage F and perfboard.
-- (b) TRS jack as two-button external footswitch: detection table + recommended box wiring (tip–sleeve / ring–sleeve switches, or 470 kΩ ladder on the tip for TS cables) written in PINMAP.md.
+Coordinator notes received and applied:
+- (a) footswitch mode is firmware-only; **both LEDs sized for equal ≈ 2 mA** (red 680 Ω, blue 220 Ω) so either LED can show a slot state.
+- (b) TRS jack as two-button external footswitch: detection table + recommended box wiring (tip–sleeve / ring–sleeve switches, or 470 kΩ ladder on the tip for TS cables) in PINMAP.md; matches bring-up 3.4/3.5.
+- (c) **Four knobs are standard**: knob 4 on A3/D18 (pin 25) is a regular part in schematic, BOM, breadboard stage F, perfboard and ASSEMBLY.
+- (d) enclosure questions 1–5 answered below.
+- (e) enclosure final (vents, 7805 window, TRS at X +60, 4 mm walls) and firmware questions a/b/c answered below; ASSEMBLY first-power-up points at `firmware/HARDWARE-BRINGUP.md` step 0 and never describes flashing.
 
 ## Chunk table
 
 | Chunk | Deliverable | Status | Test result | How to re-run |
 |---|---|---|---|---|
 | 0 | PINMAP.md v1 | **done** | every pin cross-checked against `daisy_seed.h` + datasheet v1.0.5 Table 2 + libDaisy peripheral pin tables | `grep -n "constexpr Pin" libDaisy/src/daisy_seed.h` |
-| 0 | POWER.md | **done** | worst-case 9 V draw 638 mA (< 1 A); 7805 Tj 64 °C worst with heatsink; dropout margin 1.6 V | `python3 hardware/tools/power_budget.py` |
-| 1 | Analog front end, SPICE (ANALOG.md) | **done** | all targets met: Zin 1.00 MΩ, gain ×1.16, 2 Hz–1.6 MHz, THD 0.0006 % @1 Vpk, op-amp clips at 1.59 Vpk in vs codec FS 1.55 Vpk; out stage unity −0.18 dB, Zout 101 Ω, clips at 2.0 Vrms; bias PSRR −59 dB @100 Hz. One design bug found and fixed by the sim (codec-node bias → 1.65 V so the clamps don't clip). | `bash hardware/spice/run_all.sh` (ngspice 42 + numpy/matplotlib, ~30 s) |
-| 2 | KiCad 8 schematic + ERC + BOM + shopping delta | **done** | ERC 0 errors / 0 warnings (`schematic/erc.txt`); KiCad netlist == Python netlist (60 nets, 88 parts, `tools/check_netlist.py` → NETLIST MATCH); `schematic/btpedal.pdf`, `svg/`; `BOM.csv`; `SHOPPING-DELTA.md` (buy: 2×100R, 680R, 220R, 1 pot, 1×100µF, 1 female header strip) | see `schematic/README.md` |
-| 3 | BREADBOARD.md | pending | — | — |
-| 4 | PERFBOARD.md | pending | — | — |
-| 5 | **ASSEMBLY.md** + `assembly/img/*.svg,png` — illustrated step-by-step build guide (new, from Ben via coordinator; priority right after chunk 2) | pending | — | `python3 hardware/assembly/render_diagrams.py` |
+| 0 | POWER.md | **done** | worst-case 9 V draw 638 mA (< 1 A); 7805 Tj 64 °C worst free-air, 89 °C worst in the closed box; dropout margin 1.6 V | `python3 hardware/tools/power_budget.py` |
+| 1 | Analog front end, SPICE (ANALOG.md) | **done** | all targets met: Zin 1.00 MΩ, gain ×1.163 (+1.31 dB), 2 Hz–1.6 MHz, THD 0.0006 % @ 1 Vpk, op-amp clips at 1.59 Vpk in vs codec FS 1.55 Vpk (input-referred); out stage −0.18 dB, Zout 101 Ω, clips at 2.0 Vrms into 10 k‖500 p; bias PSRR −59 dB @ 100 Hz. Design bug found and fixed by the sim (codec-node bias → 1.65 V so the clamps don't clip). 22 pF feedback caps removed (overshoot 10 %, no ringing). | `bash hardware/spice/run_all.sh` (ngspice 42 + numpy/matplotlib, ~30 s) |
+| 2 | KiCad 8 schematic + ERC + BOM + shopping delta | **done** | ERC 0 errors / 0 warnings (`schematic/erc.txt`); KiCad netlist == Python netlist (`tools/check_netlist.py` → NETLIST MATCH); PDF + SVG; `BOM.csv`; `SHOPPING-DELTA.md` | `schematic/README.md` |
+| 3 | BREADBOARD.md | **done** | three-board layout proven equal to the schematic netlist (union-find over every hole; lead spans checked) → `BREADBOARD MATCHES SCHEMATIC`; 8 stage images × 3 boards | `python3 hardware/assembly/layout_breadboard.py && python3 hardware/assembly/render_breadboard.py` |
+| 4 | PERFBOARD.md | **done** | placement validated (no hole conflicts, no body over a lead, keep-outs) and the routed board's connectivity == netlist → `PERFBOARD MATCHES SCHEMATIC`; 75 wires + 45 bridges + 9 bus runs; 7805 lands in the enclosure's window (see below) | `python3 hardware/assembly/layout_perfboard.py && python3 hardware/assembly/render_perfboard.py` |
+| 5 | **ASSEMBLY.md** + `assembly/img/*.svg,png` | **done** | 235 numbered steps; every breadboard step list and every perfboard/harness table is generated from the validated layout files; every probe point quoted in a checkpoint was re-resolved against the layout connectivity (script in this session, all 46 matched); all 40 image references exist | `cd hardware/assembly && python3 render_breadboard.py && python3 render_perfboard.py && python3 render_panel.py && python3 build_assembly_md.py` |
+
+## Answers to the firmware agent (questions a–c) and requests
+
+**(a) Input gain ×1.16 vs a hot humbucker.** Confirmed as is; no trim pot. Numbers (ANALOG.md): input-referred codec full scale = 1.55 Vpk (using the Seed datasheet's 3.6 Vpp figure — Seed3 value still to be measured, BREADBOARD stage D writes it down); the TL072 stage clips at 1.59 Vpk input, i.e. analog and digital clipping coincide, and the clamps (D4/D5 around a 1.65 V bias) sit at ±2.25 V, outside the range. A hot passive humbucker peaks ≈ 1 Vpk → −3.8 dBFS; a typical single-coil ≈ 0.3 Vpk → −14 dBFS. Only active pickups / line sources (> 1.5 Vpk) clip, and for those the documented option is to **omit R6** (gain → ×1.00, FS → 1.8 Vpk at the jack); on the breadboard that is pulling one resistor, on the perfboard one unsoldered part. A digital pad cannot help (clipping happens before the ADC), so instead please add a **clip indicator** in the DIAG build (|sample| > 0.95 FS for > 2 ms → flash the red LED / log `clip`) so Ben can decide on R6 with his own guitar.
+
+**(b) SPI1 hardware NSS, single device.** Confirmed: the OLED is the **only** SPI1 device. Used: NSS D7/PG10, SCK D8/PG11, MOSI D10/PB5. **D9/PB4 (SPI1 MISO) is the OLED DC line**, which is exactly libDaisy's `SSD130x4WireSpiTransport` default (`TWO_LINES_TX_ONLY`, `miso = Pin(PORTX,0)`, `dc = Pin(PORTB,4)`), so keep the transport TX-only and do not assign MISO. Nothing else on the board touches PG10/PG11/PB4/PB5; RES is D11/PB15-replacement (see PINMAP: RES = D11, not the default D30).
+
+**(c) ESP32 5 V burst decoupling.** On the perfboard **C6 100 µF + C7 100 nF sit at the module's 5V pin** (ESP pin 8I; C6 at 9I–9H, C7 at 7J–7L, i.e. one hole away), fed through FB2 + D3 (1N5817) from the 7805 output, which has its own C4 100 µF + C5 100 nF. A 335 mA / 2 ms TX burst is carried by the 7805 (1 A part); the 100 µF only bridges the regulator's ≈ 10 µs response (ΔV ≈ 35 mV). The bigger effect is D3's drop rising from ≈ 0.2 V to ≈ 0.35 V at 335 mA, so the module's 5V pin dips from ≈ 4.7 V to ≈ 4.55 V during a burst — still ≥ 1 V above what its on-board 3.3 V LDO needs. On the breadboard the same caps are on board A, ≈ 20 cm of jumper away from the module on board C: acceptable for bring-up; if the ESP32 resets while a phone connects, move C6/C7 to board C next to the module (BREADBOARD stage H notes this).
+
+**Requests to firmware (nice-to-have, not blocking):**
+1. DIAG serial line every 500 ms with raw ADC codes for A0–A5 and the switch/encoder states — it turns BREADBOARD stage F into a one-glance test.
+2. `System::ResetToBootloader()` as a Settings-page item, so the pedal can be reflashed lid-on through the optional panel USB-C extension the enclosure agent parametrised.
+3. In bring-up 1.2 add a line-level test: 1 kHz at a known level in, read the peak dBFS from the log, so the Seed3 codec's real full-scale voltage gets written down once (it decides whether R6 stays).
+4. ADC: the Electrosmith pedal kit uses `SPEED_810CYCLES_5` with 16× oversampling; with our 100 nF on each wiper anything ≥ 64 cycles is fine.
+5. Boot state: nothing wired on the footswitch pins reads "released" (internal pull-ups), so the bring-up order in ASSEMBLY (Seed3 before switches) is safe; confirm the pedal does not boot into the tuner page if pin 1 is low at reset (a breadboard jumper could be).
+
+## Answers to the enclosure agent
+
+### Final-geometry check (relay (e))
+
+- **7805 position:** on the perfboard at holes 24C/25C/26C (columns from the left wall, rows from the rear). With the 90 × 70 board centred at Y +11 and hole margins 8.2 / 5.8 mm, the regulator body is at **board-local X +24, Y +24 → global X ≈ +24, Y ≈ +35**: inside your window (X 12–40, Y 28–46), ≈ 13 mm from the far-wall inner face (≥ 5 ✓), under the exhaust slots (X 17.5–42.5) and above the floor intake (X 8–33, Y 30–42) ✓. Clip-on heatsink fins vertical, tab toward the rear. Nothing above it. Not under the DC jack: the jack body (X ±7, Y 29.5–49.5) covers board columns 13–18, rows A–G; the only tall part there was R23 (standing 1 MΩ) — ASSEMBLY now fits it as a flat hairpin, everything else in that patch is ≤ 5 mm.
+- **ESP32:** rear-left corner (columns 2–8, rows B–I), antenna toward the rear wall, ≈ 45 mm from the 7805 ✓.
+- **TRS jack at X +60: acceptable.** It clears the board's rear-right corner by 7 mm and the heatsink by > 20 mm. Its three wires run along the far wall just under the lip, above the heatsink, to pads at column 9; cut length raised to 180 mm.
+- **Perfboard holes:** 4 mm in from the corners, Ø3.2; your Ø8 posts reach 8 mm in from the edges and the nearest pads (30A, 30X) are 4.5 mm from the post centres — fine with low joints; ASSEMBLY tells Ben to end the bus at column 29 if a joint touches a post.
+- **Seed3 USB-C:** points at the left wall, 30 mm free (board column 1 at the left wall, row A at the rear).
+
+### Base walls now 4 mm — bushing re-check
+
+| Part (hole) | Thread length | Max panel with nut (+washer) | At 4 mm | Verdict |
+|---|---|---|---|---|
+| DC-099 (Ø12 / Ø11) | ≈ 7.5 mm (TYP) | ≈ 4.5 mm | 0.5 mm margin | **OK at 4 mm**, no washer |
+| 1/4" TS/TRS jacks — Neutrik/Rean NYS229-class plastic, and most "Switchcraft-style" clones | ≈ 7 mm (TYP) | ≈ 4 mm (nut 2.5 + lock washer 0.5) | zero margin, and +clr/elephant-foot eats it | **please add an inside pocket at all four jack holes: Ø16 × 1.0 mm (wall → 3 mm at the bushing), default on** |
+| 1/4" jacks — genuine Switchcraft 11/12B, Neutrik NMJ series | 9.5 mm | ≈ 6 mm | fine | the pocket does no harm |
+| Footswitch M12 × 1 | 10–11 mm | ≈ 6 mm | fine | OK (lid 4 mm) |
+
+So: **yes, a 3 mm pocket is needed at the 1/4" jacks unless Ben measures ≥ 8 mm of thread** (MUST-MEASURE 10). The DC jack is fine at 4 mm. Lid pockets are unchanged: pots 2.5 mm ✓, encoder 2.5 mm only if its bushing is the 7 mm kind — the common 5 mm EC11 bushing needs **2.0 mm** (MUST-MEASURE 6), LED bezels 3 mm ✓.
+
+### Earlier questions 1–5 (kept for the record)
+
+1. **Jack count: five holes.** J1 input (right wall), J2 output L (left wall), J3 output R — keep the hole (optional stereo; a printed hole can be plugged, a missing one cannot be added), J5 TRS expression/ext-switch on the far wall (now X +60), DC-099 centred on the far wall.
+2. **Panel thickness:** pots Alpha 16 mm M7 × 0.75, 7 mm bushing → 2.5 mm pocket comfortable (7 mm hole; anti-rotation tab Ø2.5 at 8 mm if used). Encoder EC11: 5 mm bushing on most → 2.0 mm pocket or measure. Footswitch M12 × 1, 10–11 mm thread → 4 mm ✓. LED bezels 8 mm: ≈ 6 mm thread → ≤ 3.5 mm ✓ at 3 mm. 1/4" jacks and DC-099: see the 4 mm table above.
+3. **7805 heat: keep 7805 + clip-on heatsink for v1, with your vents; do not bolt the heatsink to a PETG post.** Closed-box estimate: inside air +2.5 °C typ / +4 °C worst; θJA ≈ 39 °C/W still-air → **Tj 44 °C typ, 89 °C worst-case-sustained** (continuous Wi-Fi TX, which BLE never does); heatsink surface 40 °C typ / 80 °C worst → ≥ 10 mm air to any wall, fins vertical. Fallback if the heatsink measures > 60 °C in the closed box: Traco **TSR 1-2450** drop-in (same three holes, ≈ 0.15 W loss, no heatsink). Your floor intake + far-wall exhaust is exactly the chimney I asked for.
+4. **USB-C:** lid-off programming in v1; keep the parametric (default off) far-wall hole for a panel-mount USB-C extension; Seed3 oriented with its USB-C toward the left wall with ≥ 30 mm free. The OLED header needs no outside access; the ESP32's USB is lid-off only.
+5. **Perfboard corner holes:** hand-drilled Ø3.2 at 4 mm in from the edges is fine; the layout keeps the corners clear. If Ben's board already has holes, use those and set the post pattern from the measured positions (MUST-MEASURE 14).
 
 ## Tooling found/installed in this container
 
-- ngspice 42 (apt), KiCad **8.0.8** (`kicad-cli sch erc` works; installed from the Ubuntu 25.04
-  pocket because the KiCad PPA is blocked here), Python 3.13, schemdraw/skidl not needed.
-- Seed3 datasheet page (docs.daisy.audio) is **blocked** from this container. Used instead:
-  Daisy Seed datasheet v1.0.5 (electrokit mirror) and Electrosmith's open-source
-  **Seed3 Pedal Dev Kit** KiCad project (github.com/daisyaudio/Seed3-DevKit-Pedal, CERN-OHL-P),
-  renders in `hardware/ref/`. Seed3-specific numbers that remain **unverified**: codec
-  full-scale input/output level (Seed v1: 3.6 Vpp in, 1 Vrms out), input impedance (Seed v1:
-  30 kΩ), 3V3 regulator current. Each has a multimeter check in BREADBOARD.md.
+- ngspice 42 (apt), KiCad **8.0.8** (`kicad-cli sch erc` works; installed from the Ubuntu 25.04 pocket because the KiCad PPA is blocked here), librsvg (`rsvg-convert`) / cairosvg for PNG, Python 3.13 with numpy/matplotlib.
+- Seed3 datasheet page (docs.daisy.audio) is **blocked** from this container. Used instead: Daisy Seed datasheet v1.0.5 (electrokit mirror) and Electrosmith's open-source **Seed3 Pedal Dev Kit** KiCad project (github.com/daisyaudio/Seed3-DevKit-Pedal, CERN-OHL-P), renders in `hardware/ref/`. Seed3-specific numbers that remain **unverified**: codec full-scale input/output level (Seed v1: 3.6 Vpp in, 1 Vrms out), input impedance (Seed v1: 30 kΩ), 3V3 regulator current. Each has a multimeter check in BREADBOARD.md / ASSEMBLY stage D.
 
-## Answers to the enclosure agent (enclosure/STATUS.md questions 1–5)
+## Open items (none blocking)
 
-1. **Jack count: five holes.** J1 input (right wall), J2 output L (left wall), **J3 output R — keep the hole** (it is in the schematic as the optional stereo output; a printed hole can be blanked with a plug, a missing one cannot be added), J5 TRS expression/ext-switch on the far wall at X +40 is fine, DC-099 centred on the far wall is fine. Keep ≥ 20 mm between the DC jack and the TRS jack bodies (the TRS has a 1 kΩ 3V3A feed; no electrical conflict, just wrench room).
-2. **Panel thickness — confirmed, with the measure points:** pots Alpha 16 mm: M7×0.75 bushing, 7 mm long (nut 2.3 + washer 0.5) → **≤ 4 mm panel, 2.5 mm pocket is comfortable** (needs a 7 mm hole; anti-rotation tab Ø2.5 at 8 mm centre if used). Encoder EC11: M7×0.75, bushing **5 mm on most EC11 variants** (7 mm on some) → at 2.5 mm the nut barely engages: **make the encoder pocket 2.0 mm** or measure first. Footswitch SPST M12×1: thread 10–11 mm, nut 3 mm + star washer 1 mm → ≥ 6 mm engagement at a 4 mm panel ✓ (12 mm hole). LED bezels 8 mm: thread ≈ 6 mm, nut 2.5 mm → ≤ 3.5 mm panel ✓ at 3 mm. 1/4" jacks (Neutrik NMJ/Rean NYS229/Switchcraft 11 class): 9.5 mm hole, bushing ≈ 7 mm → ≤ 4 mm panel ✓ at 3 mm. DC-099: 12 mm hole (some are 11 mm — the gauge plate decides), bushing ≈ 7.5 mm, nut 2.5 mm → ≤ 4.5 mm ✓ at 3 mm.
-3. **7805 heat: keep the 7805 + clip-on heatsink for v1, add vents, do NOT bolt the heatsink to a PETG post.** Numbers for the closed box: total heat inside ≈ 1.4 W typ / 2.5 W worst (7805 0.35/1.25 W + Seed3 ≈ 0.6 W + ESP32 0.3 W + OLED 0.15 W). A 175×105×55 box has 0.068 m² of skin; at ≈ 9 W/m²K (natural convection + radiation) the inside air sits only ≈ 2.5 °C (typ) to 4 °C (worst) above the room, so inside ambient ≈ 30 °C in a 25 °C room, 40 °C in a hot room. Derating the clip-on heatsink 30 % for still air (θSA 25 → 33 °C/W, θJA ≈ 39 °C/W): **Tj = 44 °C typ, 89 °C worst-case-sustained** (1.25 W continuous Wi-Fi TX, which BLE never does) — inside the 125 °C limit with margin; heatsink surface ≈ 80 °C in that worst case, 40 °C typ. PETG softens at ≈ 75–80 °C, so: **≥ 10 mm air gap from the heatsink to any wall, fins vertical, nothing above it within 10 mm.** A post would conduct 80 °C straight into the plastic — no. Vents: yes, cheap insurance: **6 slots 20 × 2.5 mm on the far wall above the regulator position, and 6 matching slots low on the nearest side wall** (chimney). Fallback if the heatsink measures > 60 °C in the closed box (IR thermometer or a finger for 3 s): drop in a **Traco TSR 1-2450** (5 V, 1 A, 7805-pin-compatible switching regulator, ≈ 0.15 W loss, no heatsink) — the perfboard footprint is identical, so this is a part swap, not a redesign. The 9 V analog rail is not fed from the 5 V rail, so a switcher there cannot reach the audio path except through C1/the bias RC (−60 dB at its ≈ 500 kHz).
-4. **USB-C: plan for lid-off programming in v1; add a parametric (default off) hole for a panel-mount USB-C extension on the far wall.** Reason: entering DFU on the Seed3 needs its BOOT+RESET buttons unless firmware offers "enter bootloader" in the menu (libDaisy `System::ResetToBootloader()` — asked of the firmware agent below). If they add it, the extension hole (Ø ≈ 22 mm for the common panel-mount USB-C female; 25 cm cable to the Seed3) makes reflashing lid-on possible. Either way, **orient the Seed3 on the perfboard with its USB-C end toward the left wall with ≥ 30 mm free for a plug** (PERFBOARD.md does this). The OLED header needs no outside access. The ESP32's USB is lid-off only (its firmware is a stable bridge).
-5. **Perfboard corner holes: yes, hand-drilled Ø3.2 at 4 mm in from the edges is fine;** PERFBOARD.md keeps the outer two rows/columns at every corner empty for that. Many 7×9 cm boards already have four Ø2–3 mm holes — if Ben's does, use those and set the standoff pattern from the measured positions (your MUST-MEASURE 14).
-
-## Open questions
-
-- for firmware: see the "Questions for the firmware agent" section at the bottom.
-- for enclosure: answered above; panel-part thread data also in ASSEMBLY.md Part 3.
+- Enclosure: add the Ø16 × 1 mm inside pockets at the 1/4" jack holes (above); encoder pocket 2.0 vs 2.5 mm after MUST-MEASURE 6.
+- Firmware: the five requests above; none change hardware.
+- Ben: SHOPPING-DELTA.md (2 × 100 Ω, 680 Ω, 220 Ω, fourth B10K pot, one more 100 µF, one more female header strip); measure the Seed3 codec level at ASSEMBLY stage D and write it in BREADBOARD.md.

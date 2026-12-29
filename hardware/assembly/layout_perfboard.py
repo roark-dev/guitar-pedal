@@ -1,19 +1,21 @@
 #!/usr/bin/env python3
-"""Perfboard (70 x 90 mm, 2.54 mm grid) placement for the BT pedal + bottom-side wire routing + validation.
+"""Perfboard (70 x 90 mm, 2.54 mm grid) placement for the BT pedal + bottom-side wiring + validation.
 
-Grid assumption: 30 columns (1..30, along the 90 mm axis = enclosure X, left->right seen from the top)
+Grid: 30 columns (1..30, along the 90 mm axis = enclosure X, left->right seen from the top, component side)
 x 24 rows (A..X, along the 70 mm axis = enclosure Y; row A = rear / far wall / jacks, row X = front /
-footswitches).  Hole (c, r) sits at x = (c-15.5)*2.54 mm, y = (12.5-i)*2.54 mm from the board centre
-(i = row index 0..23).  If Ben's board has more holes, keep the same positions relative to the centre.
+footswitches).  Hole (c, r) is at x = (c-15.5)*2.54, y = (12.5-i)*2.54 mm from the board centre (i = row index).
+If Ben's board has more holes, keep the same positions relative to the centre.
 
-Enclosure constraints honoured (enclosure/DIMENSIONS.md): Seed3 centred near (0, -17) with USB-C toward
--X (left wall); ESP32 at (-26, +20) with its antenna toward +Y (far wall); 7805 in the rear-right quadrant
-X +12..+40, Y +17..+35 with the heatsink standing up toward the vent slots and >= 5 mm from the far wall;
-nothing taller than 9 mm under the DC jack body (X -7..+7, Y > +18); corner 2x2 holes kept free.
-
-Wiring: bottom side, point to point.  Three bare-wire buses (GND along row X and row A, +9V along row G,
-+3V3A along row O) plus insulated 22 AWG for everything else.  route() builds a minimum spanning tree per
-net over the holes that belong to it; validate() proves the result equals tools/btpedal_netlist.py.
+Zones (see PERFBOARD.md drawing):
+  row A            GND bus (bare wire, bottom)                     cols 9..30
+  rows B..E        Z1 power (cols 19..30, 7805 legs row C 24..26)   Z3 controls (cols 9..18: expression network, knob caps)
+  row F            +9V bus (bare)                                    cols 9..30
+  row G            GND bus (bare)                                    cols 9..30
+  rows H..P        analog: U2 + output L/R + VBIAS_OUT (cols 10..18), U1 + input + VBIAS_IN + VMID (cols 20..30)
+                   GND bus columns 19 and 30 (rows H..P), 3V3A short bus row Q cols 26..30
+  rows R / X       Seed3 sockets: rear row R = pins 40..21, front row X = pins 1..20, cols 6..25 (USB-C to the left)
+  cols 1..5        left strip: LED/UART series resistors, OLED supply caps, C14; ESP32 above it (cols 2..8 rows B..I)
+Buses are bare 0.6 mm wire soldered along the bottom; everything else is insulated 22 AWG, point to point.
 """
 import os, sys, math
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -29,162 +31,136 @@ def xy(c, r):
     return ((c - 15.5) * PITCH, (12.5 - ROWS.index(r)) * PITCH)
 
 
-# --------------------------------------------------------------------------- modules (ref -> {pin: (c, r)})
+# --------------------------------------------------------------------------- modules
 MOD = {}
-# Seed3: rear row Q = pins 40..21 at cols 6..25, front row W = pins 1..20 at cols 6..25 (USB-C to the left)
 MOD["A1"] = {}
 for i in range(20):
-    MOD["A1"][str(40 - i)] = (6 + i, "Q")
-    MOD["A1"][str(1 + i)] = (6 + i, "W")
-# ESP32-C3 Super Mini: antenna to the rear (+Y), USB to the front; right column (col 8) rows B..I = GPIO0..GPIO4,3V3,GND,5V;
-# left column (col 2) rows B..I = GPIO21,GPIO20,GPIO10,GPIO9,GPIO8,GPIO7,GPIO6,GPIO5
+    MOD["A1"][str(40 - i)] = (6 + i, "R")      # rear row: 40 .. 21
+    MOD["A1"][str(1 + i)] = (6 + i, "X")       # front row: 1 .. 20
+# ESP32-C3 Super Mini, antenna toward the rear (row B end), USB toward the front (row I end).
+# Right column (col 8) rows B..I = GPIO0 GPIO1 GPIO2 GPIO3 GPIO4 3V3 GND 5V ; left column (col 2) = GPIO21 GPIO20 GPIO10 GPIO9 GPIO8 GPIO7 GPIO6 GPIO5
 MOD["A2"] = {}
 for i, p in enumerate(["8", "7", "6", "5", "4", "3", "2", "1"]):
     MOD["A2"][p] = (8, ROWS[1 + i])
 for i, p in enumerate(["16", "15", "14", "13", "12", "11", "10", "9"]):
     MOD["A2"][p] = (2, ROWS[1 + i])
-# 7805 legs in row C, cols 24 25 26 = IN GND OUT, heatsink up, tab toward row A
-MOD["U4"] = {"1": (24, "C"), "2": (25, "C"), "3": (26, "C")}
-# TL072s: DIP-8 with the notch toward the REAR (row with pins 8..5 is the front? no:) -- we lay the DIP with pin 1 at the
-# rear-left: pins 1-4 run left->right in the rear row, pins 8-5 left->right in the front row (3 pitches apart),
-# i.e. notch toward the LEFT when the board's rear is "up".
-MOD["U1"] = {"1": (26, "J"), "2": (27, "J"), "3": (28, "J"), "4": (29, "J"), "8": (26, "M"), "7": (27, "M"), "6": (28, "M"), "5": (29, "M")}
-MOD["U2"] = {"1": (2, "R"), "2": (3, "R"), "3": (4, "R"), "4": (5, "R"), "8": (2, "U"), "7": (3, "U"), "6": (4, "U"), "5": (5, "U")}
+MOD["U4"] = {"1": (24, "C"), "2": (25, "C"), "3": (26, "C")}          # IN GND OUT, heatsink standing toward row A
+# TL072s, notch to the LEFT: front row L = pins 1 2 3 4 (left->right), rear row I = pins 8 7 6 5 (left->right)
+MOD["U2"] = {"1": (10, "L"), "2": (11, "L"), "3": (12, "L"), "4": (13, "L"), "8": (10, "I"), "7": (11, "I"), "6": (12, "I"), "5": (13, "I")}
+MOD["U1"] = {"1": (26, "L"), "2": (27, "L"), "3": (28, "L"), "4": (29, "L"), "8": (26, "I"), "7": (27, "I"), "6": (28, "I"), "5": (29, "I")}
 
-# --------------------------------------------------------------------------- two-lead parts: ref -> ((c,r) pin1, (c,r) pin2)
+# --------------------------------------------------------------------------- buses: net -> list of straight bare-wire runs
+BUS = {
+    "GND": [((9, "A"), (30, "A")), ((9, "G"), (30, "G")), ((19, "H"), (19, "Q")), ((30, "H"), (30, "P")),
+            ((5, "S"), (5, "X")), ((26, "X"), (30, "X"))],
+    "+9V": [((9, "F"), (30, "F"))],
+    "+3V3A": [((25, "Q"), (26, "Q")), ((9, "E"), (16, "E"))],
+}
+
+# --------------------------------------------------------------------------- two-lead parts: ref -> (hole of pin 1, hole of pin 2)
 TWO = {}
 def put(ref, p1, p2):
     TWO[ref] = (p1, p2)
 
-# ---- power, rear right (rows B..F, cols 19..30)
-put("C2", (19, "B"), (19, "D"))          # +9V_RAW / GND across the DC entry pads
-put("D1", (24, "B"), (20, "B"))          # K (24,B) -> +9V ; A (20,B) <- +9V_RAW
-put("C1", (23, "B"), (22, "B"))          # + (23,B) +9V, - (22,B) GND
-put("C3", (24, "E"), (26, "E"))          # +9V (under IN leg) / GND: (26,E) is GND? no -> make C3 (24,E)->(22,E) GND
-put("C3", (24, "E"), (22, "E"))
-put("D2", (27, "E"), (30, "E"))          # K (27,E) +9V, A (30,E) +5V
-put("C4", (29, "B"), (28, "B"))          # + (29,B) +5V, - (28,B) GND
-put("C5", (28, "D"), (30, "D"))          # +5V (30,D) / GND (28,D)  -- pin1 +5V, pin2 GND
-put("C5", (30, "D"), (28, "D"))
-put("FB2", (27, "F"), (23, "F"))         # +5V (27,F) -> 5V_FB (23,F)
-put("D3", (19, "F"), (23, "F"))          # K (19,F) ESP_5V, A (23,F) 5V_FB
-put("C6", (18, "F"), (18, "E"))          # + (18,F) ESP_5V, - (18,E) GND
-put("C7", (17, "F"), (17, "D"))          # ESP_5V (17,F) / GND (17,D)
-put("FB1", (21, "G"), (21, "C"))         # +9V bus (21,G) -> SEED_VIN (21,C)
-put("C8", (20, "C"), (20, "D"))          # + (20,C) SEED_VIN, - (20,D) GND   (20,D) is J4 centre pad -> GND ok
-put("C9", (22, "C"), (22, "D"))          # SEED_VIN (22,C)?? must be SEED_VIN: (22,C) and GND (22,D)
-# ---- OLED supply caps near the OLED header pads (rear middle, rows N..O around cols 14..16)
-put("C10", (15, "N"), (16, "N"))         # + (15,N) 3V3D, - (16,N) GND
-put("C11", (13, "N"), (13, "L"))         # 3V3D (13,N) / GND (13,L)
+# ---- Z1 power (cols 17..30, rows B..E). DC jack wires: sleeve (+9V_RAW) -> (18,E), centre (GND) -> (18,A).
+put("C2", (17, "E"), (17, "G"))        # +9V_RAW (17,E) [bridge to (18,E)] / GND (17,G) bus hole
+put("D1", (22, "E"), (18, "E"))        # K (22,E) = +9V [bridges (22,E)-(22,D)-(22,C)-(23,C) IN], A (18,E) = +9V_RAW
+put("C1", (22, "B"), (22, "A"))        # + (22,B) +9V [bridge to (22,C)], - (22,A) GND bus
+put("C3", (22, "D"), (20, "D"))        # +9V (22,D) / GND (20,D) [wire to (20,G)]
+put("D2", (23, "E"), (27, "E"))        # K (23,E) +9V [bridge to (22,E)], A (27,E) +5V [bridge (27,E)-(27,D)-(27,C)-(26,C)-(25,C) OUT]
+put("C4", (28, "C"), (28, "D"))        # + (28,C) +5V [bridges (28,C)-(27,C)-(26,C)-(25,C) OUT], - (28,D) GND [wire to (28,G)]
+put("C5", (28, "E"), (28, "G"))        # +5V (28,E) [bridge to (27,E)] / GND bus (28,G)
+put("FB2", (30, "E"), (30, "B"))       # +5V (30,E) [bridges (27,E)-(28,E)-(29,E)-(30,E)] -> 5V_FB (30,B)
+put("D3", (25, "B"), (29, "B"))        # K (25,B) = ESP_5V [wire to C6 at (9,I)], A (29,B) = 5V_FB [bridge to (30,B)]
+# ---- SEED_VIN branch in the left strip, next to the Seed3's VIN pin (7,R)
+put("FB1", (4, "O"), (4, "S"))         # +9V (4,O) [wire from the +9V bus] -> SEED_VIN (4,S) [wire to pin 39 (7,R)]
+put("C8", (3, "S"), (3, "T"))          # + (3,S) SEED_VIN [bridge to (4,S)], - (3,T) GND [bridges (3,T)-(4,T)-(5,T) bus]
+put("C9", (2, "S"), (2, "U"))          # SEED_VIN (2,S) [bridge to (3,S)] / GND (2,U) [wire to (5,U)]
+# ---- ESP32 supply caps right at its 5V / GND pins (8,I) / (8,H)
+put("C6", (9, "I"), (9, "H"))          # + (9,I) ESP_5V [bridge to the 5V pin (8,I)], - (9,H) GND [bridge to the GND pin (8,H)]
+put("C7", (7, "J"), (7, "L"))          # ESP_5V (7,J) [wire to (8,I)] / GND (7,L) [wire]
 # ---- analog rail bulk + op-amp decoupling
-put("C12", (24, "H"), (24, "I"))         # + (24,H) +9V, - (24,I) GND
-put("C13", (26, "O"), (26, "Q"))         # film 100n: +9V (26,O)? -> make it (25,M)...: pin1 +9V (26,N)?? keep simple:
-put("C13", (25, "L"), (25, "J"))         # +9V (25,L) near U1 pin 8 (26,M)?  pin 8 is V+ at (26,M); (25,L) adjacent diag. pin2 GND (25,J)
-put("C14", (1, "T"), (1, "V"))           # +9V (1,T) next to U2 pin 8 (2,U); GND (1,V)
-# ---- bias (VBIAS_IN near U1, VBIAS_OUT near U2)
-put("R1", (21, "H"), (21, "L"))          # +9V bus (21,H)? bus is row G; (21,H) +9V -> R1MID (21,L)
-put("R26", (22, "L"), (22, "P"))         # R1MID (22,L) -> VDIV_IN (22,P)
-put("R2", (23, "P"), (23, "T"))          # VDIV_IN (23,P) -> GND (23,T)
-put("C15", (24, "P"), (24, "Q"))         # + VDIV_IN (24,P), - GND (24,Q)?? (24,Q) is Seed pin 22! -> use (25,P)/(25,O)
-put("C15", (24, "O"), (24, "P"))         # + (24,O) VDIV_IN, - (24,P) GND  -- wait pin order: 1=+ -> (24,O); 2 -> (24,P)
-put("R14", (1, "G"), (1, "K"))           # +9V bus (1,G) -> VBIAS_OUT (1,K)
-put("R15", (2, "K"), (2, "O"))           # VBIAS_OUT (2,K) -> GND (2,O)
-put("C26", (3, "K"), (3, "L"))           # + VBIAS_OUT (3,K), - GND (3,L)
-# ---- input stage (right strip, rows O..X cols 26..30 and around U1)
-put("C20", (30, "O"), (30, "Q"))         # IN_TIP (30,O) <- jack wire ; IN1 (30,Q)
-put("R3", (29, "Q"), (29, "U"))          # IN1 (29,Q) -> VBIAS_IN (29,U)
-put("R4", (28, "N"), (28, "R"))          # IN1 (28,R)?? pin1 IN1 -> (28,R); pin2 INP (28,N) next to U1 pin 3 (28,J)? no, (28,N) is 4 away from J.
-put("R4", (30, "R"), (30, "N"))          # IN1 (30,R) [bridged to (30,Q)] -> INP (30,N)
-put("R5", (26, "G"), (26, "K"))          # OUTA (26,K) adj to pin 1 (26,J)... pin1=OUTA -> (26,K)? R5: pin1 OUTA, pin2 FB
-put("R5", (26, "K"), (27, "G"))          # diagonal 4 -- not allowed; redo below
-put("R5", (27, "K"), (27, "G"))          # OUTA (27,K)?? pin 1 is at (26,J). hmm.
-# -- cleaner: feedback parts above U1 (rows F..I), U1 pins 1(26,J) 2(27,J) 3(28,J) 4(29,J)
-put("R5", (26, "I"), (26, "E"))          # OUTA (26,I) [adjacent to pin1 (26,J)] -> FB (26,E)
-put("R6", (27, "I"), (27, "E"))          # FB (27,I) [adjacent to pin2 (27,J)] -> VBIAS_IN (27,E)  ... wait R6: pin1 FB, pin2 VBIAS_IN
-put("C22", (25, "I"), (25, "H"))         # + OUTA (25,I), - CIN (25,H)
-put("R7", (25, "G"), (29, "G"))          # CIN (25,G) -> SEED_IN_L (29,G)
-put("R8", (30, "G"), (30, "K"))          # SEED_IN_L (30,G) -> VMID (30,K)
-put("R16", (29, "N"), (29, "R"))         # 3V3A?? conflicts; placed below instead
-put("R16", (28, "S"), (28, "W"))         # +3V3A (28,S) -> VMID (28,W)
-put("R17", (27, "W"), (27, "S"))         # VMID (27,W) -> GND (27,S)
-put("C27", (29, "W"), (29, "X"))         # VMID (29,W) / GND (29,X)  (film, 2 pitches? vertical 1) -> use (29,V)-(29,X)
-put("C27", (29, "V"), (29, "X"))
-put("D4", (30, "L"), (30, "H"))          # K 3V3A (30,L), A SEED_IN_L (30,H)
-put("D5", (29, "H"), (29, "L"))          # K SEED_IN_L (29,H), A GND (29,L)
-put("R13", (26, "S"), (26, "W"))         # SEED_IN_R (26,W)?? pin1 SEED_IN_R -> (26,W) near Seed pin 17 (22,W)? not adjacent; fine (wire). pin2 GND (26,S)
-put("R13", (26, "W"), (26, "S"))
-# ---- output L (left strip, around U2: pins 1(2,R) 2(3,R) 3(4,R) 4(5,R); 8(2,U) 7(3,U) 6(4,U) 5(5,U))
-put("C23", (4, "P"), (4, "O"))           # + OIN (4,P), - SEED_OUT_L (4,O)
-put("R9", (3, "P"), (3, "T"))            # OIN (3,P)?? pin1 OIN -> (3,P); pin2 INN (3,T)  -- (3,T) is between R and U rows (pin2 at (3,R), pin7 at (3,U)): (3,T) is a free hole adjacent to nothing... INN = pin 2 (3,R). (3,S),(3,T) are under the DIP body -> no.
-put("R9", (5, "O"), (5, "K"))            # OIN (5,O) -> INN (5,K)  ; INN wired to pin 2 (3,R)
-put("R10", (4, "K"), (4, "G"))           # INN (4,K) -> OUTB (4,G)
-put("R11", (3, "G"), (3, "C"))           # OUTB (3,G)?? ESP32 occupies col 2 & 8 rows B..I and its body covers cols 2..8 rows B..I -> no parts there!
-# -- left strip must avoid the ESP32 body (cols 2..8, rows B..I).  Put the output network in rows J..Q cols 1..6 and rows V..X.
-put("R10", (6, "K"), (6, "O"))           # INN (6,K) -> OUTB (6,O)
-put("R11", (1, "O"), (1, "S"))           # OUTB (1,O) -> OC (1,S)
-put("C25", (1, "X"), (2, "X"))           # + OC (1,X), - OUT_TIP_L (2,X)
-put("R12", (3, "X"), (3, "W"))           # OUT_TIP_L (3,X) -> GND (3,W)?? 1 pitch too short for a resistor -> vertical mount allowed (see SPAN rules)
-put("R12", (4, "X"), (8, "X"))           # OUT_TIP_L (4,X) -> GND (8,X)
-# ---- output R (optional): near U2 pins 6 (4,U) 7 (3,U); placed rows V..X cols 5..12? Seed front row W occupies cols 6..25 -> use rows V/X only, cols 9..14 are Seed pins' columns (row X is below the Seed's pin row W... holes in row X at cols 6..25 are free but under nothing)
-put("C32", (10, "X"), (9, "X"))          # + OIN_R (10,X), - SEED_OUT_R (9,X)
-put("R27", (11, "X"), (15, "X"))         # OIN_R (11,X) -> INN_R (15,X)
-put("R28", (16, "X"), (20, "X"))         # INN_R (16,X) -> OUTB_R (20,X)
-put("R29", (21, "X"), (25, "X"))         # OUTB_R (21,X) -> OC_R (25,X)
-put("C34", (26, "X"), (27, "X"))         # + OC_R (26,X), - OUT_TIP_R (27,X)
-put("R30", (28, "X"), (24, "V"))         # diagonal no -> (28,X)->(28,T)?? (28,S..W) used by R16. Use (30,X)->(30,T)
-put("R30", (30, "X"), (30, "T"))         # OUT_TIP_R (30,X) -> GND (30,T)
-# ---- controls: knob caps + expression network, rear-middle rows N..P cols 9..24 (behind the Seed's rear row Q)
-put("C28", (24, "N"), (24, "L"))         # KNOB1 (24,N) / GND (24,L)   -- (24,L),(24,N) free? C12 is (24,H),(24,I); C15 (24,O),(24,P). ok
-put("C29", (23, "N"), (23, "L"))         # KNOB2
-put("C30", (22, "N"), (22, "J"))         # KNOB3 (22,N) / GND (22,J)?? 4 pitches too long for a 5 mm film -> (22,N)-(22,L) ; but (22,L) is R26's R1MID -> conflict. use (21,N)-(21,P)? (21,P) GND
-put("C30", (21, "N"), (21, "P"))         # KNOB3 (21,N) / GND (21,P)
-put("C31", (20, "N"), (20, "P"))         # KNOB4 (20,N) / GND (20,P)
-put("R22", (18, "P"), (18, "L"))         # EXP_T (18,L) <- jack wire ; EXP_TIP (18,P)
-put("R22", (18, "L"), (18, "P"))
-put("R23", (19, "L"), (19, "P"))         # +3V3A (19,L) -> EXP_TIP (19,P)
-put("C16", (17, "P"), (17, "N"))         # EXP_TIP (17,P) / GND (17,N)
-put("R24", (16, "L"), (16, "P"))         # +3V3A (16,L) -> EXP_R (16,P)
-put("R25", (15, "P"), (15, "L"))         # EXP_R (15,P) -> EXP_RING (15,L)
-put("C17", (14, "L"), (14, "J"))         # EXP_RING (14,L) / GND (14,J)
-# ---- LEDs + UART resistors: front-left under/beside the Seed's front row (row X cols 6..8 are free; use rows V..X cols 9..12? R27 uses row X 11..15)
-put("R18", (6, "X"), (6, "T"))           # LED1 (6,X)?? Seed pin 3 is at (8,W); use (9,V)->(13,V): row V cols 9..13 under the Seed body? The Seed body covers rows ~P..X (18 mm = 7 rows: Q-3..W+? body 18 mm centred between Q and W -> rows O..Y) -> parts under the module body are impossible (sockets raise it 8.5 mm: flat resistors fit under a socketed module!). Still, avoid: place in the left strip rows J..P.
-put("R18", (5, "L"), (5, "P"))           # LED1 (5,L) -> LED1_A (5,P)
-put("R19", (6, "J"), (6, "N"))           # hmm (6,K),(6,O) are R10 -> conflict in column 6 rows J..N? R10 is (6,K)-(6,O): holes K and O only, body between. R19 at (6,J)-(6,N) overlaps the body. -> use (4,L)-(4,P)? (4,P) is C23 +. -> (3,L)? (3,L) is C26 -. Use (2,P)-(2,T)? under U2? U2 pins at rows R,U cols 2..5; body covers rows R..U -> (2,T) under body.
-put("R19", (7, "K"), (7, "O"))           # LED2 (7,K) -> LED2_A (7,O)   (col 7 rows J..P free? ESP body ends row I) ok
-put("R20", (9, "L"), (9, "P"))           # UART_TX (9,L) -> ESP_RX (9,P)
-put("R21", (10, "L"), (10, "P"))         # ESP_TX (10,L) -> UART_RX (10,P)
+put("C12", (20, "H"), (20, "G"))       # + (20,H) +9V [wire to (20,F)], - (20,G) GND bus
+put("C13", (25, "H"), (25, "J"))       # film: +9V (25,H) [bridge to U1 V+ pad (26,H)] / GND (25,J)
+put("C14", (9, "J"), (9, "L"))         # film: +9V (9,J) [wire to U2 V+ pad (10,H)] / GND (9,L)
+# ---- OLED supply caps (left strip); the OLED's VCC/GND wires land on them
+put("C10", (1, "P"), (1, "Q"))         # + (1,P) 3V3D [wire to pin 38 (8,R)], - (1,Q) GND
+put("C11", (2, "P"), (2, "R"))         # 3V3D (2,P) [bridge to (1,P)] / GND (2,R)
+# ---- Z3 controls (cols 9..18, rows B..D; row E = 3V3A bus cols 9..16; row A = GND bus)
+put("R22", (9, "C"), (12, "C"))        # EXP_T (9,C) <- J5 tip wire ; EXP_TIP (12,C)
+put("R23", (15, "E"), (15, "D"))       # standing: 3V3A bus (15,E) -> EXP_TIP (15,D) [bridges (15,D)-(14,D)-(14,C)-(13,C)-(12,C)]
+put("C16", (14, "C"), (14, "A"))       # EXP_TIP (14,C) / GND bus (14,A)
+put("R24", (9, "E"), (9, "D"))         # standing: 3V3A bus (9,E) -> EXP_R (9,D) <- J5 ring wire
+put("R25", (10, "D"), (13, "D"))       # EXP_R (10,D) [bridge to (9,D)] -> EXP_RING (13,D) [wire to pin 27 (19,R)]
+put("C17", (16, "D"), (18, "D"))       # EXP_RING (16,D) [wire from (13,D)] / GND (18,D) [wire to the row-A bus]
+put("C28", (16, "C"), (16, "A"))       # KNOB1 (16,C) <- RV1 wiper ; GND bus (16,A)
+put("C29", (17, "C"), (17, "A"))       # KNOB2
+put("C30", (18, "C"), (18, "A"))       # KNOB3
+put("C31", (10, "B"), (12, "B"))       # KNOB4 (10,B) <- RV4 wiper ; GND (12,B) [bridge to (12,A)]
+# ---- Z4 output stage + VBIAS_OUT (cols 9..18, rows H..P); U2: pins 8 7 6 5 = (10..13,I), pins 1 2 3 4 = (10..13,L)
+#      rear pads row H: (10,H) V+  (11,H) OUTB_R  (12,H) INN_R  (13,H) VBIAS_OUT ; front pads row M: (10,M) OUTB (11,M) INN (12,M) VBIAS_OUT (13,M) GND
+put("R14", (18, "F"), (18, "J"))       # +9V bus (18,F) -> VBIAS_OUT (18,J)
+put("R15", (16, "J"), (16, "N"))       # VBIAS_OUT (16,J) [bridges (16,J)-(17,J)-(18,J)] -> GND (16,N) [wire to (19,N)]
+put("C26", (17, "J"), (17, "K"))       # + (17,J) VBIAS_OUT [bridge to (18,J)], - (17,K) GND [wire to (19,K)]
+put("R10", (10, "M"), (11, "M"))       # standing: OUTB pad - INN pad
+put("R9", (14, "N"), (11, "N"))        # OIN (14,N) -> INN (11,N) [bridge to (11,M)]
+put("C23", (14, "O"), (14, "P"))       # + (14,O) OIN [bridge to (14,N)], - (14,P) SEED_OUT_L [wire from pin 18 (23,X)]
+put("R11", (10, "N"), (10, "O"))       # standing: OUTB (10,N) [bridge to (10,M)] - OC (10,O)
+put("C25", (10, "P"), (11, "P"))       # + (10,P) OC [bridge to (10,O)], - (11,P) OUT_TIP_L <- J2 tip wire
+put("R12", (12, "P"), (13, "P"))       # standing: OUT_TIP_L (12,P) [bridge to (11,P)] - GND (13,P) [wire to (19,P)]
+put("R28", (11, "H"), (12, "H"))       # standing: OUTB_R pad - INN_R pad
+put("R27", (15, "M"), (15, "J"))       # OIN_R (15,M) -> INN_R (15,J) [wire to (12,H)]
+put("C32", (15, "N"), (15, "O"))       # + (15,N) OIN_R [bridge to (15,M)], - (15,O) SEED_OUT_R [wire from pin 19 (24,X)]
+put("R29", (14, "H"), (15, "H"))       # standing: OUTB_R (14,H) [wire to (11,H)] - OC_R (15,H)
+put("C34", (16, "H"), (16, "I"))       # + (16,H) OC_R [bridge to (15,H)], - (16,I) OUT_TIP_R <- J3 tip wire
+put("R30", (15, "I"), (14, "I"))       # standing: OUT_TIP_R (15,I) [bridge to (16,I)] - GND (14,I) [wire to (14,G)]
+# ---- Z5 input stage + VBIAS_IN + VMID (cols 20..30, rows H..Q); U1: pins 8 7 6 5 = (26..29,I), pins 1 2 3 4 = (26..29,L)
+#      rear pads row H: (26,H) V+ (27,H) VBIAS_IN (28,H) -B [bridge (27,H)-(28,H) = follower] (29,H) VDIV_IN
+#      front pads row M: (26,M) OUTA (27,M) FB (28,M) INP (29,M) GND [bridge to (30,M) bus]
+put("R1", (23, "F"), (23, "J"))        # +9V bus (23,F) -> R1MID (23,J)
+put("R26", (24, "J"), (24, "N"))       # R1MID (24,J) [bridge to (23,J)] -> VDIV_IN (24,N) [wire to pad (29,H)]
+put("R2", (25, "N"), (25, "K"))        # VDIV_IN (25,N) [bridge to (24,N)] -> GND (25,K) [bridge to (25,J) C13 GND]
+put("C15", (24, "O"), (23, "O"))       # + (24,O) VDIV_IN [bridge to (24,N)], - (23,O) GND [wire to (19,O)]
+put("C20", (30, "Q"), (28, "Q"))       # IN_TIP (30,Q) <- J1 tip wire ; IN1 (28,Q)
+put("R4", (28, "P"), (28, "M"))        # IN1 (28,P) [bridge to (28,Q)] -> INP pad (28,M)
+put("R3", (29, "P"), (29, "O"))        # standing: IN1 (29,P) [bridges (29,P)-(29,Q)-(28,Q)] - VBIAS_IN (29,O) [wire to (27,H)]
+put("R5", (26, "M"), (27, "M"))        # standing: OUTA pad - FB pad
+put("R6", (27, "N"), (27, "Q"))        # FB (27,N) [bridge to (27,M)] -> VBIAS_IN (27,Q) [wire to (27,H)]
+put("C22", (26, "N"), (26, "O"))       # + (26,N) OUTA [bridge to (26,M)], - (26,O) CIN
+put("R7", (26, "P"), (22, "P"))        # CIN (26,P) [bridge to (26,O)] -> SEED_IN_L (22,P) [wire to pin 16 (21,X)]
+put("D5", (22, "Q"), (19, "Q"))        # K (22,Q) SEED_IN_L [bridge to (22,P)], A (19,Q) GND bus
+put("D4", (21, "M"), (21, "P"))        # K (21,M) 3V3A [wire to (25,Q)], A (21,P) SEED_IN_L [bridge to (22,P)]
+put("R8", (22, "O"), (22, "K"))        # SEED_IN_L (22,O) [bridge to (22,P)] -> VMID (22,K)
+put("R16", (21, "H"), (21, "K"))       # 3V3A (21,H) [wire to (25,Q)] -> VMID (21,K) [bridge to (22,K)]
+put("R17", (23, "K"), (23, "N"))       # VMID (23,K) [bridge to (22,K)] -> GND (23,N) [bridge to (23,O)]
+put("C27", (20, "K"), (20, "M"))       # VMID (20,K) [bridge to (21,K)] / GND (20,M) [bridge to (19,M)]
+put("R13", (20, "O"), (20, "P"))       # standing: SEED_IN_R (20,O) [wire to pin 17 (22,X)] - GND (20,P) [bridge to (19,P)]
+# ---- left strip: LED and UART series resistors
+put("R18", (1, "J"), (1, "N"))         # LED1 (1,J) [wire to pin 3 (8,X)] -> LED1_A (1,N) <- LED1 anode wire
+put("R19", (2, "J"), (2, "N"))         # LED2 (2,J) [wire to pin 4 (9,X)] -> LED2_A (2,N) <- LED2 anode wire
+put("R20", (3, "J"), (3, "N"))         # UART_TX (3,J) [wire to pin 14 (19,X)] -> ESP_RX (3,N) [wire to GPIO4 (8,F)]
+put("R21", (4, "J"), (4, "N"))         # ESP_TX (4,J) [wire to GPIO5 (2,I)] -> UART_RX (4,N) [wire to pin 15 (20,X)]
 
-# --------------------------------------------------------------------------- flying-wire landing pads for panel parts (ref, pin) -> hole
+# --------------------------------------------------------------------------- panel-part wire landing pads (ref, pin) -> hole
 PAD = {
-    ("J4", "2"): (19, "B"), ("J4", "1"): (19, "D"),
-    ("J1", "T"): (30, "O"), ("J1", "S"): (30, "X"),
-    ("J2", "T"): (2, "X"), ("J2", "S"): (3, "X"),
-    ("J3", "T"): (27, "X"), ("J3", "S"): (25, "V"),
-    ("J5", "T"): (18, "L"), ("J5", "R"): (16, "P"), ("J5", "S"): (14, "J"),
-    ("SW1", "1"): (6, "X"), ("SW1", "2"): (7, "X"),
-    ("SW2", "1"): (7, "V"), ("SW2", "2"): (8, "X"),
-    ("ENC1", "A"): (10, "V"), ("ENC1", "B"): (11, "V"), ("ENC1", "C"): (12, "X"), ("ENC1", "S1"): (12, "V"), ("ENC1", "S2"): (13, "X"),
-    ("D6", "2"): (5, "P"), ("D6", "1"): (3, "W"),
-    ("D7", "2"): (7, "O"), ("D7", "1"): (8, "O"),
-    ("J6", "1"): (16, "N"), ("J6", "2"): (15, "N"), ("J6", "3"): (14, "V"), ("J6", "4"): (16, "V"), ("J6", "5"): (17, "V"), ("J6", "6"): (15, "V"), ("J6", "7"): (13, "V"),
+    ("J4", "2"): (18, "E"), ("J4", "1"): (18, "A"),
+    ("J1", "T"): (30, "Q"), ("J1", "S"): (30, "P"),
+    ("J2", "T"): (11, "P"), ("J2", "S"): (9, "G"),
+    ("J3", "T"): (16, "I"), ("J3", "S"): (13, "G"),
+    ("J5", "T"): (9, "C"), ("J5", "R"): (9, "D"), ("J5", "S"): (9, "A"),
+    ("RV1", "2"): (16, "C"), ("RV2", "2"): (17, "C"), ("RV3", "2"): (18, "C"), ("RV4", "2"): (10, "B"),
+    ("RV1", "3"): (16, "E"), ("RV2", "3"): (12, "E"), ("RV3", "3"): (11, "E"), ("RV4", "3"): (10, "E"),
+    ("RV1", "1"): (10, "A"), ("RV2", "1"): (11, "A"), ("RV3", "1"): (13, "A"), ("RV4", "1"): (15, "A"),
+    ("SW1", "1"): (6, "X"), ("SW1", "2"): (5, "W"),
+    ("SW2", "1"): (7, "X"), ("SW2", "2"): (5, "V"),
+    ("ENC1", "A"): (10, "X"), ("ENC1", "B"): (11, "X"), ("ENC1", "C"): (5, "U"), ("ENC1", "S1"): (12, "X"), ("ENC1", "S2"): (5, "T"),
+    ("D6", "2"): (1, "N"), ("D6", "1"): (5, "S"),
+    ("D7", "2"): (2, "N"), ("D7", "1"): (5, "X"),
+    ("J6", "1"): (1, "Q"), ("J6", "2"): (1, "P"), ("J6", "3"): (14, "X"), ("J6", "4"): (16, "X"), ("J6", "5"): (17, "X"), ("J6", "6"): (15, "X"), ("J6", "7"): (13, "X"),
 }
-for i in range(1, 5):
-    PAD[(f"RV{i}", "2")] = (25 - i, "N")              # wiper to the knob-cap node (24,N) (23,N) (22,N)->(21,N) hmm see fixups
-PAD[("RV3", "2")] = (21, "N"); PAD[("RV4", "2")] = (20, "N")
-PAD[("RV1", "3")] = (26, "O"); PAD[("RV2", "3")] = (25, "O"); PAD[("RV3", "3")] = (23, "O"); PAD[("RV4", "3")] = (22, "O")   # 3V3A bus row O
-PAD[("RV1", "1")] = (26, "P"); PAD[("RV2", "1")] = (25, "P"); PAD[("RV3", "1")] = (23, "P"); PAD[("RV4", "1")] = (22, "P")   # GND row P (bridged)
-
-# --------------------------------------------------------------------------- buses (bare wire on the bottom along a row)
-BUS = {
-    "GND": [((1, "X"), (30, "X")), ((9, "A"), (30, "A"))],       # wait (1,X) is C25 +.  fixed below
-    "+9V": [((1, "G"), (30, "G"))],
-    "+3V3A": [((9, "O"), (30, "O"))],
-}
-BUS["GND"] = [((5, "X"), (30, "X")), ((9, "A"), (30, "A")), ((1, "J"), (8, "J"))]
 
 
 def hole_users():
-    """hole -> list of (ref,pin) and net"""
     u = {}
     for ref, pins in MOD.items():
         for p, h in pins.items():
@@ -197,7 +173,7 @@ def hole_users():
     return u
 
 
-SPAN_OK = {"R": (3, 4), "CE": (1, 1), "CF": (1, 2), "CC": (1, 2), "D35": (3, 4), "D41": (4, 5), "FB": (3, 5)}
+SPAN_OK = {"R": (1, 4), "CE": (1, 1), "CF": (1, 2), "CC": (1, 2), "D35": (3, 4), "D41": (4, 5), "FB": (3, 5)}   # R span 1 = standing
 
 
 def kind_of(ref):
@@ -238,17 +214,19 @@ def bus_holes():
     return bh
 
 
+def dist(h1, h2):
+    (x1, y1), (x2, y2) = xy(*h1), xy(*h2)
+    return math.hypot(x1 - x2, y1 - y2) / PITCH
+
+
 def route():
-    """For each net: holes = pin holes (+ bus holes).  Returns net -> list of wire segments (h1, h2, kind)
-    where kind = 'bus' (bare wire run), 'bridge' (adjacent, solder bridge) or 'wire' (insulated)."""
+    """net -> list of (h1, h2, kind) ; kind: 'bus' | 'bridge' (adjacent pads, solder blob) | 'wire' (insulated)."""
     N = nets()
     bh = bus_holes()
     out = {}
     for net, pins in N.items():
         holes = []
         for ref, p in pins:
-            if C[ref]["pins"][p] == "NC":
-                continue
             holes.append(pin_hole(ref, p))
         holes = list(dict.fromkeys(holes))
         segs = []
@@ -256,14 +234,34 @@ def route():
             for (a, b) in BUS[net]:
                 segs.append((a, b, "bus"))
             busset = bh[net]
-            # connect each pin hole to the nearest bus hole (or itself if on the bus)
+            # bus runs are joined to each other by a wire between their nearest holes
+            runs = [set() for _ in BUS[net]]
+            for i, ((c1, r1), (c2, r2)) in enumerate(BUS[net]):
+                for h in busset:
+                    if (r1 == r2 and h[1] == r1 and min(c1, c2) <= h[0] <= max(c1, c2)) or (c1 == c2 and h[0] == c1 and min(ROWS.index(r1), ROWS.index(r2)) <= ROWS.index(h[1]) <= max(ROWS.index(r1), ROWS.index(r2))):
+                        runs[i].add(h)
+            joined = [0]
+            while len(joined) < len(runs):
+                best = None
+                for i in joined:
+                    for j in range(len(runs)):
+                        if j in joined:
+                            continue
+                        for a in runs[i]:
+                            for b in runs[j]:
+                                d = dist(a, b)
+                                if best is None or d < best[0]:
+                                    best = (d, a, b, j)
+                d, a, b, j = best
+                if d > 1e-6:
+                    segs.append((a, b, "bridge" if d <= 1.01 else "wire"))
+                joined.append(j)
             for h in holes:
                 if h in busset:
                     continue
                 best = min(busset, key=lambda b: dist(h, b))
-                segs.append((h, best, "bridge" if dist(h, best) <= 1.5 else "wire"))
+                segs.append((h, best, "bridge" if dist(h, best) <= 1.01 else "wire"))
         else:
-            # Prim MST
             if len(holes) <= 1:
                 out[net] = segs
                 continue
@@ -277,21 +275,16 @@ def route():
                         if best is None or d < best[0]:
                             best = (d, a, b)
                 d, a, b = best
-                segs.append((a, b, "bridge" if d <= 1.5 else "wire"))
+                if d > 1e-6:
+                    segs.append((a, b, "bridge" if d <= 1.01 else "wire"))
                 intree.append(b); rest.remove(b)
         out[net] = segs
     return out
 
 
-def dist(h1, h2):
-    (x1, y1), (x2, y2) = xy(*h1), xy(*h2)
-    return math.hypot(x1 - x2, y1 - y2) / PITCH
-
-
 def validate(verbose=True):
     ok = True
     u = hole_users()
-    # each hole used by exactly one net
     for h, users in u.items():
         nts = {C[r]["pins"][p] for r, p in users}
         if len(nts) > 1:
@@ -299,7 +292,9 @@ def validate(verbose=True):
         c, r = h
         if not (1 <= c <= COLS) or r not in ROWS:
             ok = False; print(f"HOLE {h} off the board ({users})")
-    # buses must not touch other nets' holes
+        leads = [x for x in users if x[0] in TWO or x[0] in MOD]
+        if len(leads) > 1:
+            ok = False; print(f"HOLE {h} has two component leads: {leads}")
     bh = bus_holes()
     for net, hs in bh.items():
         for h in hs:
@@ -307,18 +302,29 @@ def validate(verbose=True):
                 nts = {C[r]["pins"][p] for r, p in u[h]}
                 if nts != {net}:
                     ok = False; print(f"BUS {net} runs through hole {h} used by {u[h]} ({nts})")
-    # spans
+        for net2, hs2 in bh.items():
+            if net2 != net and hs & hs2:
+                ok = False; print(f"BUSES {net} and {net2} cross at {hs & hs2}")
     for ref, (h1, h2) in TWO.items():
         k = kind_of(ref)
         d = dist(h1, h2)
-        if abs(d - round(d)) > 1e-6 and k != "CE":
-            # diagonal placements only for electrolytics (adjacent) -- flag others
-            if not (h1[0] != h2[0] and h1[1] != h2[1] and d < 1.5):
-                ok = False; print(f"{ref} placed diagonally {h1}->{h2}")
+        if h1[0] != h2[0] and h1[1] != h2[1]:
+            ok = False; print(f"{ref} placed diagonally {h1}->{h2}")
         lo, hi = SPAN_OK[k]
         if not (lo - 1e-6 <= d <= hi + 1e-6):
             ok = False; print(f"{ref} ({k}) span {d:.1f} not in {lo}..{hi}: {h1} {h2}")
-    # every non-NC pin has a hole
+    # a flat part must not lie over a hole that has a lead (standing/short parts excepted)
+    for ref, (h1, h2) in TWO.items():
+        if dist(h1, h2) >= 3:
+            c1, r1 = h1; c2, r2 = h2
+            between = []
+            if r1 == r2:
+                between = [(c, r1) for c in range(min(c1, c2) + 1, max(c1, c2))]
+            else:
+                between = [(c1, ROWS[i]) for i in range(min(ROWS.index(r1), ROWS.index(r2)) + 1, max(ROWS.index(r1), ROWS.index(r2)))]
+            for h in between:
+                if h in u and any(x[0] in TWO or x[0] in MOD for x in u[h]):
+                    ok = False; print(f"{ref} body lies over {h} which has a lead ({u[h]})")
     for ref, c in C.items():
         for p, net in c["pins"].items():
             if net == "NC":
@@ -327,21 +333,19 @@ def validate(verbose=True):
                 pin_hole(ref, p)
             except KeyError:
                 ok = False; print(f"NO HOLE for {ref}.{p} ({net})")
-    # keep-outs: ESP32 body cols 2..8 rows B..I, DIP bodies, Seed body rows P..X cols 5..26 only for tall parts (not checked), corners
+
     def inbox(h, c1, c2, r1, r2):
         return c1 <= h[0] <= c2 and ROWS.index(r1) <= ROWS.index(h[1]) <= ROWS.index(r2)
     for h, users in u.items():
         refs = {r for r, p in users}
-        if inbox(h, 2, 8, "B", "I") and not refs <= {"A2"}:
-            if not (h[0] in (2, 8)):
-                ok = False; print(f"hole {h} ({users}) is under the ESP32 body")
-        if inbox(h, 26, 29, "J", "M") and not refs <= {"U1"} and h[1] not in ("J", "M"):
-            ok = False; print(f"hole {h} ({users}) is under U1")
-        if inbox(h, 2, 5, "R", "U") and not refs <= {"U2"} and h[1] not in ("R", "U"):
-            ok = False; print(f"hole {h} ({users}) is under U2")
-        if (h[0] <= 2 or h[0] >= 29) and (h[1] in "AB" or h[1] in "WX") and not refs <= {"A2"}:
-            print(f"note: hole {h} ({users}) is in a corner 2x2 (standoff) zone")
-    # connectivity by construction: every net routed as one tree; verify that the tree only uses this net's holes
+        if inbox(h, 3, 7, "B", "I"):
+            ok = False; print(f"hole {h} ({users}) is under the ESP32 body")
+        if inbox(h, 10, 13, "J", "K") or inbox(h, 26, 29, "J", "K"):
+            ok = False; print(f"hole {h} ({users}) is under a TL072")
+        if inbox(h, 13, 18, "A", "D"):
+            for r, p in users:
+                if r in TWO and kind_of(r) == "CE" or r == "U4":
+                    ok = False; print(f"tall part {r} under the DC jack body at {h}")
     R = route()
     for net, segs in R.items():
         for a, b, k in segs:
@@ -350,15 +354,38 @@ def validate(verbose=True):
                     nts = {C[r]["pins"][p] for r, p in u[h]}
                     if nts != {net}:
                         ok = False; print(f"route of {net} touches {h} which belongs to {nts}")
-    # DC-jack keep-out: nothing tall at cols 13..18 rows A..D (only resistors/wires allowed)
-    for h, users in u.items():
-        if inbox(h, 13, 18, "A", "D"):
-            for r, p in users:
-                if kind_of(r) in ("CE",) or r in ("U4",):
-                    ok = False; print(f"tall part {r} under the DC jack body at {h}")
+    # connectivity proof: union-find over route segments + bus holes must reproduce the netlist partition
+    parent = {}
+    def f(x):
+        parent.setdefault(x, x)
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]; x = parent[x]
+        return x
+    def un(a, b):
+        parent[f(a)] = f(b)
+    for net, segs in R.items():
+        for a, b, k in segs:
+            if k == "bus":
+                hs = [h for h in bh[net] if (a[1] == b[1] and h[1] == a[1] and min(a[0], b[0]) <= h[0] <= max(a[0], b[0])) or (a[0] == b[0] and h[0] == a[0] and min(ROWS.index(a[1]), ROWS.index(b[1])) <= ROWS.index(h[1]) <= max(ROWS.index(a[1]), ROWS.index(b[1])))]
+                for h in hs:
+                    un(h, a)
+            else:
+                un(a, b)
+    groups = {}
+    for ref, c in C.items():
+        for p, net in c["pins"].items():
+            if net == "NC":
+                continue
+            groups.setdefault(f(pin_hole(ref, p)), set()).add((ref, p))
+    got = {frozenset(v) for v in groups.values()}
+    want = {frozenset(v): k for k, v in nets().items()}
+    for s, name in want.items():
+        if s not in got:
+            ok = False; print(f"NET {name} not reproduced on the perfboard: {sorted(s)}")
     if verbose:
-        nw = sum(len(v) for v in R.values())
-        print(f"{len(TWO)} two-lead parts, {len(MOD)} modules, {len(PAD)} panel pads, {nw} bottom-side wire segments")
+        nw = sum(1 for v in R.values() for s in v if s[2] == "wire")
+        nb = sum(1 for v in R.values() for s in v if s[2] == "bridge")
+        print(f"{len(TWO)} two-lead parts, {len(MOD)} modules, {len(PAD)} panel pads; wiring: {nw} insulated wires, {nb} solder bridges, {sum(len(v) for v in BUS.values())} bus runs")
         print("PERFBOARD MATCHES SCHEMATIC" if ok else "PERFBOARD MISMATCH")
     return ok
 

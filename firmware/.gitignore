@@ -1,0 +1,15 @@
+# third-party sources fetched by tools/fetch-libs.sh / tools/build-esp32.sh
+seed3/lib/
+esp32c3/lib/
+
+# build outputs (binaries are re-created by tools/build-*.sh; sizes are in STATUS.md)
+seed3/build/
+seed3/tests/build/
+seed3/demo/build/
+esp32c3/build/
+esp32c3/build-blink/
+esp32c3/tests/build/
+
+# keep rendered screens and demo audio (small, reviewed by Ben)
+!seed3/tests/out/
+!demo-audio/

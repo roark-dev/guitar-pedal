@@ -13,3 +13,7 @@ app/**/.build/
 app/**/*.xcodeproj
 app/**/DerivedData/
 app/**/xcuserdata/
+# agent build/vendor dirs
+firmware/esp32c3/lib/
+firmware/esp32c3/build-*/
+hardware/spice/out/*.raw

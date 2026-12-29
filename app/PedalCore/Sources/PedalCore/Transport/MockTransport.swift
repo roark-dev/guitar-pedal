@@ -1,0 +1,240 @@
+import Foundation
+
+/// A `Transport` backed by `MockPedal`, so the whole app runs without hardware.
+///
+/// It behaves like the real link on purpose: replies come back after a delay, lines are
+/// split across "packets" at an MTU boundary and several lines share one packet, knob
+/// values drift on a timer so the UI moves, and the link can be dropped on demand to
+/// exercise reconnection.
+public actor MockTransport: Transport {
+
+    public struct Options: Sendable {
+        /// Round-trip delay for replies (BLE connection interval + UART).
+        public var replyDelay: Duration = .milliseconds(25)
+        public var connectDelay: Duration = .milliseconds(400)
+        /// Emit outbound bytes in `mtu`-sized packets regardless of line boundaries.
+        public var splitPackets = true
+        /// Payload bytes per packet. 20 = the BLE 4.0 minimum, the worst case.
+        public var mtu = 20
+        /// Move knobs on a timer while connected.
+        public var knobDrift = true
+        /// If set, every connect attempt fails with this reason.
+        public var failConnect: String?
+        /// Fake RSSI reported every few seconds.
+        public var rssi = -58
+        public var pedal = MockPedal()
+
+        public init() {}
+
+        /// Deterministic settings for unit tests: instant replies, no drift.
+        public static var test: Options {
+            var o = Options()
+            o.replyDelay = .milliseconds(1)
+            o.connectDelay = .milliseconds(1)
+            o.knobDrift = false
+            return o
+        }
+    }
+
+    /// Things a human would do to the pedal, scriptable for demos and tests.
+    public enum Action: Sendable, Equatable {
+        case toggleBypass
+        case tap(tempoMS: Int)
+        case turnKnob(Int, to: Int)
+        /// Turn the encoder on the pedal: effect changes without the phone asking.
+        case loadEffectOnPedal(id: Int)
+        /// Walk out of range: the link drops *without* a user request, so the session's
+        /// reconnect policy kicks in.
+        case dropLink
+        case setBusy(Bool)
+        /// Pretend the Seed3 is unplugged: only `ESP?` answers.
+        case setSeed3Absent(Bool)
+        case setKnobDrift(Bool)
+    }
+
+    nonisolated public let displayName = "Simulator"
+    nonisolated public let events: AsyncStream<TransportEvent>
+
+    private let channel: EventChannel
+    private var options: Options
+    private var pedal: MockPedal
+    private var state: ConnectionState = .disconnected(reason: nil)
+    private var inbound = LineAssembler()
+    private var connectTask: Task<Void, Never>?
+    private var driftTask: Task<Void, Never>?
+    private var rssiTask: Task<Void, Never>?
+    private var tick = 0
+
+    public init(options: Options = Options()) {
+        self.options = options
+        self.pedal = options.pedal
+        self.channel = EventChannel()
+        self.events = channel.stream
+    }
+
+    // MARK: Transport
+
+    public func connect() {
+        guard case .disconnected = state else { return }
+        setState(.connecting)
+        connectTask = Task { [connectDelay = options.connectDelay, failure = options.failConnect] in
+            try? await Task.sleep(for: connectDelay)
+            guard !Task.isCancelled else { return }
+            await self.finishConnect(failure: failure)
+        }
+    }
+
+    private func finishConnect(failure: String?) {
+        guard case .connecting = state else { return }
+        if let failure {
+            setState(.disconnected(reason: failure))
+            return
+        }
+        inbound.reset()
+        setState(.connected)
+        channel.send(.rssi(options.rssi))
+        startBackgroundTasks()
+    }
+
+    public func disconnect() {
+        connectTask?.cancel()
+        connectTask = nil
+        stopBackgroundTasks()
+        if case .disconnected = state { return }
+        setState(.disconnected(reason: nil))
+    }
+
+    public func send(_ data: Data) throws {
+        guard state.isConnected else { throw TransportError.notConnected }
+        let lines = inbound.feed(data)
+        guard !lines.isEmpty else { return }
+        var out: [String] = []
+        for line in lines { out += pedal.handle(line: line) }
+        guard !out.isEmpty else { return }
+        scheduleEmit(out)
+    }
+
+    // MARK: Scripting
+
+    public func simulate(_ action: Action) {
+        switch action {
+        case .toggleBypass:
+            emitNow(pedal.toggleBypass())
+        case .tap(let ms):
+            emitNow(pedal.tap(tempoMS: ms))
+        case .turnKnob(let knob, let value):
+            emitNow(pedal.turnKnob(knob, to: value))
+        case .loadEffectOnPedal(let id):
+            emitNow(pedal.load(effectID: id))
+        case .dropLink:
+            stopBackgroundTasks()
+            guard state.isConnected else { return }
+            setState(.disconnected(reason: "simulated link loss"))
+        case .setBusy(let busy):
+            pedal.options.busy = busy
+        case .setSeed3Absent(let absent):
+            pedal.options.seed3Absent = absent
+        case .setKnobDrift(let on):
+            options.knobDrift = on
+            if on, state.isConnected { startDrift() } else { driftTask?.cancel(); driftTask = nil }
+        }
+    }
+
+    /// Current simulated pedal state (tests assert against this).
+    public var pedalState: MockPedal.State { pedal.state }
+    public var currentOptions: Options { options }
+
+    public func setOptions(_ update: @Sendable (inout Options) -> Void) {
+        update(&options)
+    }
+
+    // MARK: Emission
+
+    private func setState(_ s: ConnectionState) {
+        state = s
+        channel.send(.state(s))
+    }
+
+    /// Emit after the configured reply delay. Each batch is emitted atomically (inside
+    /// one actor turn) so the packets of one line are never interleaved with another's.
+    private func scheduleEmit(_ lines: [String]) {
+        let delay = options.replyDelay
+        Task {
+            try? await Task.sleep(for: delay)
+            await self.emitNow(lines)
+        }
+    }
+
+    private func emitNow(_ lines: [String]) {
+        guard state.isConnected, !lines.isEmpty else { return }
+        let bytes = Data(lines.map { $0 + "\n" }.joined().utf8)
+        if options.splitPackets {
+            var offset = 0
+            while offset < bytes.count {
+                let end = min(offset + options.mtu, bytes.count)
+                channel.send(.data(bytes.subdata(in: offset..<end)))
+                offset = end
+            }
+        } else {
+            for line in lines { channel.send(.data(Data((line + "\n").utf8))) }
+        }
+    }
+
+    // MARK: Background behaviour
+
+    private func startBackgroundTasks() {
+        if options.knobDrift { startDrift() }
+        rssiTask?.cancel()
+        rssiTask = Task { [base = options.rssi] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(3))
+                guard !Task.isCancelled else { return }
+                await self.reportRSSI(base + Int.random(in: -6...6))
+            }
+        }
+    }
+
+    private func stopBackgroundTasks() {
+        driftTask?.cancel()
+        driftTask = nil
+        rssiTask?.cancel()
+        rssiTask = nil
+    }
+
+    private func reportRSSI(_ value: Int) {
+        guard state.isConnected else { return }
+        channel.send(.rssi(value))
+    }
+
+    private func startDrift() {
+        driftTask?.cancel()
+        driftTask = Task {
+            // 6 ticks/s × up to 3 knobs stays under the spec's 20 events/s.
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(160))
+                guard !Task.isCancelled else { return }
+                await self.driftTick()
+            }
+        }
+    }
+
+    private func driftTick() {
+        guard state.isConnected else { return }
+        tick += 1
+        let s = pedal.state
+        var out: [String] = []
+        // Knob 1: slow sine sweep, period ~16 s, so the bar visibly travels.
+        let phase = Double(tick) / 100.0 * 2 * Double.pi
+        let k1 = Int(500 + 420 * sin(phase))
+        out += pedal.turnKnob(1, to: k1)
+        // Knob 2: random walk, like a hand nudging it.
+        if tick % 2 == 0 {
+            out += pedal.turnKnob(2, to: s.knobs[1] + Int.random(in: -12...12))
+        }
+        // Knob 3: mostly still, occasional decisive move.
+        if tick % 25 == 0 {
+            out += pedal.turnKnob(3, to: Int.random(in: 100...950))
+        }
+        emitNow(out)
+    }
+}

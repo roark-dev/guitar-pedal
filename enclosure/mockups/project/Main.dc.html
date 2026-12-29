@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Option A: three knobs, encoder beside the screen</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:Inter,system-ui,sans-serif}
+a{color:#4a4a52}a:hover{color:#1d1d22}
+</style>
+</helmet>
+<div style="width: 760px; height: 600px; box-sizing: border-box; background: #f3f1ec; padding: 40px 80px 0 80px; display: flex; flex-direction: column; gap: 18px; position: relative">
+  <div style="display: flex; justify-content: space-between; align-items: baseline">
+    <h1 style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 22px; font-weight: 700; color: #1d1d22">A. Three knobs, encoder beside the screen</h1>
+    <span style="font-size: 13px; color: #5a5a62">150 × 105 mm</span>
+  </div>
+
+  <div style="position: relative; width: 600px; height: 420px; background: {{shell}}; border-radius: 24px; box-shadow: inset 0 0 0 3px rgba(255,255,255,0.06), 0 10px 24px rgba(0,0,0,0.18)">
+
+    <div style="position: absolute; left: 182px; top: 32px; width: 236px; height: 126px; background: #121216; border-radius: 6px"></div>
+    <div style="position: absolute; left: 190px; top: 40px; width: 220px; height: 110px; background: #070a0e; border-radius: 3px; color: #e6f6ff; font-family: 'Space Grotesk', monospace; padding: 10px 12px; box-sizing: border-box; display: flex; flex-direction: column; gap: 8px">
+      <div style="display: flex; justify-content: space-between; font-size: 20px; font-weight: 700; letter-spacing: 1px"><span>DELAY</span><span style="font-size: 11px; font-weight: 500; opacity: 0.8; align-self: center">BT ● 120 BPM</span></div>
+      <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; font-size: 11px; letter-spacing: 1px">
+        <div style="display: flex; flex-direction: column; gap: 4px"><span>TIME</span><div style="height: 8px; background: #1b2a33"><div style="width: 62%; height: 8px; background: #e6f6ff"></div></div></div>
+        <div style="display: flex; flex-direction: column; gap: 4px"><span>FDBK</span><div style="height: 8px; background: #1b2a33"><div style="width: 38%; height: 8px; background: #e6f6ff"></div></div></div>
+        <div style="display: flex; flex-direction: column; gap: 4px"><span>MIX</span><div style="height: 8px; background: #1b2a33"><div style="width: 50%; height: 8px; background: #e6f6ff"></div></div></div>
+      </div>
+    </div>
+
+    <div style="position: absolute; left: 472px; top: 55px; width: 80px; height: 80px; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #3a3a40, #141417 70%); box-shadow: 0 2px 4px rgba(0,0,0,0.5), inset 0 0 0 6px #26262b"></div>
+    <div style="position: absolute; left: 509px; top: 60px; width: 6px; height: 22px; background: #e9e9ee; border-radius: 3px"></div>
+    <div style="position: absolute; left: 472px; top: 140px; width: 80px; text-align: center; font-size: 10px; letter-spacing: 2px; color: #cfcfd4">SELECT</div>
+
+    <div style="position: absolute; left: 110px; top: 188px; width: 80px; height: 80px; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #3a3a40, #141417 70%); box-shadow: 0 2px 4px rgba(0,0,0,0.5), inset 0 0 0 6px #26262b"></div>
+    <div style="position: absolute; left: 147px; top: 193px; width: 6px; height: 22px; background: #e9e9ee; border-radius: 3px; transform-origin: 3px 35px; transform: rotate(-60deg)"></div>
+    <div style="position: absolute; left: 260px; top: 188px; width: 80px; height: 80px; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #3a3a40, #141417 70%); box-shadow: 0 2px 4px rgba(0,0,0,0.5), inset 0 0 0 6px #26262b"></div>
+    <div style="position: absolute; left: 297px; top: 193px; width: 6px; height: 22px; background: #e9e9ee; border-radius: 3px; transform-origin: 3px 35px; transform: rotate(-110deg)"></div>
+    <div style="position: absolute; left: 410px; top: 188px; width: 80px; height: 80px; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #3a3a40, #141417 70%); box-shadow: 0 2px 4px rgba(0,0,0,0.5), inset 0 0 0 6px #26262b"></div>
+    <div style="position: absolute; left: 447px; top: 193px; width: 6px; height: 22px; background: #e9e9ee; border-radius: 3px; transform-origin: 3px 35px; transform: rotate(-90deg)"></div>
+    <div style="position: absolute; left: 100px; top: 274px; width: 100px; text-align: center; font-size: 10px; letter-spacing: 2px; color: #cfcfd4">1</div>
+    <div style="position: absolute; left: 250px; top: 274px; width: 100px; text-align: center; font-size: 10px; letter-spacing: 2px; color: #cfcfd4">2</div>
+    <div style="position: absolute; left: 400px; top: 274px; width: 100px; text-align: center; font-size: 10px; letter-spacing: 2px; color: #cfcfd4">3</div>
+
+    <div style="position: absolute; left: 108px; top: 316px; width: 88px; height: 88px; border-radius: 50%; background: radial-gradient(circle at 45% 40%, #d8dadd, #8d9095 75%); box-shadow: 0 2px 6px rgba(0,0,0,0.5)"></div>
+    <div style="position: absolute; left: 132px; top: 340px; width: 40px; height: 40px; border-radius: 50%; background: radial-gradient(circle at 45% 40%, #c3c6ca, #6f7378 80%)"></div>
+    <div style="position: absolute; left: 404px; top: 316px; width: 88px; height: 88px; border-radius: 50%; background: radial-gradient(circle at 45% 40%, #d8dadd, #8d9095 75%); box-shadow: 0 2px 6px rgba(0,0,0,0.5)"></div>
+    <div style="position: absolute; left: 428px; top: 340px; width: 40px; height: 40px; border-radius: 50%; background: radial-gradient(circle at 45% 40%, #c3c6ca, #6f7378 80%)"></div>
+
+    <div style="position: absolute; left: 216px; top: 344px; width: 32px; height: 32px; border-radius: 50%; background: #b8bbbf; box-shadow: 0 1px 3px rgba(0,0,0,0.5)"></div>
+    <div style="position: absolute; left: 222px; top: 350px; width: 20px; height: 20px; border-radius: 50%; background: #ff3b30; box-shadow: 0 0 10px #ff3b30"></div>
+    <div style="position: absolute; left: 352px; top: 344px; width: 32px; height: 32px; border-radius: 50%; background: #b8bbbf; box-shadow: 0 1px 3px rgba(0,0,0,0.5)"></div>
+    <div style="position: absolute; left: 358px; top: 350px; width: 20px; height: 20px; border-radius: 50%; background: #1e4a8a"></div>
+
+    <div style="position: absolute; left: 96px; top: 300px; width: 112px; text-align: center; font-size: 10px; letter-spacing: 2px; color: #cfcfd4">BYPASS</div>
+    <div style="position: absolute; left: 392px; top: 300px; width: 112px; text-align: center; font-size: 10px; letter-spacing: 2px; color: #cfcfd4">TAP</div>
+
+    <div style="position: absolute; right: -8px; top: 212px; width: 16px; height: 38px; background: #9a9ca0; border-radius: 3px"></div>
+    <div style="position: absolute; right: -66px; top: 222px; font-size: 11px; color: #5a5a62">IN</div>
+    <div style="position: absolute; left: -8px; top: 212px; width: 16px; height: 38px; background: #9a9ca0; border-radius: 3px"></div>
+    <div style="position: absolute; left: -74px; top: 222px; font-size: 11px; color: #5a5a62; width: 60px; text-align: right">OUT</div>
+    <div style="position: absolute; left: 60px; top: -8px; width: 46px; height: 16px; background: #9a9ca0; border-radius: 3px"></div>
+    <div style="position: absolute; left: 52px; top: -30px; font-size: 11px; color: #5a5a62">9 V</div>
+    <div style="position: absolute; left: 494px; top: -8px; width: 38px; height: 16px; background: #9a9ca0; border-radius: 3px"></div>
+    <div style="position: absolute; left: 490px; top: -30px; font-size: 11px; color: #5a5a62">EXP</div>
+  </div>
+
+  <p style="margin: 0; font-size: 13px; line-height: 1.45; color: #4a4a52; max-width: 600px">Knobs 37 mm apart, so fingers clear the neighbours. Encoder lives next to the screen it scrolls. Footswitches 74 mm apart with the LED inboard of each. Narrowest box of the three.</p>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"shell":{"editor":"color","default":"#2a2a2e","options":["#2a2a2e","#1f3a5f","#5b2d2d","#e9e4d8"]},"$preview":{"width":760,"height":600}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return { shell: this.props.shell ?? '#2a2a2e' };
+  }
+}
+</script>
+</body>
+</html>

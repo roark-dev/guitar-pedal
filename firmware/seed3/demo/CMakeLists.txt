@@ -1,0 +1,13 @@
+# Host demo renderer. Run:
+#   cmake -S seed3/demo -B <build> && cmake --build <build> && <build>/render_demo firmware/demo-audio
+cmake_minimum_required(VERSION 3.16)
+project(btpedal_demo CXX)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+if(NOT CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE Release)
+endif()
+add_subdirectory(../core core)
+add_executable(render_demo render_demo.cpp)
+target_link_libraries(render_demo PRIVATE btpedal_core)
+target_compile_options(render_demo PRIVATE -Wall -Wextra -Wno-unused-parameter)

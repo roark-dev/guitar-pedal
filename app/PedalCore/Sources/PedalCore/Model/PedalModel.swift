@@ -25,6 +25,13 @@ public struct KnobReadout: Hashable, Sendable, Identifiable {
     /// 0…1000 as reported by the pedal.
     public let value: Int
 
+    public init(number: Int, mapping: KnobMapping?, param: ParamInfo?, value: Int) {
+        self.number = number
+        self.mapping = mapping
+        self.param = param
+        self.value = value
+    }
+
     public var id: Int { number }
     public var isAssigned: Bool { mapping != nil }
     public var paramName: String? { param?.name }

@@ -28,7 +28,7 @@ settings:
   base:
     SWIFT_VERSION: "5.0"
     SWIFT_STRICT_CONCURRENCY: targeted      # warnings only; see README "Switching to Swift 6 mode"
-    DEVELOPMENT_TEAM: ""                    # set in Xcode → Signing & Capabilities, or here
+    DEVELOPMENT_TEAM: 9FS55926L3            # Ben's Personal Team (free Apple ID); keeps signing across xcodegen runs
     CODE_SIGN_STYLE: Automatic
     ENABLE_USER_SCRIPT_SANDBOXING: YES
     # Add "BTPEDAL_NO_FM" here if FoundationModelsBackend.swift does not compile with your SDK

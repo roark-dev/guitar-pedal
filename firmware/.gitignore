@@ -9,6 +9,7 @@ seed3/demo/build/
 esp32c3/build/
 esp32c3/build-blink/
 esp32c3/tests/build/
+hostdsp/build/
 
 # keep rendered screens and demo audio (small, reviewed by Ben)
 !seed3/tests/out/

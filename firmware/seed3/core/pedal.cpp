@@ -277,6 +277,24 @@ void Pedal::UpdateKnobs(const float* raw)
     knobs_primed_ = true;
 }
 
+void Pedal::SetKnobValue(int knob, int wire)
+{
+    GraphInstance* ctl[kNumSlots] = {Ctl(0), Ctl(1)};
+    knobs_.SetValue(knob, wire, ctl);
+    knobs_primed_ = true;
+}
+
+void Pedal::FlushPendingSwaps()
+{
+    for(Slot& s : slots_)
+        if(s.pending_swap)
+        {
+            s.active       = 1 - s.active;
+            s.pending_swap = false;
+            s.gain         = s.on ? 1.f : 0.f;
+        }
+}
+
 void Pedal::Tick(uint32_t now_ms)
 {
     now_ms_ = now_ms;
@@ -348,6 +366,15 @@ void Pedal::ProcessSlot(Slot& s, const float* in, float* out, size_t n)
     g.Process(in, s.wet, n);
     const float step = 1.f / static_cast<float>(kFadeSamples);
     float       gain = s.gain;
+    if(gain == target && (gain == 1.f || gain == 0.f))
+    {
+        // Settled: copy exactly (keeps the host library bit-identical to a
+        // bare GraphInstance; in + (wet - in) * 1 is not always == wet).
+        const float* src = gain == 1.f ? s.wet : in;
+        for(size_t i = 0; i < n; i++)
+            out[i] = src[i];
+        return;
+    }
     for(size_t i = 0; i < n; i++)
     {
         if(gain < target)
@@ -369,6 +396,14 @@ void Pedal::ProcessAudio(const float* in, float* out, size_t n)
     const float target = bypass_ ? 1.f : 0.f;
     const float step   = 1.f / static_cast<float>(kFadeSamples);
     float       g      = bypass_gain_;
+    if(g == target && g == 0.f)
+        return; // settled on the chain: out already holds it exactly
+    if(g == target && g == 1.f)
+    {
+        for(size_t i = 0; i < n; i++)
+            out[i] = in[i];
+        return;
+    }
     for(size_t i = 0; i < n; i++)
     {
         if(g < target)

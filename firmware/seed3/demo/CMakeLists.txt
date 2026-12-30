@@ -15,3 +15,9 @@ target_compile_options(render_demo PRIVATE -Wall -Wextra -Wno-unused-parameter)
 
 add_executable(prims_dump prims_dump.cpp)
 target_link_libraries(prims_dump PRIVATE btpedal_core)
+
+# render_graph uses the host DSP C library (firmware/hostdsp), as the app does.
+add_subdirectory(../../hostdsp hostdsp)
+add_executable(render_graph render_graph.cpp)
+target_link_libraries(render_graph PRIVATE btp_dsp)
+target_compile_options(render_graph PRIVATE -Wall -Wextra)

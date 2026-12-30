@@ -63,6 +63,9 @@ class KnobMapper
     uint32_t Update(const float* raw, GraphInstance* const* slots);
     // Re-apply every published knob value to the slots (after a slot swap).
     void Reapply(GraphInstance* const* slots);
+    // Set a knob directly from a clean source (host library, tests): no
+    // smoothing or hysteresis, applied to the mapped parameter at once.
+    void SetValue(int knob, int wire, GraphInstance* const* slots);
 
     int   Value(int knob) const; // published 0..1000
     float Norm(int knob) const { return Value(knob) * 0.001f; }

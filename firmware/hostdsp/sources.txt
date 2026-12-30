@@ -1,0 +1,40 @@
+# Every file the host DSP library needs, relative to the repository root.
+# Mirror these into the app's SwiftPM C++ target (C++17, no GNU extensions).
+# Include paths needed: firmware/hostdsp, firmware/seed3/core,
+#   firmware/seed3/lib/DaisySP/DaisySP-LGPL/Source
+# Define nothing: BTPEDAL_TARGET must stay undefined on the host.
+#
+# Public C header
+firmware/hostdsp/btp_dsp.h
+firmware/hostdsp/btp_dsp.cpp
+#
+# Pedal core (MIT-style, this project)
+firmware/seed3/core/param.h
+firmware/seed3/core/param.cpp
+firmware/seed3/core/dsp_util.h
+firmware/seed3/core/json.h
+firmware/seed3/core/json.cpp
+firmware/seed3/core/codec_util.h
+firmware/seed3/core/codec_util.cpp
+firmware/seed3/core/primitives.h
+firmware/seed3/core/primitives.cpp
+firmware/seed3/core/graph.h
+firmware/seed3/core/graph.cpp
+firmware/seed3/core/builtin_graphs.cpp
+firmware/seed3/core/effect_bank.h
+firmware/seed3/core/effect_bank.cpp
+firmware/seed3/core/knob_mapper.h
+firmware/seed3/core/knob_mapper.cpp
+firmware/seed3/core/tap_tempo.h
+firmware/seed3/core/line_buffer.h
+firmware/seed3/core/pedal.h
+firmware/seed3/core/pedal.cpp
+firmware/seed3/core/protocol.cpp
+#
+# Third party — LICENSE WARNING: DaisySP-LGPL is LGPL-2.1. ReverbSc is the only
+# LGPL code in the library. Shipping it statically inside an App Store binary
+# needs the LGPL's relinking provision to be honoured (object files or a
+# dynamic framework) or the reverb swapped for a permissively licensed one.
+# Decide before release; flagged in firmware/STATUS.md.
+firmware/seed3/lib/DaisySP/DaisySP-LGPL/Source/Effects/reverbsc.h
+firmware/seed3/lib/DaisySP/DaisySP-LGPL/Source/Effects/reverbsc.cpp

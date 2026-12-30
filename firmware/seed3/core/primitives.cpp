@@ -1,7 +1,7 @@
 #include "primitives.h"
 #include <cmath>
 #include <cstring>
-#include "daisysp-lgpl.h" // ReverbSc
+#include "Effects/reverbsc.h" // ReverbSc
 
 namespace btp
 {

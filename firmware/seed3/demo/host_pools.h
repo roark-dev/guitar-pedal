@@ -3,7 +3,7 @@
 #include <vector>
 #include "graph.h"
 #include "knob_mapper.h"
-#include "daisysp-lgpl.h"
+#include "Effects/reverbsc.h"
 
 namespace btp
 {

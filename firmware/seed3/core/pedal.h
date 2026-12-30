@@ -64,7 +64,12 @@ class Pedal
     void HandleLineTooLong();
     void Tick(uint32_t now_ms);                       // throttled events
     void UpdateKnobs(const float* raw);               // kKnobCount values 0..1, ~1 kHz
+    void SetKnobValue(int knob, int wire);            // clean value (host library / tests)
     void SetExpression(int wire_value) { exp_ = wire_value; }
+    // Host library support: a slot switch is normally completed by the audio
+    // thread; when no audio thread is running, the control thread can do it.
+    bool HasPendingSwap() const { return slots_[0].pending_swap || slots_[1].pending_swap; }
+    void FlushPendingSwaps();
 
     // Footswitch gestures (the switch layer debounces and detects holds).
     void FootLeft(uint32_t now_ms);
@@ -78,6 +83,10 @@ class Pedal
     void ToggleSlot(int slot);
     void ToggleBypass();
     void SetSwMode(SwMode m) { SetMode(m, true); }
+    // Absolute setters used by the host library (events go to the sink as usual).
+    void SetSlotEnabled(int slot, bool on) { if(slot >= 0 && slot < kNumSlots) SetSlotOn(slot, on, true); }
+    void SetBypassed(bool on) { if(mode_ == SwMode::BypassTap) SetBypass(on, true); }
+    void SetTempoMs(float ms) { SetTempo(ms, true); }
 
     // ---- state for the UI / LEDs -------------------------------------
     SwMode      Mode() const { return mode_; }

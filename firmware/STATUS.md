@@ -1,6 +1,6 @@
 # Firmware status
 
-Last updated: 2026-12-28 (firmware agent). All seven chunks have something runnable and
+Last updated: 2026-12-29 (firmware agent). All eight chunks have something runnable and
 tested on the host; nothing has run on real hardware yet. Scripts live on a `noexec` mount
 in the build sandbox, so they are invoked as `bash tools/<script>.sh`; host binaries were
 built with `BTP_BUILD_DIR=/home/claude/build`.
@@ -14,11 +14,12 @@ built with `BTP_BUILD_DIR=/home/claude/build`.
 | 2 Demo audio | DONE | same script (renders `demo-audio/`, exits non-zero on any peak > −0.5 dBFS) | 12 WAVs, 6.0 s, 48 kHz mono 16-bit; all peaks ≤ −3.2 dBFS; table below |
 | 3 Protocol (revised two-slot v1) | DONE | same script (suites `protocol`, `knobs`, `json`; ESP32 `bridge`) | **94 request vectors + 6 framing + 12 bridge vectors replay byte-exactly**; throttling, click-free swaps, modes, tap averaging, persistence tested |
 | 4 OLED UI | DONE (knob-map editor removed 2026-12-28 per Ben) | same script (suite `ui`; PNGs in `seed3/tests/out/`) | 9 screens rendered: Home ×4 (incl. CLIP), effect list ×2, settings ×2, tuner; page cycle Home → list A → list B → Settings → Home |
-| 5 Seed3 hardware glue | DONE (compiles; not run on hardware) | `bash tools/build-seed3.sh` | `btpedal.bin` = **162,156 B** (Daisy bootloader image, runs from SRAM: 33 % of 480 KB), SDRAM 11.6 MB; `HARDWARE-BRINGUP.md` written |
+| 5 Seed3 hardware glue | DONE (compiles; not run on hardware) | `bash tools/build-seed3.sh` | `btpedal.bin` = **162,260 B** (Daisy bootloader image, runs from SRAM: 33 % of 480 KB), SDRAM 11.6 MB; `HARDWARE-BRINGUP.md` written |
 | 6 ESP32-C3 bridge | DONE (compiles; not run on hardware) | `bash tools/build-esp32.sh` | `btpedal_bridge.ino.bin` = **600,560 B** (19 % of 3 MB app partition); `esp32c3/TEST-WITH-NRF-CONNECT.md` written |
 | 7 Custom effect graphs | DONE (pitch deferred) | same script (suite `graph` + `protocol` upload vectors) | WobbleVerb example parses/runs/renders; 27 malformed cases rejected with the exact `ERR GRAPH` reasons; chunked upload round-trips; `protocol/primitives.json` generated |
+| 8 Host DSP library + `render_graph` | DONE | same script (builds `hostdsp/` with clang `-std=c++17`, runs its 4 cases / 534 assertions, checks `render_graph` == `render_demo` bit for bit) | `libbtp_dsp.a` (244 KB, clang 18 strict C++17, header compiles as C99); `render_graph` CLI; WobbleVerb via the library is byte-identical to `demo-audio/wobbleverb.wav` |
 
-Totals: Seed3 core 38 doctest cases / 3,181 assertions; ESP32 bridge 3 cases / 36 assertions.
+Totals: Seed3 core 38 doctest cases / 3,181 assertions; ESP32 bridge 3 cases / 36 assertions; host DSP library 4 cases / 534 assertions.
 
 ## Requirement changes received after chunks 0–2 (all absorbed)
 
@@ -80,6 +81,7 @@ listed here with a one-liner.
 
 **Firmware changelog:**
 - 2026-12-28 22:46 — knob-map editor removed from the OLED per Ben; map is app-configured. No protocol change: `vectors.json`/`primitives.json` are byte-identical after regeneration. Host suites re-run: 38 cases / 3,179 assertions pass (one assertion fewer: the editor test).
+- 2026-12-29 — chunk 8: `firmware/hostdsp/` C library (`btp_dsp.h`, `libbtp_dsp.a`, `sources.txt`, tests) and `render_graph` CLI; `render_demo` now quantizes the dry clip before processing (demo table refreshed, differences ≤ 0.02 dB). Core: `KnobMapper::SetValue`, `Pedal::SetKnobValue/FlushPendingSwaps/SetSlotEnabled/SetBypassed/SetTempoMs`, exact copy paths when fades are settled. No protocol change: `vectors.json`/`primitives.json` byte-identical after regeneration (SHA-256 checked). Seed3 image 162,260 B.
 - 2026-12-28 (electrical relay, final) — DIAG log line once a second with raw ADC (knobs 1–4, tip, ring), input peak dBFS and clip flag; `CLIP` marker on Home for 500 ms at |in| ≥ 0.98 FS; bring-up 1.2a/1.2b codec-level measurement, 0.6 power-up note, 3.2 ADC numbers. No protocol change: `vectors.json`/`primitives.json` byte-identical after regeneration. Host suites: 38 cases / 3,181 assertions pass. Seed3 image 162,156 B.
 
 Engine facts:
@@ -99,24 +101,37 @@ Engine facts:
 Dry clip: seven Karplus–Strong plucks (E-minor pentatonic phrase) then a strummed Em chord
 (E2 B2 E3 G3 B3 E4, 22 ms per string). Excitation is a triangular initial displacement +
 low-passed noise (an FFT check confirmed the fundamental dominates every note and all six
-chord notes are present). Normalised to −6.00 dBFS peak. Every file is rendered in
-48-sample blocks exactly as on the pedal; the delay files are set by `SetTempoMs` (tap-tempo
+chord notes are present). Normalised to −6.00 dBFS peak and quantized to 16 bits *before*
+processing, so `dry.wav` is exactly what the effects saw (lets `render_graph` reproduce the
+files bit for bit). Every file is rendered in 48-sample blocks exactly as on the pedal; the delay files are set by `SetTempoMs` (tap-tempo
 path) with 1 s of silence first so the 50 ms time slew has settled.
 
 | file | effect | settings | peak dBFS | RMS dBFS |
 |---|---|---|---|---|
-| dry.wav | - | Karplus-Strong, -6 dBFS | -6.00 | -20.37 |
+| dry.wav | - | Karplus-Strong, -6 dBFS | -6.00 | -20.38 |
 | delay-slap.wav | Delay | Time=110ms Feedback=20% Mix=35% Tone=70% (tap 110 ms) | -6.80 | -19.56 |
-| delay-long.wav | Delay | Time=450ms Feedback=55% Mix=45% Tone=60% (tap 450 ms) | -5.79 | -17.28 |
-| tremolo.wav | Tremolo | Rate=4.1Hz Depth=75% Shape=Sine Level=100% | -6.11 | -23.67 |
-| tremolo-square.wav | Tremolo | Rate=3.2Hz Depth=90% Shape=Square Level=100% | -6.00 | -23.24 |
-| reverb-room.wav | Reverb | Size=25% Damp=55% Mix=30% PreDelay=10ms | -6.94 | -21.38 |
-| reverb-hall.wav | Reverb | Size=95% Damp=25% Mix=50% PreDelay=30ms | -7.52 | -20.92 |
-| overdrive.wav | Overdrive | Drive=45% Tone=2.4kHz Level=60% Shape=Soft | -3.18 | -6.60 |
-| overdrive-hot.wav | Overdrive | Drive=94% Tone=3.9kHz Level=50% Shape=Tube | -5.69 | -9.38 |
-| chorus.wav | Chorus | Rate=0.8Hz Depth=3.2ms Mix=50% Feedback=0% | -6.08 | -20.40 |
-| chorus-deep.wav | Chorus | Rate=0.4Hz Depth=7.2ms Mix=60% Feedback=24% | -3.30 | -19.57 |
-| wobbleverb.wav | WobbleVerb (spec example, uploaded JSON) | Rate=0.8Hz Depth=4.0ms Mix=40% | -7.83 | -21.30 |
+| delay-long.wav | Delay | Time=450ms Feedback=55% Mix=45% Tone=60% (tap 450 ms) | -5.80 | -17.30 |
+| tremolo.wav | Tremolo | Rate=4.1Hz Depth=75% Shape=Sine Level=100%  | -6.11 | -23.68 |
+| tremolo-square.wav | Tremolo | Rate=3.2Hz Depth=90% Shape=Square Level=100%  | -6.00 | -23.25 |
+| reverb-room.wav | Reverb | Size=25% Damp=55% Mix=30% PreDelay=10ms  | -6.94 | -21.39 |
+| reverb-hall.wav | Reverb | Size=95% Damp=25% Mix=50% PreDelay=30ms  | -7.55 | -20.93 |
+| overdrive.wav | Overdrive | Drive=45% Tone=2.4kHz Level=60% Shape=Soft  | -3.18 | -6.61 |
+| overdrive-hot.wav | Overdrive | Drive=94% Tone=3.9kHz Level=50% Shape=Tube  | -5.69 | -9.38 |
+| chorus.wav | Chorus | Rate=0.8Hz Depth=3.2ms Mix=50% Feedback=0%  | -6.08 | -20.41 |
+| chorus-deep.wav | Chorus | Rate=0.4Hz Depth=7.2ms Mix=60% Feedback=24%  | -3.30 | -19.58 |
+| wobbleverb.wav | WobbleVerb | Rate=0.8Hz Depth=4.0ms Mix=40%  | -7.81 | -21.31 |
+
+## Chunk 8 — host DSP library (`hostdsp/`) and `render_graph`
+
+For the app agent (building the Swift side against `hostdsp/btp_dsp.h`):
+- `btp_dsp.h` is the exact contract requested (signatures unchanged) plus additive helpers at the bottom (`btp_engine_param_unit/value/display`, `btp_engine_slot_name`, `btp_engine_get_map`, `btp_dsp_builtin_name`, `btp_dsp_budget`). A C99 translation unit (`c_header_check.c`) includes and links it in the test.
+- The engine **is** the firmware's `Pedal` object (heap pools, discarding event sink): default map on load, 5 ms fades, bypass = dry, tempo → graphs with a `tempo` section, knob curves. `set_knob` applies the clean 0–1000 value at once (no ADC smoothing). Knobs never set leave the graph's defaults.
+- **Built-in ids are 0..5** (0 None, 1 Delay, 2 Tremolo, 3 Reverb, 4 Overdrive, 5 Chorus) — the request said "1..6"; there is no id 6, `load_builtin(…, 6)` returns `BTP_ERR_ARG`.
+- Loading while `process()` is running on another thread fades through dry and swaps on the audio thread; loading while idle takes effect immediately (that is what makes offline renders bit-identical to the firmware's graph instance). Back-to-back loads while audio runs may return `BTP_ERR_BUSY` for ~5 ms — retry.
+- Block boundaries: audio is processed internally in 48-sample blocks; a `frames` count that is not a multiple of 48 ends with a shorter block (control-rate signals advance per block, inaudible). `render_graph` and `render_demo` use multiples of 48 and are byte-identical.
+- `sources.txt` lists the 27 files to mirror into the SwiftPM C++ target (include paths in its header). Compiles with clang 18 at `-std=c++17 -pedantic` (CMake `CXX_EXTENSIONS OFF`); the core has no libDaisy include on the host.
+- **Licence flag:** `reverbsc.cpp/.h` (DaisySP-LGPL) is LGPL-2.1 and is the only non-permissive code in the list. Linking it statically into an App Store binary needs the LGPL relinking provision honoured (ship it as a dynamic framework or provide object files) or a permissive reverb instead. Decide before release.
+- `render_graph <graph.json|builtin:N> <in.wav> <out.wav> [k1 k2 k3 k4] [--tempo ms] [--slotB spec]`: exit 2 + `ERR GRAPH …` on a bad graph, exit 1 on clipping (> −0.5 dBFS) or NaN. Reads PCM 16/24/32 and float32 WAV, channel 0, any rate (engine runs at the file's rate); writes 16-bit mono.
 
 ## Chunk 4 — OLED UI (`seed3/core/ui/`)
 

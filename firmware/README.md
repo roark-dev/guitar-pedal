@@ -53,6 +53,19 @@ Run one suite by hand:
 cmake -S seed3/tests -B /tmp/btp/t && cmake --build /tmp/btp/t -j && /tmp/btp/t/core_tests --test-suite=protocol
 ```
 
+### Host DSP library (for the app) and `render_graph`
+
+`hostdsp/` is a C library over the same engine (`btp_dsp.h`, built by `tools/test-host.sh`
+into `<build>/hostdsp/libbtp_dsp.a`; `sources.txt` lists the files the app mirrors). To hear
+a custom graph on the Mac:
+
+```sh
+/tmp/btp/demo/render_graph ../protocol/examples/wobbleverb.json demo-audio/dry.wav /tmp/wobble.wav
+/tmp/btp/demo/render_graph builtin:1 my-riff.wav /tmp/delay.wav 500 200 350 700 --tempo 450 --slotB builtin:3
+```
+
+Exit 2 with `ERR GRAPH <reason>` for a graph the pedal would reject, exit 1 on clipping.
+
 ## 3. Build the firmware
 
 ```sh
@@ -124,10 +137,11 @@ firmware/
                     knob_mapper, tap_tempo, line_buffer, pedal (+protocol.cpp), ui/
     src/            target glue: main.cpp, hw_config.h (PINMAP v1), hw_controls, hw_persist
     tests/          doctest suites; out/ holds the rendered OLED screens
-    demo/           render_demo (WAVs), prims_dump (primitives.json / PRIMS text)
+    demo/           render_demo (WAVs), render_graph (CLI over hostdsp), prims_dump
     lib/            libDaisy, DaisySP (gitignored; fetch-libs.sh)
   esp32c3/
     btpedal_bridge/ sketch + bridge_core.h    tests/ host tests    blink_c3/ chunk-0 blink
     TEST-WITH-NRF-CONNECT.md
+  hostdsp/          btp_dsp.h/.cpp C library over the engine for the app, sources.txt, tests
   demo-audio/       dry.wav + one WAV per effect setting + wobbleverb.wav
 ```

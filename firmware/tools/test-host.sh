@@ -5,7 +5,9 @@
 #   2. run the Seed3 core tests (param, json, graph, knobs, protocol),
 #   3. run the ESP32-C3 bridge core tests,
 #   4. render the demo WAVs into firmware/demo-audio (fails on clipping),
-#   5. render the OLED screens into seed3/tests/out (chunk 4).
+#   5. build the host DSP C library (firmware/hostdsp) with clang when
+#      available (strict -std=c++17, what Xcode uses), run its tests, and
+#      check render_graph reproduces demo-audio/wobbleverb.wav bit for bit.
 #   bash tools/test-host.sh
 # Set BTP_BUILD_DIR if the repo lives on a noexec mount (the sandbox does):
 #   BTP_BUILD_DIR=/tmp/btp-build bash tools/test-host.sh
@@ -39,6 +41,17 @@ ctest --test-dir "$B/esp32-tests" --output-on-failure
 echo "== demo audio render"
 mkdir -p "$FW/demo-audio"
 "$B/demo/render_demo" "$FW/demo-audio"
+
+echo "== host DSP library (firmware/hostdsp)"
+HOSTDSP_CC=()
+if command -v clang++ >/dev/null 2>&1; then
+  HOSTDSP_CC=(-DCMAKE_CXX_COMPILER=clang++ -DCMAKE_C_COMPILER=clang)
+fi
+cmake -S "$FW/hostdsp" -B "$B/hostdsp" -DCMAKE_BUILD_TYPE=Release "${HOSTDSP_CC[@]}" >/dev/null
+cmake --build "$B/hostdsp" -j"$JOBS" | grep -E "error|warning" || true
+ctest --test-dir "$B/hostdsp" --output-on-failure
+"$B/demo/render_graph" "$ROOT/protocol/examples/wobbleverb.json" "$FW/demo-audio/dry.wav" "$B/hostdsp/wobbleverb-via-lib.wav"
+cmp "$B/hostdsp/wobbleverb-via-lib.wav" "$FW/demo-audio/wobbleverb.wav" && echo "render_graph output is bit-identical to render_demo's wobbleverb.wav"
 
 if [ -x "$B/demo/render_screens" ]; then
   echo "== OLED screen render"

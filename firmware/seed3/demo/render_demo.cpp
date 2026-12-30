@@ -142,6 +142,10 @@ std::vector<float> SynthDry(Rng& rng)
     if(peak > 0.f)
         for(auto& s : buf)
             s *= target / peak;
+    // Quantize to 16 bits here, so the effects process exactly what dry.wav
+    // holds: render_graph reading dry.wav must produce bit-identical output.
+    for(auto& s : buf)
+        s = std::lrint(std::max(-1.f, std::min(1.f, s)) * 32767.f) / 32767.f;
     return buf;
 }
 

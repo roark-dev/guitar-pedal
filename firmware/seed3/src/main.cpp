@@ -5,7 +5,7 @@
 #include "daisy_seed.h"
 #include "dev/oled_ssd130x.h"
 #include "util/CpuLoadMeter.h"
-#include "daisysp-lgpl.h"
+#include "Effects/reverbsc.h"
 #include <cmath>
 #include "effect_bank.h"
 #include "pedal.h"

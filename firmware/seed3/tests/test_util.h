@@ -6,7 +6,7 @@
 #include <functional>
 #include <vector>
 #include "graph.h"
-#include "daisysp-lgpl.h"
+#include "Effects/reverbsc.h"
 
 namespace btp
 {

@@ -52,6 +52,20 @@ void KnobMapper::ApplyKnob(int knob, GraphInstance* const* slots)
         slots[kn.map.slot]->SetParam(kn.map.param, kn.published * 0.001f);
 }
 
+void KnobMapper::SetValue(int knob, int wire, GraphInstance* const* slots)
+{
+    if(knob < 0 || knob >= kKnobCount)
+        return;
+    Knob& kn     = knobs_[knob];
+    wire         = wire < 0 ? 0 : (wire > 1000 ? 1000 : wire);
+    kn.published = wire;
+    kn.smooth    = wire * 0.001f;
+    kn.last_q    = wire;
+    kn.stable    = 0;
+    kn.primed    = true;
+    ApplyKnob(knob, slots);
+}
+
 void KnobMapper::Reapply(GraphInstance* const* slots)
 {
     for(int k = 0; k < kKnobCount; k++)

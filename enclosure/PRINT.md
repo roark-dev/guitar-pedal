@@ -1,6 +1,11 @@
 # Enclosure — print plan (PETG, Bambu Lab)
 
-Files: `exports/base.stl`, `exports/lid.stl`, `exports/gauge.stl` (plus `.step` of each, `pedal_assembly.step` for Fusion, and `pedal_prints_bambu-plate-1/2.3mf` which already carry the per-part walls/infill/layer settings for Bambu Studio).
+> **BEFORE SLICING — the 3MF files carry NO printer or filament preset.** They hold the geometry, orientation and per-object overrides only, so Bambu Studio applies whatever your wizard defaults are (Ben's Mac defaulted to A1 + PLA). In Bambu Studio: **Printer → Bambu Lab X1 Carbon, P1S or H2D (0.4 nozzle)** and **Filament → Generic PETG** (or the PETG you loaded), *then* slice. The Noisebridge fleet is H2D, 2× X1C, P1S, A1 Mini — there is no plain A1. Check the Objects list: base = 4 walls / 25 % / 0.2 mm, lid = 4 walls / 100 % zig-zag / 0.16 mm.
+
+
+Files: `exports/base.stl`, `exports/lid.stl`, `exports/gauge.stl` (plus `.step` of each, `pedal_assembly.step` for Fusion). Bambu Studio projects: `pedal_prints_bambu-plate-1.3mf` (base + lid), `-plate-2.3mf` (gauge), and single-part `lid_only_bambu.3mf` / `base_only_bambu.3mf` for printing the lid first. All carry the per-object walls/infill/layer-height overrides (as a full-height layer range plus object settings).
+
+Note on the 3MF internals (checked against the real file): `layer_config_ranges.xml` numbers objects 1,2 while `model_settings.config` and the 3D model use 2,3. That is the PrusaSlicer/Bambu convention this file follows — ranges are keyed by 1-based object index, settings by object id — and it matches the "Layers" item Ben saw under each object. One-glance check: the lid's Layers item must read 0.16 mm / 100 %, the base's 0.2 mm / 25 %; if they are swapped, tell me and I will change the exporter path.
 The same files are under **Build it** in the model page: https://claude.ai/artifact/3popbcx96Bp5JgBc7n8J2v
 
 ## Order of printing

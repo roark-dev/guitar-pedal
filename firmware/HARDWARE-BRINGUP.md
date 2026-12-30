@@ -7,6 +7,8 @@ Pin numbers refer to `hardware/PINMAP.md` v1.
 
 ## 0. Before anything is wired
 
+No compilers on the Mac? `firmware/prebuilt/FLASH-FROM-MAC.md` does steps 0.3–0.5 (and the ESP32-C3) from Chrome with the prebuilt images in that folder.
+
 | Step | Do | Expect | If not |
 |---|---|---|---|
 | 0.1 | Power the bare Seed3 from USB-C only. | Red power LED on. | Try another cable/port. Nothing else matters until this works. |

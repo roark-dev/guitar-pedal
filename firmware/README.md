@@ -105,7 +105,7 @@ timing, so follow the order:
    ```
    The pedal restarts into the new firmware by itself.
 
-No terminal? The [Daisy Web Programmer](https://electro-smith.github.io/Programmer/)
+No toolchain? `prebuilt/` holds the built images plus `FLASH-FROM-MAC.md` (Chrome-only flashing for both boards). No terminal? The [Daisy Web Programmer](https://electro-smith.github.io/Programmer/)
 (Chrome) can flash both the bootloader ("Flash Bootloader Image") and `btpedal.bin`
 ("Flash to Bootloader"); pick `seed3/build/btpedal.bin`.
 

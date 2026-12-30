@@ -110,6 +110,11 @@ guitar clip loops through the firmware's DSP and comes out of the Mac's speakers
 same card sits on the Effects list (ear button on each built-in) and behind **Hear it**
 in the composer.
 
+- **Dry / Effect** switches the local engine's bypass while it plays (the pedal's own
+  5 ms crossfade, no click). **Loop** repeats the clip with half a second of silence
+  between passes; **Play once** plays it once and lets the tail ring out; **A/B: dry,
+  then effect** plays the clip dry, 0.5 s of silence, then with the effect, and stops —
+  the composer's *Hear it* starts with that automatically.
 - **Live input**: pick *Live input* → macOS asks for microphone access (the app's
   sandbox has the audio-input entitlement; the prompt text is in `project.yml`). Choose
   your guitar interface as the default input in System Settings → Sound → Input first.

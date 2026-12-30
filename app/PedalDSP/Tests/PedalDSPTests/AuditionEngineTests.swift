@@ -205,7 +205,189 @@ final class AuditionEngineTests: XCTestCase {
         XCTAssertTrue(e.notice?.contains("GRAPH") ?? false, e.notice ?? "nil")
     }
 
+    // MARK: Dry / Effect, Loop / Play once / A/B (synthetic clip: 4800 frames + 24000 gap)
+
+    private let clipFrames = 4800
+    private let gapFrames = 24_000
+
+    func testDryEffectToggleKeepsPlayingAndIsClickFreeBypass() async {
+        let (e, backend, _) = make()
+        await e.play(reverb)
+        XCTAssertFalse(e.bypassed)
+        XCTAssertEqual(e.phase, .loop)
+        e.setDry(true)
+        XCTAssertTrue(e.bypassed)
+        XCTAssertEqual(e.state, .playing)
+        XCTAssertEqual(backend.startCount, 1, "toggling never restarts the hardware")
+        // After the pedal's 5 ms fade the output is the input again.
+        backend.pump(frames: 1024)
+        _ = e.tickAndPeaks()
+        backend.pump(frames: 1024)
+        let (pin, pout) = e.tickAndPeaks()
+        XCTAssertEqual(pin, pout, accuracy: 0.002)
+        e.setDry(false)
+        XCTAssertFalse(e.bypassed)
+        XCTAssertEqual(e.state, .playing)
+    }
+
+    func testLoopInsertsHalfASecondOfSilenceAtTheWrap() async {
+        let (e, backend, _) = make()
+        await e.play(delay)
+        XCTAssertEqual(e.clipGapSeconds, 0.5)
+        backend.pump(frames: clipFrames - 100)
+        e.tick()
+        XCTAssertEqual(e.clipPosition, Double(clipFrames - 100) / 48_000, accuracy: 1e-6)
+        XCTAssertGreaterThan(e.inputPeak, 0.4, "the clip itself is audible")
+        backend.pump(frames: 100)               // clip ends
+        e.tick()
+        backend.pump(frames: gapFrames - 200)   // inside the gap: silence goes into the engine
+        e.tick()
+        XCTAssertEqual(e.inputPeak, 0, accuracy: 1e-6)
+        XCTAssertEqual(e.clipPosition, Double(clipFrames) / 48_000, accuracy: 1e-6, "position parks at the clip end during the gap")
+        XCTAssertEqual(e.phase, .loop)
+        backend.pump(frames: 200 + 100)         // wraps, clip restarts
+        e.tick()
+        XCTAssertEqual(e.clipPosition, 100.0 / 48_000, accuracy: 1e-6)
+        XCTAssertGreaterThan(e.inputPeak, 0.4)
+        XCTAssertEqual(e.state, .playing)
+    }
+
+    func testPlayOnceStopsAfterClipAndTail() async {
+        let (e, backend, clock) = make()
+        e.tailSeconds = 2
+        await e.play(delay, program: .once)
+        XCTAssertEqual(e.clipMode, .once)
+        XCTAssertEqual(e.program, .once)
+        XCTAssertEqual(e.phase, .single)
+        backend.pump(frames: clipFrames + 100)  // just into the gap
+        e.tick()
+        XCTAssertEqual(e.phase, .tail)
+        XCTAssertEqual(e.state, .playing, "the effect's tail still rings")
+        backend.pump(frames: gapFrames)         // would have wrapped in Loop mode…
+        e.tick()
+        XCTAssertEqual(e.clipPosition, Double(clipFrames) / 48_000, accuracy: 1e-6, "…but the input is silence now, nothing restarts")
+        clock.advance(by: 1.9)
+        e.tick()
+        XCTAssertEqual(e.state, .playing)
+        clock.advance(by: 0.2)
+        e.tick()
+        XCTAssertEqual(e.state, .idle)
+        XCTAssertEqual(e.phase, .none)
+        XCTAssertNil(e.notice)
+        XCTAssertEqual(backend.stopCount, 1)
+        // Play again (default program = the chosen clip mode) restarts from the beginning.
+        await e.play(delay)
+        XCTAssertEqual(e.program, .once)
+        XCTAssertEqual(e.phase, .single)
+        XCTAssertEqual(e.clipPosition, 0)
+    }
+
+    func testABPlaysDryThenSilenceThenEffectThenStops() async {
+        let (e, backend, clock) = make()
+        await e.playAB(delay)
+        XCTAssertEqual(e.program, .abDryThenEffect)
+        XCTAssertEqual(e.phase, .dryPass)
+        XCTAssertTrue(e.bypassed, "pass 1 is dry")
+        XCTAssertEqual(e.clipMode, .loop, "A/B is one-shot; the Play button keeps its mode")
+        backend.pump(frames: clipFrames + 50)   // dry pass done, 50 frames into the gap
+        e.tick()
+        XCTAssertEqual(e.phase, .effectPass)
+        XCTAssertFalse(e.bypassed, "the crossfade to the effect happens in the silence")
+        XCTAssertEqual(e.state, .playing)
+        backend.pump(frames: gapFrames)         // through the gap and 50 frames into pass 2
+        e.tick()
+        XCTAssertEqual(e.clipPosition, 50.0 / 48_000, accuracy: 1e-6)
+        XCTAssertEqual(e.phase, .effectPass)
+        backend.pump(frames: clipFrames)        // pass 2 done → tail
+        e.tick()
+        XCTAssertEqual(e.phase, .tail)
+        XCTAssertFalse(e.bypassed, "ends on Effect")
+        clock.advance(by: e.tailSeconds + 0.1)
+        e.tick()
+        XCTAssertEqual(e.state, .idle)
+        XCTAssertEqual(e.program, .loop, "back to the Play button's mode")
+        XCTAssertEqual(e.phase, .none)
+        XCTAssertEqual(backend.startCount, 1)
+    }
+
+    func testSequencesRewindAndLoopSwitchesWithoutRestart() async {
+        let (e, backend, clock) = make()
+        await e.play(delay)                     // loop
+        backend.pump(frames: 2000)
+        await e.play(reverb)                    // loop → loop: no restart, no rewind
+        XCTAssertEqual(backend.startCount, 1)
+        e.tick()
+        XCTAssertEqual(e.clipPosition, 2000.0 / 48_000, accuracy: 1e-6)
+        await e.playAB(reverb)                  // needs the clip from the start → brief restart
+        XCTAssertEqual(backend.startCount, 2)
+        e.tick()
+        XCTAssertEqual(e.clipPosition, 0)
+        XCTAssertEqual(e.phase, .dryPass)
+        // A Loop play while A/B runs cancels the sequence and keeps playing.
+        backend.pump(frames: 100)
+        await e.play(delay)
+        XCTAssertEqual(e.program, .loop)
+        XCTAssertEqual(e.phase, .loop)
+        XCTAssertEqual(backend.startCount, 2, "loop never restarts")
+        XCTAssertEqual(e.state, .playing)
+        XCTAssertFalse(e.bypassed, "a cancelled A/B restores the Dry/Effect toggle (was Effect)")
+        // …and restores Dry when that was the setting before the A/B.
+        e.setDry(true)
+        await e.playAB(delay)
+        XCTAssertTrue(e.bypassed, "dry pass")
+        e.stop()
+        XCTAssertTrue(e.bypassed, "still Dry after cancelling")
+        // A completed A/B ends on Effect regardless of what was set before.
+        await e.playAB(delay)
+        backend.pump(frames: clipFrames + 50)
+        e.tick()
+        XCTAssertEqual(e.phase, .effectPass)
+        backend.pump(frames: gapFrames + clipFrames)
+        e.tick()
+        XCTAssertEqual(e.phase, .tail)
+        clock.advance(by: e.tailSeconds + 0.1)
+        e.tick()
+        XCTAssertEqual(e.state, .idle)
+        XCTAssertFalse(e.bypassed, "a finished A/B leaves the sound on Effect")
+    }
+
+    func testClipModeChangeAppliesAtTheNextBoundary() async {
+        let (e, backend, clock) = make()
+        await e.play(delay)
+        XCTAssertEqual(e.phase, .loop)
+        e.setClipMode(.once)                    // nothing interrupted…
+        XCTAssertEqual(e.state, .playing)
+        XCTAssertEqual(e.phase, .single)
+        backend.pump(frames: clipFrames + 10)   // …but this pass is the last one
+        e.tick()
+        XCTAssertEqual(e.phase, .tail)
+        clock.advance(by: e.tailSeconds + 0.1)
+        e.tick()
+        XCTAssertEqual(e.state, .idle)
+        e.setClipMode(.abDryThenEffect)         // not a clip mode; ignored
+        XCTAssertEqual(e.clipMode, .once)
+    }
+
+    func testLiveInputHasNoClipProgram() async {
+        let (e, _, _) = make(permission: true)
+        await e.play(delay, program: .once)
+        await e.setInput(.live)
+        XCTAssertEqual(e.phase, .none, "programs are for the demo clip")
+        e.setDry(true)
+        XCTAssertTrue(e.bypassed)
+        await e.setInput(.clip)
+        XCTAssertEqual(e.phase, .single, "back on the clip, the chosen mode resumes")
+    }
+
     private struct AVFailure: LocalizedError {
         var errorDescription: String? { "no device" }
+    }
+}
+
+private extension AuditionEngine {
+    /// Tick and return the (input, output) peaks since the previous tick.
+    func tickAndPeaks() -> (Float, Float) {
+        tick()
+        return (inputPeak, outputPeak)
     }
 }

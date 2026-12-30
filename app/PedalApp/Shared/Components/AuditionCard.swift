@@ -23,6 +23,7 @@ struct AuditionCard: View {
         VStack(alignment: .leading, spacing: 12) {
             header
             controls
+            soundAndClipControls
             if case .failed(let why) = engine.state, engine.target == target || engine.target == nil {
                 Label(why, systemImage: "exclamationmark.triangle.fill")
                     .font(Theme.captionFont).foregroundStyle(Theme.bad)
@@ -70,10 +71,65 @@ struct AuditionCard: View {
     }
 
     private var statusText: String {
-        if isThis { return engine.input == .clip ? "Playing · demo clip" : "Playing · live" }
+        if isThis {
+            let sound = engine.bypassed ? "Dry" : "Effect"
+            switch engine.phase {
+            case .dryPass: return "A/B · dry pass"
+            case .effectPass: return "A/B · effect pass"
+            case .tail: return "Tail…"
+            case .single: return "Once · \(sound)"
+            case .loop: return "Loop · \(sound)"
+            case .none: return engine.input == .live ? "Live · \(sound)" : "Playing · \(sound)"
+            }
+        }
         switch engine.state {
         case .starting where engine.target == nil || engine.target == target: return "Starting…"
         default: return "Stopped"
+        }
+    }
+
+    /// Dry / Effect (the local engine's bypass — click-free, keeps playing), Loop / Play once
+    /// for the clip, and the one-tap A/B.
+    private var soundAndClipControls: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                Picker("Sound", selection: Binding(
+                    get: { engine.bypassed },
+                    set: { engine.setDry($0) })) {
+                    Text("Dry").tag(true)
+                    Text("Effect").tag(false)
+                }
+                .pickerStyle(.segmented)
+                .frame(maxWidth: 170)
+                .disabled(engine.phase == .dryPass || engine.phase == .effectPass)
+                .accessibilityLabel("Dry or effect")
+                .accessibilityHint("Switches the local engine's bypass; playback continues")
+
+                if engine.input == .clip {
+                    Picker("Clip", selection: Binding(
+                        get: { engine.clipMode },
+                        set: { engine.setClipMode($0) })) {
+                        Text("Loop").tag(AuditionProgram.loop)
+                        Text("Play once").tag(AuditionProgram.once)
+                    }
+                    .pickerStyle(.segmented)
+                    .accessibilityLabel("Demo clip mode")
+                }
+            }
+            if engine.input == .clip {
+                Button {
+                    Task { await engine.playAB(target) }
+                } label: {
+                    Label(isThis && engine.program == .abDryThenEffect ? "A/B running — dry, then effect" : "A/B: dry, then effect",
+                          systemImage: "arrow.left.arrow.right")
+                        .font(Theme.bodyFont)
+                        .frame(maxWidth: .infinity, minHeight: 40)
+                }
+                .buttonStyle(.bordered)
+                .tint(Theme.accent)
+                .disabled(engine.state.isBusy)
+                .accessibilityHint("Plays the clip dry, half a second of silence, then with the effect, then stops")
+            }
         }
     }
 
@@ -207,18 +263,25 @@ struct LevelMeter: View {
     }
 }
 
-/// Presents one audition card on its own (from the composer's "Hear it").
+/// Presents one audition card on its own (from the composer's "Hear it"). Starts the
+/// A/B program by itself: dry pass, silence, effect pass — the quickest way to judge a
+/// proposal. Playback stops when the sheet is dismissed.
 struct AuditionSheet: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     let target: AuditionTarget
     var validatorCost: Int?
+    var autoPlayAB = true
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     Text(target.title).font(Theme.titleFont)
+                    if autoPlayAB {
+                        Text("Playing the demo clip dry first, then with the effect.")
+                            .font(Theme.captionFont).foregroundStyle(Theme.textDim)
+                    }
                     AuditionCard(target: target, validatorCost: validatorCost)
                 }
                 .padding(16)
@@ -232,6 +295,12 @@ struct AuditionSheet: View {
         }
         .environment(app)
         .preferredColorScheme(.dark)
+        .task {
+            if autoPlayAB { await app.audition.playAB(target) }
+        }
+        .onDisappear {
+            if app.audition.target == target { app.audition.stop() }
+        }
     }
 }
 

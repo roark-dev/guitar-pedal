@@ -3,16 +3,66 @@
 _Owner: iOS engineer agent. Updated at the end of every chunk; the coordinator builds and
 tests on Ben's Mac and returns exact failures._
 
-## ⚠️ Ben must run `xcodegen` once more: `cd app && make xcode`
+## No `xcodegen` run needed this round
 
-`PedalApp/project.yml` changed for ask B: new local package **PedalDSP** linked into both
-app targets, `NSMicrophoneUsageDescription` in both Info.plists, the macOS sandbox
-entitlement `com.apple.security.device.audio-input`, and the PedalDSP tests in both
-schemes' test actions. Synced folders pick up the new Swift files by themselves, but a
-new package / plist key / entitlement needs one regeneration. After that: `make test`
-(both packages), then BTPedal-macOS ⌘R.
+`project.yml` is unchanged since ask B (which needed the one regeneration; done — Ben's
+Team ID is pinned there). This round is Swift only: `make test`, then BTPedal-macOS ⌘R.
 
-## Latest round (2026-12-29): ask B — audition (hear effects in the app) — DONE, awaiting Mac build
+## Latest round (2026-12-30): audition follow-up — Dry/Effect, Play once, A/B, loop gap — DONE, awaiting Mac build
+
+No `project.yml` change, **no change to any C source** (neither the mirrored firmware
+files nor `CAuditionSupport`; `make check-dsp` still in sync). Swift only:
+
+- `PedalDSP/Sources/PedalDSP/AuditionEngine.swift`
+  - `setDry(_:)` = the local engine's bypass (`btp_engine_set_bypass`; the pedal's 5 ms
+    crossfade, playback continues). `bypassed` drives the card's **Dry / Effect** toggle
+    and the status label ("Loop · Dry", "Once · Effect", "Live · Dry").
+  - Programs: `AuditionProgram` **loop / once / abDryThenEffect**; `clipMode` (loop|once,
+    what Play does) and `program` / `phase` (loop, single, dryPass, effectPass, tail).
+    `play(_:program:)`, `playAB(_:)`, `setClipMode(_:)` (a running loop takes it at the
+    next pass boundary). `.once`: clip, then `tailSeconds` (2 s) of silence through the
+    effect so the tail rings, then stop. **A/B**: bypass on → dry pass → in the 0.5 s
+    silence the bypass crossfades off → effect pass → tail → stop, ending on Effect; a
+    cancelled A/B restores the Dry/Effect setting it found.
+  - **Loop gap**: the clip buffer handed to the C side is clip + 0.5 s of zeros
+    (`clipGapSeconds`), so every wrap has an audible phrase boundary and A/B's silence
+    comes for free; the effect's tail rings through it (desired).
+  - Sequencing is done from the 20 Hz `tick()` using the render-frame counter
+    (`cycleOrigin` / `passIndex`), so a pass boundary is never missed, and all switches
+    happen inside the silence where they are inaudible. Rewinding the clip (needed by
+    Play once / A/B) re-sets the clip buffer, which is only legal while nothing renders —
+    so those two restart the audio hardware briefly when something is already playing;
+    Loop ↔ Loop target switches and Dry/Effect never restart.
+- `PedalApp/Shared/Components/AuditionCard.swift`: second row **Dry | Effect** (disabled
+  while an A/B pass runs) and **Loop | Play once**; button **"A/B: dry, then effect"**;
+  status text per phase. `AuditionSheet` (composer "Hear it") auto-starts the A/B and
+  stops playback when dismissed.
+- Tests (`AuditionEngineTests`, fake backend + fake clock, +7): Dry toggle keeps playing
+  with no hardware restart and the output equals the input after the fade; the loop
+  inserts exactly 0.5 s of silence at the wrap; Play once → tail → stop by the clock and
+  restarts from the beginning; A/B dry → (silence, bypass off) → effect → tail → stop on
+  Effect; A/B rewinds (one restart) while Loop switches never restart, cancel restores
+  Dry/Effect, completion ends on Effect; clip-mode change applies at the next boundary;
+  live input has no clip program and the mode resumes on return to the clip.
+- README table row and SETUP-MAC §7 updated.
+- Mirror housekeeping: the firmware tree moved on since ask B (`btp_dsp.cpp` and
+  `pedal.h` now use `std::atomic` with release/acquire for `pending_swap` / `active` /
+  `on` / `bypass_` — the TSan finding below is addressed — and `dry.wav` changed in its
+  last few ms). The cpp copy was already current; `dry.wav` re-synced; `make check-dsp`
+  in sync. Re-verified here with the updated library: firmware `ctest` passes; my C
+  harness for the new behaviour (loop gap silent, wrap, dry peaks in == out, silence
+  freezes the position) passes; the TSan stress (40 loads while rendering) now reports
+  only the intended knob-float reads (`LfoProcess`/`ShaperProcess` vs `SetParam`).
+
+**Mac:** `make test` (PedalDSP tests), BTPedal-macOS ⌘R → Library → Wobble Verb → card:
+Play (Loop, hear the gap), Dry/Effect while playing, Play once, A/B; Composer → Hear it
+should start dry then effect by itself. First-compile risks: only new Swift in the two
+files above (`Picker` with `Bool` tags, `AuditionProgram` tags).
+
+## Previous round (2026-12-29): ask B — audition (hear effects in the app) — built clean on the Mac, works
+
+(Mac result: PedalDSP C++ + Swift compiled first try; Wobble Verb plays, knobs relabel
+Rate 0.8Hz / Depth 4.0ms / Mix 40% / knob 4 "—", cost 58 of 100 = app estimate 58.)
 
 **What exists now**
 
@@ -164,7 +214,7 @@ compiled and sanitizer-tested here. Next step: `make xcode`, `make test`, run.
 | 5 Custom effects: graph, validation, storage, upload, screens | written | `EffectGraph` (Codable, wire = compact sorted-key JSON of the full graph), `GraphValidator` in firmware order with firmware reason strings, `GraphLibrary` file-per-graph (+ iCloud folder), `SettingsStore`, UPLOAD/DATA/COMMIT with zlib CRC-32, Library + Graph detail. |
 | 3 BLETransport + Connect + TESTING-WITH-ESP32.md | written | CoreBluetooth transport (NUS, MTU 128 request, chunked writes, reassembly, RSSI, connect timeout) + scanner; `@preconcurrency import CoreBluetooth` after the 47 warnings. Doc written. |
 | 6 AI composer | written; A-round changes await Mac build | `ComposerBackend` protocol; **FoundationModels on-device backend preferred whenever available, regardless of transport**; Auto / On-device / Canned preference; availability reason never hidden (Settings + Compose header); dynamic schema from the catalogue, few-shot, validate + retry up to 2 more attempts with friendly notes; `FakeBackend` ("Canned answers (offline)") for fallback/tests; no cloud backend, no API key anywhere. Try on pedal (115) / Save / Keep on pedal; edits pass the current graph and show a parameter diff. 12 composer tests. |
-| B Audition (PedalDSP + AuditionEngine + cards) | written; awaiting Mac build | Firmware DSP engine in the app; see "Latest round". C side verified here under ASan/UBSan/TSan. |
+| B Audition (PedalDSP + AuditionEngine + cards) | built clean on the Mac, works; follow-up (Dry/Effect, Play once, A/B, loop gap) awaiting build | Firmware DSP engine in the app. C side verified here under ASan/UBSan/TSan. |
 | 4 Polish | written | Reconnect back-off policy (Settings), toasts for every session error with plain-language texts for all firmware `ERR` reasons, VoiceOver labels/values on every control and tile, original app icon (`tools/make_icon.py` → `PedalApp/Resources/Assets.xcassets`). |
 
 ## What was executed WHERE
@@ -191,8 +241,8 @@ were not found from Xcode (fixed: bundled copies + `#filePath` lookup).
 
 ```sh
 cd app
-make xcode                # REQUIRED once more after ask B (new package, plist keys, entitlement)
 make test                 # swift test --package-path PedalCore && swift test --package-path PedalDSP
+# (make xcode only after a project.yml change — none this round)
 # In Xcode: scheme BTPedal-macOS ⌘R → Library → Wobble Verb → Audition on this device → Play
 #           (demo clip through the firmware DSP); Live input asks for the microphone.
 #           scheme BTPedal-iOS, destination = iPhone, ⌘R

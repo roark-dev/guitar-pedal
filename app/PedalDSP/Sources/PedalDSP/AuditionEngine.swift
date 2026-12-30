@@ -52,6 +52,37 @@ public enum AuditionState: Equatable, Sendable {
     public var isBusy: Bool { self == .starting }
 }
 
+/// What Play does with the demo clip.
+public enum AuditionProgram: String, CaseIterable, Sendable {
+    /// Clip, 0.5 s of silence, clip, … (today's behaviour).
+    case loop
+    /// The clip once through the current Dry/Effect setting, then a short tail, then stop.
+    case once
+    /// Dry pass, 0.5 s silence, effect pass, tail, stop — the natural way to judge an effect.
+    case abDryThenEffect
+
+    public var title: String {
+        switch self {
+        case .loop: return "Loop"
+        case .once: return "Play once"
+        case .abDryThenEffect: return "A/B: dry, then effect"
+        }
+    }
+}
+
+/// Where a running program is.
+public enum AuditionPhase: Equatable, Sendable {
+    case none
+    /// Looping (no end).
+    case loop
+    /// Single pass of the clip.
+    case single
+    case dryPass
+    case effectPass
+    /// Clip finished; the effect's tail rings into silence before the stop.
+    case tail
+}
+
 /// Cost as the pedal's own parser computes it (`btp_engine_graph_cost`).
 public struct AuditionCost: Equatable, Sendable {
     public let cost: Int
@@ -139,7 +170,17 @@ public final class AuditionEngine {
     public private(set) var permission: AuditionPermission = .unknown
     public private(set) var knobs: [AuditionKnob]
     public private(set) var cost: AuditionCost?
+    /// Dry = the local engine's bypass (the pedal's own 5 ms crossfade, no click).
     public private(set) var bypassed = false
+    /// Loop or Play once — what the Play button does with the demo clip (A/B is one-shot).
+    public private(set) var clipMode: AuditionProgram = .loop
+    /// The program currently running (`clipMode`, or `.abDryThenEffect` after the A/B button).
+    public private(set) var program: AuditionProgram = .loop
+    public private(set) var phase: AuditionPhase = .none
+    /// Silence inserted after the clip on every pass (loop wrap and between A and B).
+    public let clipGapSeconds: TimeInterval = 0.5
+    /// How long the effect may ring after the last pass before the program stops.
+    public var tailSeconds: TimeInterval = 2
     public private(set) var inputPeak: Float = 0
     public private(set) var outputPeak: Float = 0
     public private(set) var clipPosition: TimeInterval = 0
@@ -161,6 +202,17 @@ public final class AuditionEngine {
     @ObservationIgnored private var dsp: DSPEngine?
     @ObservationIgnored private var aud: OpaquePointer?
     @ObservationIgnored private var clip: WAVFile?
+    /// Resampled clip followed by the gap, as handed to the C side; kept for rewinds.
+    @ObservationIgnored private var clipBuffer: [Float] = []
+    /// Frames of the clip proper (without the gap) at the engine rate.
+    @ObservationIgnored private var clipFrames = 0
+    /// Render-frame count at the start of the current clip cycle (so pass boundaries are
+    /// found from the frame counter, which never misses a wrap between two polls).
+    @ObservationIgnored private var cycleOrigin: Int64 = 0
+    @ObservationIgnored private var passIndex = 0
+    @ObservationIgnored private var tailEndsAt: TimeInterval?
+    /// Dry/Effect as it was before an A/B started (restored if the A/B is cancelled).
+    @ObservationIgnored private var bypassBeforeAB = false
     @ObservationIgnored private var knobPrimed = [Bool](repeating: false, count: DSPEngine.knobCount)
     @ObservationIgnored private var startedAt: TimeInterval = 0
     @ObservationIgnored private var lastLoadFrames: Int64 = 0
@@ -191,10 +243,30 @@ public final class AuditionEngine {
 
     /// Play (or switch to) a target. Loads into the local engine's slot A; starts the
     /// audio hardware when needed.
-    public func play(_ t: AuditionTarget) async {
+    ///
+    /// `program`: nil keeps `clipMode` (Loop / Play once); `.once` and `.abDryThenEffect`
+    /// always start the clip from its beginning, which means a brief restart of the audio
+    /// hardware when something is already playing (rewinding needs the render thread
+    /// stopped). Switching targets in Loop mode never restarts.
+    public func play(_ t: AuditionTarget, program requested: AuditionProgram? = nil) async {
         notice = nil
         generation += 1
         let gen = generation
+        let newProgram = requested ?? clipMode
+        if newProgram != .abDryThenEffect { clipMode = newProgram }
+        cancelSequence()
+        if state == .playing, newProgram != .loop, input == .clip {
+            // Rewind = re-set the clip buffer, only legal while nothing renders.
+            backend.stop()
+            rewindClip()
+            do {
+                guard let aud else { throw DSPError.engineUnavailable }
+                try backend.start(renderer: AuditionRenderer(state: aud, sampleRate: engineSampleRate), wantsInput: false)
+            } catch {
+                state = .failed(error.localizedDescription)
+                return
+            }
+        }
         if state != .playing {
             state = .starting
             do {
@@ -205,6 +277,7 @@ public final class AuditionEngine {
                     if !ok { input = .clip }
                 }
                 guard let aud else { throw DSPError.engineUnavailable }
+                rewindClip()
                 aud_set_input(aud, Int32(input == .live ? AUD_INPUT_LIVE : AUD_INPUT_CLIP))
                 try backend.start(renderer: AuditionRenderer(state: aud, sampleRate: engineSampleRate), wantsInput: input == .live)
             } catch {
@@ -216,7 +289,31 @@ public final class AuditionEngine {
             state = .playing
             startTicking()
         }
+        beginProgram(newProgram)
         await load(t)
+    }
+
+    /// One tap: dry pass, 0.5 s silence, effect pass, tail, stop.
+    public func playAB(_ t: AuditionTarget) async {
+        await play(t, program: .abDryThenEffect)
+    }
+
+    /// Loop or Play once for the next Play (and for a loop already running: takes effect
+    /// at the next pass boundary — nothing is interrupted).
+    public func setClipMode(_ mode: AuditionProgram) {
+        guard mode != .abDryThenEffect else { return }
+        clipMode = mode
+        if state == .playing, phase == .loop || phase == .single, program != .abDryThenEffect {
+            program = mode
+            phase = mode == .loop ? .loop : .single
+            markCycleFromCurrentPosition()   // the pass under way counts as pass 0
+        }
+    }
+
+    /// Dry (bypass the local engine) or Effect. Playback continues; the pedal's own
+    /// crossfade makes the switch click-free.
+    public func setDry(_ dry: Bool) {
+        setBypass(dry)
     }
 
     public func stop() {
@@ -225,6 +322,7 @@ public final class AuditionEngine {
         tickTask = nil
         backend.stop()
         if case .failed = state {} else { state = .idle }
+        cancelSequence()
         outputPeak = 0
         inputPeak = 0
     }
@@ -243,15 +341,20 @@ public final class AuditionEngine {
         }
         input = newInput
         guard let aud else { return }
+        cancelSequence()
         aud_set_input(aud, Int32(input == .live ? AUD_INPUT_LIVE : AUD_INPUT_CLIP))
         if state == .playing {
-            // Opening/closing the input device needs a restart of the hardware graph.
+            // Opening/closing the input device needs a restart of the hardware graph;
+            // while it is down, put the clip back to its start.
             backend.stop()
+            if input == .clip { rewindClip() }
             do {
                 try backend.start(renderer: AuditionRenderer(state: aud, sampleRate: engineSampleRate), wantsInput: input == .live)
             } catch {
                 state = .failed(error.localizedDescription)
+                return
             }
+            beginProgram(clipMode)
         }
     }
 
@@ -309,14 +412,106 @@ public final class AuditionEngine {
         inputPeak = aud_take_peak_in(aud)
         outputPeak = aud_take_peak_out(aud)
         underruns = Int(aud_ring_underruns(aud))
+        let pos = Int(aud_clip_position(aud))
         if let dsp, clipDuration > 0 {
-            clipPosition = Double(aud_clip_position(aud)) / dsp.sampleRate
+            clipPosition = Double(min(pos, clipFrames)) / dsp.sampleRate
         }
         elapsed = clock.now - startedAt
+        advanceSequence(clipPosition: pos)
         if elapsed >= maxPlaySeconds {
             stop()
             notice = "Audition stopped after \(Int(maxPlaySeconds / 60)) min to save the battery. Press Play to continue."
         }
+    }
+
+    // MARK: Programs (Loop / Play once / A/B)
+
+    private func beginProgram(_ p: AuditionProgram) {
+        program = p
+        tailEndsAt = nil
+        markCycleFromCurrentPosition()
+        guard input == .clip else {
+            phase = .none
+            return
+        }
+        switch p {
+        case .loop:
+            phase = .loop
+        case .once:
+            phase = .single
+        case .abDryThenEffect:
+            bypassBeforeAB = bypassed
+            setBypass(true)
+            phase = .dryPass
+        }
+    }
+
+    /// Wherever the clip is right now counts as pass 0 of the program.
+    private func markCycleFromCurrentPosition() {
+        passIndex = 0
+        if let aud {
+            cycleOrigin = aud_frames_rendered(aud) - Int64(aud_clip_position(aud))
+        }
+    }
+
+    /// Phase transitions happen while the clip's trailing silence plays, so a bypass
+    /// crossfade or an input switch there is inaudible; the 20 Hz poll is precise enough.
+    /// A pass has ended once the frame counter passed `cycle × buffer + clip` frames.
+    private func advanceSequence(clipPosition pos: Int) {
+        guard let aud, clipFrames > 0 else { return }
+        let bufferLen = Int64(clipBuffer.count)
+        let played = aud_frames_rendered(aud) - cycleOrigin
+        let passEnded = played >= Int64(passIndex) * bufferLen + Int64(clipFrames)
+        if passEnded, phase == .single || phase == .dryPass || phase == .effectPass {
+            passIndex += 1
+        }
+        switch phase {
+        case .single where passEnded:
+            beginTail(aud)
+        case .dryPass where passEnded:
+            setBypass(false)          // crossfades to the effect during the silence
+            phase = .effectPass       // the wrap starts the second pass by itself
+        case .effectPass where passEnded:
+            beginTail(aud)
+        case .tail:
+            if let end = tailEndsAt, clock.now >= end {
+                // Finished normally: an A/B ends on Effect (that is what was being judged).
+                program = clipMode
+                phase = .none
+                tailEndsAt = nil
+                stop()
+            }
+        default:
+            break
+        }
+    }
+
+    private func beginTail(_ aud: OpaquePointer) {
+        aud_set_input(aud, Int32(AUD_INPUT_SILENCE))   // no third pass; the effect rings out
+        tailEndsAt = clock.now + tailSeconds
+        phase = .tail
+    }
+
+    /// Back to "nothing scheduled". A cancelled A/B puts Dry/Effect back the way it was.
+    private func cancelSequence() {
+        tailEndsAt = nil
+        phase = .none
+        if program == .abDryThenEffect {
+            program = clipMode
+            setBypass(bypassBeforeAB)
+        }
+        if let aud, state == .playing || state == .starting {
+            aud_set_input(aud, Int32(input == .live ? AUD_INPUT_LIVE : AUD_INPUT_CLIP))
+        }
+    }
+
+    /// Start the clip from its first sample. Only while the render thread is stopped.
+    private func rewindClip() {
+        guard let aud, !clipBuffer.isEmpty else { return }
+        clipBuffer.withUnsafeBufferPointer { aud_set_clip(aud, $0.baseAddress, Int32($0.count)) }
+        cycleOrigin = aud_frames_rendered(aud)
+        passIndex = 0
+        clipPosition = 0
     }
 
     // MARK: Internals
@@ -339,8 +534,12 @@ public final class AuditionEngine {
         engine.setBypass(bypassed)
         if clip == nil { clip = try? clipLoader() }
         if let c = clip?.resampled(to: rate) {
-            c.samples.withUnsafeBufferPointer { aud_set_clip(state, $0.baseAddress, Int32($0.count)) }
+            // Clip + 0.5 s of silence: audible phrase boundaries on the loop wrap, and the
+            // slot where A/B switches from dry to effect.
+            clipFrames = c.samples.count
+            clipBuffer = c.samples + [Float](repeating: 0, count: Int(clipGapSeconds * rate))
             clipDuration = c.duration
+            clipBuffer.withUnsafeBufferPointer { aud_set_clip(state, $0.baseAddress, Int32($0.count)) }
         }
         lastLoadFrames = 0
         // Knobs were never set on a fresh engine; keep the user's positions for the primed ones.

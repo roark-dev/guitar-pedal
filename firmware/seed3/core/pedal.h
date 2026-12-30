@@ -6,8 +6,15 @@
 // calls ProcessAudio(). Replies and events go to a LineSink (the UART).
 //
 // Threads: everything except ProcessAudio() runs on the main loop. Hand-over
-// to the audio thread is one pointer swap per slot, flagged with
-// `pending_swap`, and the audio thread fades through dry around it.
+// to the audio thread is one index swap per slot, published with a
+// release-store on `pending_swap` and consumed with an acquire-load, and the
+// audio thread fades through dry around it. The same code runs under a real
+// second thread in the host library (Apple Silicon), so the handshake uses
+// std::atomic rather than relying on the M7's single core; on the M7 these
+// compile to plain loads/stores plus a barrier. Parameter values themselves
+// are single word-sized floats written by the control side and read per
+// block by the audio side (relaxed by design, see graph.h).
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include "effect_bank.h"
@@ -68,7 +75,10 @@ class Pedal
     void SetExpression(int wire_value) { exp_ = wire_value; }
     // Host library support: a slot switch is normally completed by the audio
     // thread; when no audio thread is running, the control thread can do it.
-    bool HasPendingSwap() const { return slots_[0].pending_swap || slots_[1].pending_swap; }
+    bool HasPendingSwap() const
+    {
+        return slots_[0].pending_swap.load(std::memory_order_acquire) || slots_[1].pending_swap.load(std::memory_order_acquire);
+    }
     void FlushPendingSwaps();
 
     // Footswitch gestures (the switch layer debounces and detects holds).
@@ -91,7 +101,7 @@ class Pedal
     // ---- state for the UI / LEDs -------------------------------------
     SwMode      Mode() const { return mode_; }
     bool        Bypassed() const { return bypass_; }
-    bool        SlotOn(int s) const { return slots_[s].on; }
+    bool        SlotOn(int s) const { return slots_[s].on.load(std::memory_order_relaxed); }
     int         SlotFx(int s) const { return slots_[s].fx_id; }
     const char* SlotName(int s) const { return Ctl(s)->Desc().name; }
     float       TempoMs() const { return tempo_ms_; }
@@ -101,8 +111,8 @@ class Pedal
     bool        LedLeft() const;
     bool        LedRight(uint32_t now_ms) const;
     // Control-plane view of a slot's graph (the one knobs write to).
-    GraphInstance*       Ctl(int s) { return slots_[s].pending_swap ? &slots_[s].inst[1 - slots_[s].active] : &slots_[s].inst[slots_[s].active]; }
-    const GraphInstance* Ctl(int s) const { return slots_[s].pending_swap ? &slots_[s].inst[1 - slots_[s].active] : &slots_[s].inst[slots_[s].active]; }
+    GraphInstance*       Ctl(int s) { return &slots_[s].inst[CtlSide(slots_[s])]; }
+    const GraphInstance* Ctl(int s) const { return &slots_[s].inst[CtlSide(slots_[s])]; }
     KnobMapper&          Knobs() { return knobs_; }
     const KnobMapper&    Knobs() const { return knobs_; }
     int                  Expression() const { return exp_; }
@@ -120,10 +130,10 @@ class Pedal
   private:
     struct Slot
     {
-        GraphInstance   inst[2];
-        volatile int    active;
-        volatile bool   pending_swap;
-        volatile bool   on;
+        GraphInstance     inst[2];
+        std::atomic<int>  active;       // written by the audio thread (or FlushPendingSwaps when no audio runs)
+        std::atomic<bool> pending_swap; // control: store(release); audio: load(acquire)
+        std::atomic<bool> on;
         int             fx_id;
         int             pending_fx_id;
         float           gain;   // audio thread: wet amount, ramped
@@ -156,6 +166,13 @@ class Pedal
     void CmdGraphQuery(int id);
     void FormatMap(int knob, char* out, size_t n) const;
 
+    // Which side the control plane writes to: staging while a swap is pending.
+    static int CtlSide(const Slot& s)
+    {
+        const int a = s.active.load(std::memory_order_acquire);
+        return s.pending_swap.load(std::memory_order_acquire) ? 1 - a : a;
+    }
+
     // pedal.cpp
     bool LoadSlot(int slot, int fx_id, bool emit);
     void ApplyDefaultMap(bool emit);
@@ -175,7 +192,7 @@ class Pedal
     TapTempo    tap_;
     Upload      upload_{};
     SwMode      mode_     = SwMode::BypassTap;
-    bool        bypass_   = false;
+    std::atomic<bool> bypass_{false}; // read once per block by the audio thread
     float       bypass_gain_ = 0.f; // audio thread: 1 = dry
     float       tempo_ms_ = 0.f;
     bool        link_     = false;

@@ -86,7 +86,11 @@ struct btp_engine
     btp::Pedal         pedal;
     float              sample_rate;
     int                max_block;
-    std::atomic<bool>  in_process{false};
+    // Lock-free guard between process() and a control-thread swap flush:
+    // 0 = free, 1 = process() inside, 2 = control thread flushing. process()
+    // only ever try-acquires; if it loses (a flush is in progress, which only
+    // happens when no audio has run for 200 ms) it passes one block through dry.
+    std::atomic<int>       guard{0};
     std::atomic<long long> last_process_ns{0};
 
     btp_engine() : pedal(bank, sink) {}
@@ -114,13 +118,18 @@ struct btp_engine
                 std::this_thread::sleep_for(std::chrono::milliseconds(1));
             return !pedal.HasPendingSwap();
         }
-        // No audio thread: swap on this thread, but never while a late
-        // process() call is inside the engine.
-        for(int i = 0; i < 50 && in_process.load(); i++)
-            std::this_thread::sleep_for(std::chrono::milliseconds(1));
-        if(in_process.load())
-            return false;
+        // No audio thread: swap on this thread, mutually excluded from a late
+        // process() call by the guard.
+        return FlushNow();
+    }
+
+    bool FlushNow()
+    {
+        int expected = 0;
+        if(!guard.compare_exchange_strong(expected, 2, std::memory_order_acq_rel))
+            return false; // process() is inside right now; it will do the swap
         pedal.FlushPendingSwaps();
+        guard.store(0, std::memory_order_release);
         return true;
     }
 
@@ -132,12 +141,7 @@ struct btp_engine
     void FinishLoad()
     {
         if(!AudioLive())
-        {
-            for(int i = 0; i < 50 && in_process.load(); i++)
-                std::this_thread::sleep_for(std::chrono::milliseconds(1));
-            if(!in_process.load())
-                pedal.FlushPendingSwaps();
-        }
+            FlushNow();
     }
 };
 
@@ -367,14 +371,22 @@ void btp_engine_process(btp_engine* e, const float* in, float* out, int frames)
 {
     if(!e || !in || !out || frames <= 0)
         return;
-    e->in_process.store(true);
+    int expected = 0;
+    if(!e->guard.compare_exchange_strong(expected, 1, std::memory_order_acq_rel))
+    {
+        // A control-thread flush is in progress (only when audio looked idle):
+        // never block the render thread, pass this block through dry.
+        std::memcpy(out, in, sizeof(float) * static_cast<size_t>(frames));
+        e->last_process_ns.store(btp_engine::NowNs());
+        return;
+    }
     for(int off = 0; off < frames; off += static_cast<int>(btp::kBlock))
     {
         const int n = frames - off < static_cast<int>(btp::kBlock) ? frames - off : static_cast<int>(btp::kBlock);
         e->pedal.ProcessAudio(in + off, out + off, static_cast<size_t>(n));
     }
     e->last_process_ns.store(btp_engine::NowNs());
-    e->in_process.store(false);
+    e->guard.store(0, std::memory_order_release);
 }
 
 } // extern "C"

@@ -10,6 +10,8 @@
 #include <fstream>
 #include <sstream>
 #include <string>
+#include <thread>
+#include <atomic>
 #include <vector>
 
 extern "C" int btp_c_header_check(void);
@@ -181,5 +183,45 @@ TEST_CASE("bit-exact with a bare GraphInstance when processed in 48-sample multi
         if(a[i] != b[i])
             mismatches++;
     CHECK(mismatches == 0);
+    btp_engine_destroy(e);
+}
+
+TEST_CASE("concurrent loads while a render thread runs: no crash, no NaN, fades through dry")
+{
+    std::string json = Load("protocol/examples/wobbleverb.json");
+    btp_engine* e    = btp_engine_create(48000.f, 256);
+    REQUIRE(e);
+    std::atomic<bool>  stop{false};
+    std::atomic<int>   bad{0};
+    std::vector<float> in = Sine(0.05f, 220.f, 0.5f);
+    std::thread render([&] {
+        std::vector<float> out(256);
+        while(!stop.load())
+        {
+            btp_engine_process(e, in.data(), out.data(), 256);
+            for(float v : out)
+                if(!std::isfinite(v) || std::fabs(v) > 2.f)
+                    bad++;
+        }
+    });
+    char err[64];
+    int  busy = 0, ok = 0;
+    for(int i = 0; i < 40; i++)
+    {
+        const int r = (i & 1) ? btp_engine_load_graph(e, 0, json.c_str(), json.size(), err, sizeof err)
+                              : btp_engine_load_builtin(e, 0, (i / 2) % 6);
+        if(r == BTP_OK)
+            ok++;
+        else if(r == BTP_ERR_BUSY)
+            busy++;
+        else
+            FAIL("unexpected load result " << r);
+        std::this_thread::sleep_for(std::chrono::milliseconds(3));
+    }
+    stop.store(true);
+    render.join();
+    CHECK(bad.load() == 0);
+    CHECK(ok > 0);
+    MESSAGE("loads ok " << ok << ", busy " << busy);
     btp_engine_destroy(e);
 }

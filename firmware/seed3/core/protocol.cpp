@@ -234,7 +234,7 @@ void Pedal::HandleLine(const char* line, size_t len)
             return Error("NOFX", "no-such-effect");
         if(upload_.active && upload_.id == fx)
             return Error("BUSY", "upload-in-progress");
-        if(slots_[slot].pending_swap)
+        if(slots_[slot].pending_swap.load(std::memory_order_acquire))
             return Error("BUSY", "slot-switching");
         Reply("OK FX %d %d", slot, fx);
         LoadSlot(slot, fx, true);
@@ -442,8 +442,8 @@ void Pedal::CmdState()
         std::strncat(maps, " ", sizeof maps - std::strlen(maps) - 1);
         std::strncat(maps, m, sizeof maps - std::strlen(maps) - 1);
     }
-    Reply("ST %d %d %d %d %d %s %d%s", slots_[0].fx_id, slots_[0].on ? 1 : 0, slots_[1].fx_id,
-          slots_[1].on ? 1 : 0, bypass_ ? 1 : 0, SwModeName(mode_), static_cast<int>(tempo_ms_ + 0.5f), maps);
+    Reply("ST %d %d %d %d %d %s %d%s", slots_[0].fx_id, SlotOn(0) ? 1 : 0, slots_[1].fx_id, SlotOn(1) ? 1 : 0,
+          bypass_ ? 1 : 0, SwModeName(mode_), static_cast<int>(tempo_ms_ + 0.5f), maps);
 }
 
 void Pedal::CmdKnobs()

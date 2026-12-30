@@ -44,9 +44,9 @@ Pedal::Pedal(EffectBank& bank, LineSink& sink) : bank_(bank), sink_(sink)
     std::memset(&upload_, 0, sizeof upload_);
     for(Slot& s : slots_)
     {
-        s.active        = 0;
-        s.pending_swap  = false;
-        s.on            = true;
+        s.active.store(0);
+        s.pending_swap.store(false);
+        s.on.store(true);
         s.fx_id         = 0;
         s.pending_fx_id = 0;
         s.gain          = 0.f;
@@ -63,10 +63,10 @@ void Pedal::Init(const EnginePools pools[kNumSlots][2], float sample_rate, const
             slots_[s].inst[side].BindPools(pools[s][side]);
             slots_[s].inst[side].CompileEmpty(sr_);
         }
-        slots_[s].active       = 0;
-        slots_[s].pending_swap = false;
-        slots_[s].on           = restore.on[s] != 0;
-        slots_[s].gain         = slots_[s].on ? 1.f : 0.f;
+        slots_[s].active.store(0);
+        slots_[s].pending_swap.store(false);
+        slots_[s].on.store(restore.on[s] != 0);
+        slots_[s].gain = restore.on[s] != 0 ? 1.f : 0.f;
         // Compile straight into the active side: no audio is running yet.
         const GraphDesc* d = bank_.Desc(restore.fx[s]);
         if(restore.fx[s] != 0 && d && slots_[s].inst[0].Compile(*d, sr_))
@@ -75,8 +75,8 @@ void Pedal::Init(const EnginePools pools[kNumSlots][2], float sample_rate, const
             slots_[s].fx_id = 0;
     }
     mode_   = restore.swmode == static_cast<uint8_t>(SwMode::AB) ? SwMode::AB : SwMode::BypassTap;
-    bypass_ = mode_ == SwMode::BypassTap && restore.bypass != 0;
-    bypass_gain_ = bypass_ ? 1.f : 0.f;
+    bypass_.store(mode_ == SwMode::BypassTap && restore.bypass != 0);
+    bypass_gain_ = bypass_.load() ? 1.f : 0.f;
     tempo_ms_ = restore.tempo_ms;
     tap_.Set(tempo_ms_);
     // Restore the persisted map, but only entries that still make sense.
@@ -98,7 +98,7 @@ void Pedal::Init(const EnginePools pools[kNumSlots][2], float sample_rate, const
 bool Pedal::SlotRuns(int fx_id) const
 {
     for(const Slot& s : slots_)
-        if(s.fx_id == fx_id || (s.pending_swap && s.pending_fx_id == fx_id))
+        if(s.fx_id == fx_id || (s.pending_swap.load(std::memory_order_acquire) && s.pending_fx_id == fx_id))
             return true;
     return false;
 }
@@ -106,9 +106,9 @@ bool Pedal::SlotRuns(int fx_id) const
 bool Pedal::LoadSlot(int slot, int fx_id, bool emit)
 {
     Slot& s = slots_[slot];
-    if(s.pending_swap)
+    if(s.pending_swap.load(std::memory_order_acquire))
         return false;
-    GraphInstance& staging = s.inst[1 - s.active];
+    GraphInstance& staging = s.inst[1 - s.active.load(std::memory_order_acquire)];
     if(fx_id == 0)
         staging.CompileEmpty(sr_);
     else
@@ -119,10 +119,9 @@ bool Pedal::LoadSlot(int slot, int fx_id, bool emit)
     }
     s.pending_fx_id = fx_id;
     s.fx_id         = fx_id; // control-plane view switches immediately
-    // The audio interrupt runs on the same core: a compiler barrier is enough
-    // to make sure the compiled graph is complete before the flag is seen.
-    std::atomic_signal_fence(std::memory_order_release);
-    s.pending_swap = true; // audio thread fades out, swaps, fades in
+    // Release: the compiled graph is complete before the flag becomes visible,
+    // on the M7 (interrupt on the same core) and on a real second thread.
+    s.pending_swap.store(true, std::memory_order_release); // audio fades out, swaps, fades in
     Touch();
     if(emit)
         Event("EV FX %d %d", slot, fx_id);
@@ -147,9 +146,9 @@ void Pedal::ApplyDefaultMap(bool emit)
 
 void Pedal::SetSlotOn(int slot, bool on, bool emit)
 {
-    if(slots_[slot].on == on)
+    if(slots_[slot].on.load(std::memory_order_relaxed) == on)
         return;
-    slots_[slot].on = on;
+    slots_[slot].on.store(on, std::memory_order_relaxed);
     Touch();
     if(emit)
         Event("EV ON %d %d", slot, on ? 1 : 0);
@@ -157,9 +156,9 @@ void Pedal::SetSlotOn(int slot, bool on, bool emit)
 
 void Pedal::SetBypass(bool on, bool emit)
 {
-    if(bypass_ == on)
+    if(bypass_.load() == on)
         return;
-    bypass_ = on;
+    bypass_.store(on);
     Touch();
     if(emit)
         Event("EV BYP %d", on ? 1 : 0);
@@ -202,7 +201,7 @@ void Pedal::FootLeft(uint32_t now_ms)
     if(mode_ == SwMode::BypassTap)
         SetBypass(!bypass_, true);
     else
-        SetSlotOn(0, !slots_[0].on, true);
+        SetSlotOn(0, !SlotOn(0), true);
 }
 void Pedal::FootLeftHold(uint32_t now_ms)
 {
@@ -215,13 +214,13 @@ void Pedal::FootRight(uint32_t now_ms)
     if(mode_ == SwMode::BypassTap)
         Tap(now_ms);
     else
-        SetSlotOn(1, !slots_[1].on, true);
+        SetSlotOn(1, !SlotOn(1), true);
 }
 void Pedal::FootRightHold(uint32_t now_ms)
 {
     now_ms_ = now_ms;
     if(mode_ == SwMode::BypassTap)
-        SetSlotOn(1, !slots_[1].on, true);
+        SetSlotOn(1, !SlotOn(1), true);
 }
 void Pedal::Tap(uint32_t now_ms)
 {
@@ -238,7 +237,7 @@ bool Pedal::SelectEffect(int slot, int fx_id)
 void Pedal::ToggleSlot(int slot)
 {
     if(slot >= 0 && slot < kNumSlots)
-        SetSlotOn(slot, !slots_[slot].on, true);
+        SetSlotOn(slot, !SlotOn(slot), true);
 }
 void Pedal::ToggleBypass()
 {
@@ -248,12 +247,12 @@ void Pedal::ToggleBypass()
 
 bool Pedal::LedLeft() const
 {
-    return mode_ == SwMode::BypassTap ? !bypass_ : slots_[0].on;
+    return mode_ == SwMode::BypassTap ? !bypass_ : SlotOn(0);
 }
 bool Pedal::LedRight(uint32_t now_ms) const
 {
     if(mode_ == SwMode::AB)
-        return slots_[1].on;
+        return SlotOn(1);
     if(tempo_ms_ <= 0.f)
         return false;
     // Blink at tempo: on for the first 15 % of each period (min 40 ms).
@@ -287,11 +286,11 @@ void Pedal::SetKnobValue(int knob, int wire)
 void Pedal::FlushPendingSwaps()
 {
     for(Slot& s : slots_)
-        if(s.pending_swap)
+        if(s.pending_swap.load(std::memory_order_acquire))
         {
-            s.active       = 1 - s.active;
-            s.pending_swap = false;
-            s.gain         = s.on ? 1.f : 0.f;
+            s.active.store(1 - s.active.load(std::memory_order_relaxed), std::memory_order_release);
+            s.pending_swap.store(false, std::memory_order_release);
+            s.gain = s.on.load(std::memory_order_relaxed) ? 1.f : 0.f;
         }
 }
 
@@ -327,7 +326,7 @@ PedalSettings Pedal::Settings() const
     for(int i = 0; i < kNumSlots; i++)
     {
         s.fx[i] = static_cast<uint8_t>(slots_[i].fx_id);
-        s.on[i] = slots_[i].on ? 1 : 0;
+        s.on[i] = SlotOn(i) ? 1 : 0;
     }
     s.bypass   = bypass_ ? 1 : 0;
     s.swmode   = static_cast<uint8_t>(mode_);
@@ -351,18 +350,18 @@ bool Pedal::PollSave(uint32_t now_ms, PedalSettings* out)
 void Pedal::ProcessSlot(Slot& s, const float* in, float* out, size_t n)
 {
     // Target wet amount: 0 while a swap is pending (fade through dry), else on/off.
-    float target = s.on ? 1.f : 0.f;
-    if(s.pending_swap)
+    float target = s.on.load(std::memory_order_relaxed) ? 1.f : 0.f;
+    if(s.pending_swap.load(std::memory_order_acquire)) // acquire: see the compiled staging graph
     {
         if(s.gain <= 0.f)
         {
-            s.active       = 1 - s.active;
-            s.pending_swap = false;
+            s.active.store(1 - s.active.load(std::memory_order_relaxed), std::memory_order_release);
+            s.pending_swap.store(false, std::memory_order_release); // control side may reuse the old side
         }
         else
             target = 0.f;
     }
-    GraphInstance& g = s.inst[s.active];
+    GraphInstance& g = s.inst[s.active.load(std::memory_order_relaxed)];
     g.Process(in, s.wet, n);
     const float step = 1.f / static_cast<float>(kFadeSamples);
     float       gain = s.gain;
@@ -393,7 +392,7 @@ void Pedal::ProcessAudio(const float* in, float* out, size_t n)
     ProcessSlot(slots_[0], in, chain_, n);
     ProcessSlot(slots_[1], chain_, out, n);
     // Global bypass: ramp between the chain output and dry.
-    const float target = bypass_ ? 1.f : 0.f;
+    const float target = bypass_.load(std::memory_order_relaxed) ? 1.f : 0.f;
     const float step   = 1.f / static_cast<float>(kFadeSamples);
     float       g      = bypass_gain_;
     if(g == target && g == 0.f)

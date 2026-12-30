@@ -9,7 +9,7 @@ first two commands.
 ```sh
 brew install xcodegen          # once; generates the .xcodeproj from PedalApp/project.yml
 cd <repo>/app
-make test                      # swift test --package-path PedalCore  (≈75 tests, no UI)
+make test                      # swift test for PedalCore (~100 tests) and PedalDSP (~20)
 make xcode                     # xcodegen generate && open PedalApp/BTPedal.xcodeproj
 ```
 
@@ -103,7 +103,26 @@ If `FoundationModelsBackend.swift` fails to compile with your SDK, add `BTPEDAL_
 `swift test --package-path PedalCore -Xswiftc -DBTPEDAL_NO_FM`; Settings then says
 "not in this build".
 
-## 7. Troubleshooting
+## 7. Hear effects on the Mac (Audition)
+
+No pedal needed. Library → an effect → **Audition on this device** → **Play**: the demo
+guitar clip loops through the firmware's DSP and comes out of the Mac's speakers. The
+same card sits on the Effects list (ear button on each built-in) and behind **Hear it**
+in the composer.
+
+- **Live input**: pick *Live input* → macOS asks for microphone access (the app's
+  sandbox has the audio-input entitlement; the prompt text is in `project.yml`). Choose
+  your guitar interface as the default input in System Settings → Sound → Input first.
+  If you declined once: System Settings → Privacy & Security → Microphone → BTPedal.
+- **Latency** is the device's I/O buffer (~5–10 ms on the Mac); the engine runs at the
+  output device's sample rate and resamples the input if the interface runs at another.
+- **Knobs** on the card drive only the local engine (label says so). The pedal's own
+  knobs are never set by the app — Ben's rule.
+- The engine's *cost / budget* line comes from the firmware's own parser
+  (`btp_engine_graph_cost`); the app's validator estimate is shown next to it and should
+  match — if not, that is a bug worth reporting.
+
+## 8. Troubleshooting
 
 | Symptom | Fix |
 |---|---|
@@ -113,4 +132,6 @@ If `FoundationModelsBackend.swift` fails to compile with your SDK, add `BTPEDAL_
 | Connected but "Bridge only" banner | ESP32 answers, Seed3 does not: UART wiring/baud; see TESTING-WITH-ESP32.md |
 | "Pedal firmware x.y.z speaks a different protocol" | the Seed3 reports a protocol major the app does not know (app: 1.x); the app disconnects on purpose — update whichever side is behind |
 | Compose shows "Canned answers — …" | Settings → AI composer tells you why; usually Apple Intelligence is off or still downloading (§6) |
+| Audition: Play does nothing / "no device" | pick an output device in System Settings → Sound; the engine restarts itself when the device changes |
+| Audition: live input silent | microphone permission (§7) and the right default input device; the input meter on the card should move |
 | Tests skipped "no vectors" | they should not: copies ship in the test bundle; run `make sync-protocol` if you moved `protocol/` |

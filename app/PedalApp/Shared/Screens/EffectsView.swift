@@ -1,4 +1,5 @@
 import PedalCore
+import PedalDSP
 import SwiftUI
 
 /// Pick a slot (A/B), then an effect for it. `None` empties the slot. Custom (uploaded)
@@ -9,6 +10,8 @@ struct EffectsView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var slot: PedalCore.Slot
     @State private var pendingID: Int?
+    /// Built-in whose "Audition on this device" card is open inline.
+    @State private var auditioningID: Int?
     private let asSheet: Bool
 
     init(initialSlot: PedalCore.Slot = .a, asSheet: Bool = false) {
@@ -32,6 +35,11 @@ struct EffectsView: View {
                 Section {
                     ForEach(model.selectableEffects) { fx in
                         row(fx)
+                        if auditioningID == fx.id, let target = app.auditionTarget(forBuiltin: fx) {
+                            AuditionCard(target: target, compact: true)
+                                .listRowBackground(Theme.background)
+                                .listRowSeparator(.hidden)
+                        }
                     }
                 } header: {
                     Text(model.effects.isEmpty ? "No effect list yet — is the pedal connected?" : "Effects on the pedal")
@@ -89,6 +97,31 @@ struct EffectsView: View {
         .disabled(!app.session.isConnected)
         .accessibilityLabel("\(fx.name)\(current ? ", current" : "")")
         .accessibilityHint("Load into slot \(slot.letter)")
+        .swipeActions(edge: .leading, allowsFullSwipe: false) {
+            if app.auditionTarget(forBuiltin: fx) != nil {
+                Button { toggleAudition(fx) } label: { Label("Hear", systemImage: "ear") }.tint(Theme.accent)
+            }
+        }
+        .overlay(alignment: .trailing) {
+            // Also reachable without swiping (one hand, on a stage).
+            if let target = app.auditionTarget(forBuiltin: fx) {
+                Button { toggleAudition(fx) } label: {
+                    Image(systemName: app.audition.isPlaying(target) ? "ear.fill" : "ear")
+                        .font(.title3)
+                        .frame(width: 44, height: 44)
+                        .foregroundStyle(auditioningID == fx.id || app.audition.isPlaying(target) ? Theme.accent : Theme.textDim)
+                }
+                .buttonStyle(.plain)
+                .padding(.trailing, pendingID == fx.id ? 28 : 0)
+                .accessibilityLabel("Audition \(fx.name) on this device")
+            }
+        }
+    }
+
+    private func toggleAudition(_ fx: EffectSummary) {
+        withAnimation(.easeInOut(duration: 0.2)) {
+            auditioningID = auditioningID == fx.id ? nil : fx.id
+        }
     }
 }
 

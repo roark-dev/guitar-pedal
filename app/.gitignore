@@ -8,6 +8,9 @@ PedalApp/macOS/BTPedal.entitlements
 PedalCore/.build/
 PedalCore/.swiftpm/
 PedalCore/Package.resolved
+PedalDSP/.build/
+PedalDSP/.swiftpm/
+PedalDSP/Package.resolved
 *.xcworkspace/xcuserdata/
 xcuserdata/
 DerivedData/

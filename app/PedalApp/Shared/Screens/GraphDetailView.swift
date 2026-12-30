@@ -1,4 +1,5 @@
 import PedalCore
+import PedalDSP
 import SwiftUI
 
 /// One custom effect: diagram, nodes, knobs, validation, and the pedal actions
@@ -34,6 +35,9 @@ struct GraphDetailView: View {
             VStack(alignment: .leading, spacing: 16) {
                 header(graph, report: report, pedalID: pedalID)
                 actions(graph, report: report, pedalID: pedalID)
+                if let target = app.auditionTarget(for: graph) {
+                    AuditionCard(target: target, validatorCost: report.cost)
+                }
                 if let p = progress {
                     VStack(alignment: .leading, spacing: 6) {
                         ProgressView(value: p.fraction)

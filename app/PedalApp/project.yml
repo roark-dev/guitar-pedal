@@ -8,8 +8,9 @@
 # editor are picked up without regenerating. BTPedal.xcodeproj is generated output and is
 # not committed.
 #
-# Two app targets (iOS, macOS) share every SwiftUI file in Shared/; PedalCore is a local
-# Swift package with the unit tests (`make test` = `swift test --package-path PedalCore`).
+# Two app targets (iOS, macOS) share every SwiftUI file in Shared/; PedalCore (protocol,
+# model, session) and PedalDSP (the firmware's DSP engine for "Audition on this device")
+# are local Swift packages with their own unit tests (`make test`).
 # The macOS app is first-class: it is the quickest way to test real Bluetooth from the Mac
 # without provisioning an iPhone.
 name: BTPedal
@@ -37,6 +38,8 @@ settings:
 packages:
   PedalCore:
     path: ../PedalCore
+  PedalDSP:
+    path: ../PedalDSP
 
 targets:
   BTPedal-iOS:
@@ -49,6 +52,7 @@ targets:
         type: syncedFolder
     dependencies:
       - package: PedalCore
+      - package: PedalDSP
     info:
       path: iOS/Info.plist
       properties:
@@ -65,6 +69,9 @@ targets:
         # Bluetooth usage descriptions: iOS shows this text in the permission prompt.
         NSBluetoothAlwaysUsageDescription: "BTPedal talks to your guitar pedal over Bluetooth to show its knobs and choose effects."
         NSBluetoothPeripheralUsageDescription: "BTPedal talks to your guitar pedal over Bluetooth to show its knobs and choose effects."
+        # "Audition on this device" can play your guitar interface / microphone through
+        # the effect; only asked when you pick Live input.
+        NSMicrophoneUsageDescription: "BTPedal uses the audio input to let you hear an effect on your guitar before it goes to the pedal."
         # Lets the Files app / share sheet hand us .pedalfx.json graphs.
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
@@ -91,6 +98,7 @@ targets:
         type: syncedFolder
     dependencies:
       - package: PedalCore
+      - package: PedalDSP
     info:
       path: macOS/Info.plist
       properties:
@@ -100,6 +108,7 @@ targets:
         LSMinimumSystemVersion: "14.0"
         LSApplicationCategoryType: public.app-category.music
         NSBluetoothAlwaysUsageDescription: "BTPedal talks to your guitar pedal over Bluetooth to show its knobs and choose effects."
+        NSMicrophoneUsageDescription: "BTPedal uses the audio input to let you hear an effect on your guitar before it goes to the pedal."
         CFBundleDocumentTypes:
           - CFBundleTypeName: Pedal effect graph
             LSHandlerRank: Owner
@@ -111,6 +120,8 @@ targets:
         # bluetooth entitlement is what makes CoreBluetooth work inside the sandbox.
         com.apple.security.app-sandbox: true
         com.apple.security.device.bluetooth: true
+        # Live input for "Audition on this device" (guitar interface / microphone).
+        com.apple.security.device.audio-input: true
         com.apple.security.files.user-selected.read-write: true
     settings:
       base:
@@ -131,6 +142,7 @@ schemes:
       gatherCoverageData: true
       targets:
         - package: PedalCore/PedalCoreTests
+        - package: PedalDSP/PedalDSPTests
   BTPedal-macOS:
     build:
       targets:
@@ -142,3 +154,4 @@ schemes:
       gatherCoverageData: true
       targets:
         - package: PedalCore/PedalCoreTests
+        - package: PedalDSP/PedalDSPTests

@@ -1,4 +1,5 @@
 import PedalCore
+import PedalDSP
 import SwiftUI
 
 @main
@@ -19,6 +20,8 @@ struct BTPedalApp: App {
                     // Coming back from System Settings (Apple Intelligence switched on, model
                     // downloaded): re-check the on-device model and switch to it.
                     if phase == .active { app.refreshComposerBackend() }
+                    // No background-audio mode: stop the local audition when we leave.
+                    if phase == .background { app.audition.stop() }
                 }
         }
         #if os(macOS)

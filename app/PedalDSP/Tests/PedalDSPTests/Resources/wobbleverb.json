@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "6f1c2d3e-7a8b-4c9d-a0e1-f2a3b4c5d6e7",
+  "name": "WobbleVerb",
+  "title": "Wobble Verb",
+  "notes": "Chorus into a dark hall",
+  "created": "2026-12-28T21:40:00Z",
+  "nodes": [
+    { "id": "ch",  "type": "moddelay", "params": { "base_ms": 12, "depth_ms": 4 } },
+    { "id": "lfo", "type": "lfo",      "params": { "rate_hz": 0.8, "shape": "sine" } },
+    { "id": "rv",  "type": "reverb",   "params": { "size": 0.8, "damp": 0.6 } },
+    { "id": "mix", "type": "mix2",     "params": { "mix": 0.4 } }
+  ],
+  "connections": [
+    { "from": "in",      "to": "ch.in" },
+    { "from": "lfo.out", "to": "ch.mod" },
+    { "from": "ch.out",  "to": "rv.in" },
+    { "from": "in",      "to": "mix.a" },
+    { "from": "rv.out",  "to": "mix.b" },
+    { "from": "mix.out", "to": "out" }
+  ],
+  "params": [
+    { "name": "Rate",  "unit": "Hz", "min": 0.1, "max": 8,   "curve": "log", "default": 0.8,
+      "targets": [ { "node": "lfo", "param": "rate_hz" } ] },
+    { "name": "Depth", "unit": "ms", "min": 0,   "max": 10,  "curve": "lin", "default": 4,
+      "targets": [ { "node": "ch", "param": "depth_ms" } ] },
+    { "name": "Mix",   "unit": "%",  "min": 0,   "max": 100, "curve": "lin", "default": 40,
+      "targets": [ { "node": "mix", "param": "mix", "scale": 0.01 } ] }
+  ],
+  "tempo": { "param": "Rate", "divisions": [1, 0.5, 0.25] }
+}

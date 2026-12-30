@@ -1,0 +1,4 @@
+module CAuditionSupport {
+    header "audition_support.h"
+    export *
+}

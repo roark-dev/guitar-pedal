@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import PedalCore
+import PedalDSP
 import SwiftUI
 
 /// A transient message at the bottom of the screen.
@@ -25,6 +26,8 @@ final class AppModel {
     private(set) var composer: ComposerEngine
     /// Which composer backend is in use and why (never hidden from the user).
     private(set) var composerStatus: ComposerStatus
+    /// Hear effects through the pedal's DSP on this device (no hardware needed).
+    let audition: AuditionEngine
     #if canImport(CoreBluetooth)
     let scanner = BLEScanner()
     #endif
@@ -40,7 +43,8 @@ final class AppModel {
 
     // MARK: Init
 
-    init(settings: SettingsStore, library: GraphLibrary, session: PedalSession, mock: MockTransport?) {
+    init(settings: SettingsStore, library: GraphLibrary, session: PedalSession, mock: MockTransport?,
+         auditionBackend: (any AuditionAudioBackend)? = nil) {
         self.settings = settings
         self.library = library
         self.session = session
@@ -48,6 +52,7 @@ final class AppModel {
         let resolved = ComposerBackends.resolve(settings.settings.composerPreference)
         self.composer = ComposerEngine(backend: resolved.backend, catalogue: .bundled)
         self.composerStatus = resolved.status
+        self.audition = AuditionEngine(backend: auditionBackend ?? AVAuditionAudio())
         watchErrors()
     }
 
@@ -79,7 +84,8 @@ final class AppModel {
         let session = PedalSession.preview(connection: connection,
                                            handshake: connection.isConnected ? .complete : .idle)
         let mock = session.transport as? MockTransport
-        let app = AppModel(settings: .ephemeral(), library: library, session: session, mock: mock)
+        let app = AppModel(settings: .ephemeral(), library: library, session: session, mock: mock,
+                           auditionBackend: FakeAuditionAudio())
         app.installPresets(into: session)
         return app
     }
@@ -200,6 +206,21 @@ final class AppModel {
             settings.update { $0.useICloud = false }
             if announce { toast("Library is local to this device.", .info) }
         }
+    }
+
+    // MARK: Audition helpers
+
+    /// A built-in effect from the pedal's list as a local audition target (ids 1–5 exist
+    /// in the local engine; custom ids on the pedal cannot be auditioned by id).
+    func auditionTarget(forBuiltin fx: EffectSummary) -> AuditionTarget? {
+        guard !fx.isCustom, DSPEngine.builtinIDs.contains(fx.id), fx.id != PedalProtocol.noEffectID else { return nil }
+        return .builtin(fx.id, name: fx.name)
+    }
+
+    /// A custom graph as a local audition target (the same bytes the upload sends).
+    func auditionTarget(for graph: EffectGraph) -> AuditionTarget? {
+        guard let json = try? graph.wireData() else { return nil }
+        return .graph(json: json, title: graph.displayTitle)
     }
 
     // MARK: Composer helpers

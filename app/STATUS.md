@@ -3,7 +3,103 @@
 _Owner: iOS engineer agent. Updated at the end of every chunk; the coordinator builds and
 tests on Ben's Mac and returns exact failures._
 
-## Latest round (2026-12-29): ask A — on-device composer on the Mac — DONE, awaiting Mac build
+## ⚠️ Ben must run `xcodegen` once more: `cd app && make xcode`
+
+`PedalApp/project.yml` changed for ask B: new local package **PedalDSP** linked into both
+app targets, `NSMicrophoneUsageDescription` in both Info.plists, the macOS sandbox
+entitlement `com.apple.security.device.audio-input`, and the PedalDSP tests in both
+schemes' test actions. Synced folders pick up the new Swift files by themselves, but a
+new package / plist key / entitlement needs one regeneration. After that: `make test`
+(both packages), then BTPedal-macOS ⌘R.
+
+## Latest round (2026-12-29): ask B — audition (hear effects in the app) — DONE, awaiting Mac build
+
+**What exists now**
+
+- `app/PedalDSP/` — SwiftPM package, `cxxLanguageStandard: .cxx17`:
+  - `Sources/CPedalDSP/` — verbatim copies of the 25 files in `firmware/hostdsp/sources.txt`
+    (`include/btp_dsp.h` public + `module.modulemap` → `import CPedalDSP`, `btp_dsp.cpp`,
+    `core/*` = seed3 core, `DaisySP-LGPL/Source/Effects/reverbsc.*` kept as its own
+    group; `LICENSE-NOTE.md` explains the LGPL-2.1 situation; README too).
+    `tools/sync_dsp.py` mirrors them (+ `firmware/demo-audio/dry.wav` into
+    `Sources/PedalDSP/Resources/`); **`make sync-dsp`** refreshes, **`make check`** (via
+    `check-dsp`) fails on any drift or stale file. Header search paths `core` and
+    `DaisySP-LGPL/Source`; `BTPEDAL_TARGET` undefined; `link "c++"` in the module map plus
+    `linkedLibrary("c++")` so the pure-Swift app links the C++ runtime.
+  - `Sources/CAuditionSupport/` — C11 real-time glue (`aud_*`): clip loop, live-input SPSC
+    ring with prefill cushion and linear resampling (input rate ≠ engine rate), chunking
+    to the engine's max block, in/out peak meters, output clamp ±2 and NaN guard, mute,
+    and the **load handover guard** `aud_set_loading` (see "threading" below). The Swift
+    render closures are one C call each; no Swift object is touched on audio threads.
+  - `Sources/PedalDSP/` — `DSPEngine` (safe wrapper over every `btp_*` call incl. the
+    additive helpers), `WAVFile` (RIFF reader PCM 8/16/24/32 + float, mono mix, resample;
+    `bundledDryClip()`), `AuditionEngine` (`@MainActor @Observable` state machine:
+    idle → starting → playing / failed; targets `.builtin(id)` / `.graph(json)`; input
+    clip / live with permission flow and fallback; four local knobs with pedal semantics
+    — unprimed knobs show the effect's defaults, moved knobs keep their position across
+    loads, Reset rebuilds the engine; engine cost via `btp_engine_graph_cost`; meters,
+    clip position, elapsed, auto-stop after 20 min; restart on audio configuration
+    change), `AVAuditionAudio` (AVAudioEngine: `AVAudioSourceNode` → `aud_render`,
+    `AVAudioSinkNode` on the input node → `aud_push_input_*`; iOS session
+    playAndRecord/playback; mic permission via `AVAudioApplication` / `AVCaptureDevice`),
+    `FakeAuditionAudio` + `FakeClock` for tests and previews.
+  - `Tests/PedalDSPTests/` — `DSPSmokeTests` (8: library facts, wobbleverb cost 58/100 and
+    `ERR GRAPH` text, **load wobbleverb.json + 1 s processing: no NaN, output ≠ input**,
+    bypass identity after the fade, knobs/maps/built-ins incl. default-map rule, tempo
+    call, bundled clip decodes 48 kHz/6 s, synthetic WAV formats) and
+    `AuditionEngineTests` (11, fake backend + **fake clock**: start/labels/meters, switch
+    targets without hardware restart + graph cost, defaults vs primed knobs + reset,
+    stop/toggle, live permission denied/granted + ring flow, auto-stop by clock, start
+    failure recoverable, configuration change rebuilds at 44.1 kHz, cost without audio,
+    refused load keeps the previous effect).
+- App: `AppModel.audition` (`AVAuditionAudio` live, `FakeAuditionAudio` in previews),
+  `auditionTarget(forBuiltin:)` / `auditionTarget(for:)` (graph → the same wire bytes the
+  upload sends); `Shared/Components/AuditionCard.swift` ("Audition on this device":
+  Play/Stop, Demo clip / Live input picker, in/out meters, engine cost of budget **next to
+  the validator's estimate** (highlighted when they differ), four sliders under the label
+  **"Audition knobs (this device only)"** with the engine's param names and OLED-style
+  values, Reset, footnote that the pedal's knobs are never set) + `AuditionSheet`;
+  `GraphDetailView` shows the card under the pedal actions; `EffectsView` built-in rows
+  get an ear button (and leading swipe "Hear") that opens the card inline; the composer's
+  proposal card has **"Hear it"** next to **"Try on pedal"** (opens the sheet). The app
+  stops the audition when it goes to the background (no background-audio mode).
+- `project.yml`, `Makefile` (`test` = both packages, `sync-dsp`, `check-dsp`, `check`),
+  `.gitignore`, README, SETUP-MAC §7 (how to hear effects on the Mac, mic permission).
+
+**What ran HERE (Linux):** the C/C++ side was compiled and exercised for real with the
+system clang/gcc — the firmware's own `cmake … && ctest` (passes), then my harness over
+the *mirrored* copies + `CAuditionSupport` under **AddressSanitizer + UBSan** (cost
+58/100, built-in names 0..5, wobbleverb params/map/display, 1 s processing no NaN and
+output ≠ input, bypass identity, knob → param, map/unmap, Delay param names, clip loop
+across chunk/wrap, ring prime/underrun/overrun, 44.1→48 k resampling, mute, meters) and a
+**ThreadSanitizer** stress test (40 loads of built-ins/graphs while another thread renders
+every 10 ms, knobs/maps/input switching). No Swift compiled here (no toolchain);
+`swiftlint_lite` 56 files clean; `sync_dsp --check` in sync.
+
+**Threading finding for the firmware agent (not a blocker, handled on the app side):**
+`Pedal::LoadSlot` hands the compiled staging graph to the audio thread with a plain
+`bool pending_swap` and `std::atomic_signal_fence` — right on the single-core Seed3, a
+formal data race on the host (TSan flags `pedal.cpp:125/360`, `graph.cpp:504-517`,
+`ReverbSc::Init`, `DelayBuffer::Init` …), and on arm64 the compiler-only fence does not
+order the stores. The app therefore never overlaps a load with `process()`:
+`AuditionEngine` waits until the previous swap has been consumed (fade 240 frames + two
+render blocks, bounded 250 ms), raises `aud_set_loading` (render passes dry and skips the
+engine; the flag is seq_cst and `frames_rendered` is release/acquire, giving a proper
+happens-before edge), loads, lowers the flag. After that TSan reports only the intended
+"control writes a scalar, audio reads it" pattern (`bypass_`, `s.active`, param floats
+from `SetParam`) — benign on arm64/x86 (aligned word stores) but would be cleaner as
+`std::atomic<…>` relaxed. Suggest for `hostdsp`: `std::atomic_thread_fence(release)` in
+`LoadSlot` and an acquire load of `pending_swap` in `ProcessSlot` when `!BTPEDAL_TARGET`.
+
+**First-compile risks (all new, uncompiled Swift):** the whole `PedalDSP` Swift target
+and its tests; C macro constants (`BTP_OK`, `AUD_INPUT_*`) import as `Int32`/`Int` — I
+convert explicitly; `withUnsafeTemporaryAllocation` in the sink block; `Result { … }`
+pattern matches with `as DSPError`; `.task(id:)` on `AuditionTarget` (Hashable);
+XcodeGen scheme `package: PedalDSP/PedalDSPTests`. If SwiftPM complains about the custom
+`module.modulemap` + `publicHeadersPath`, delete `Sources/CPedalDSP/include/module.modulemap`
+(SwiftPM then generates an equivalent umbrella module) and keep `linkedLibrary("c++")`.
+
+## Previous round (2026-12-29): ask A — on-device composer on the Mac — built clean on the Mac, works
 
 Mac result from the previous round: app builds and runs (BTPedal-iOS as "My Mac
 (Designed for iPad)"), all screens work against the simulator incl. the Wobble Verb
@@ -51,31 +147,12 @@ Compose → "a slow chorus into a dark hall" → card → Try on pedal (simulato
 First-compile risks: `ComposerStatus`/`OnDeviceModelState`/`ComposerTests` are new and
 uncompiled; everything else in this round is UI wiring over existing APIs.
 
-### Ask B — audition (hear effects in the app) — NOT STARTED, plan acknowledged
-
-Order after the A build: `app/PedalDSP/` SwiftPM C++17 target with a module map over
-`btp_dsp.h` (sources = committed copies of `firmware/hostdsp/*` per `sources.txt`,
-`make sync-dsp` to refresh, `make check` fails on drift); `DSPEngine` protocol with a
-stub until the firmware files land; `AuditionEngine` on `AVAudioEngine` +
-`AVAudioSourceNode` at 48 kHz, demo clip (`firmware/demo-audio/dry.wav` copied into
-Resources, looped) or live input (mic permission; `NSMicrophoneUsageDescription` in both
-Info.plists; `com.apple.security.device.audio-input` on macOS), real-time-safe
-`process()` with atomics for knobs; "Audition on this device" card on GraphDetailView
-and built-in effect rows (Play/Stop, input picker, four **local-only** knobs labelled
-"Audition knobs (this device only)", cost/budget from `btp_engine_graph_cost` beside the
-validator's estimate); composer card gets "Hear it" next to "Try on pedal"; tests: PedalDSP
-smoke (wobbleverb.json, 1 s, no NaN, output ≠ input) and AuditionEngine state machine
-with a fake clock. **Linking PedalDSP into the app targets changes `project.yml`, so Ben
-will need ONE more `xcodegen generate` (`make xcode`) when B lands.**
-
 ## Where we are
 
-All seven chunks are **written**. Chunks 0–2 and the codec/model part of 5 were compiled
-and tested once on Ben's Mac (results below); since then the whole protocol layer was
-re-ported to the **official** `protocol/vectors.json` / `primitives.json` /
-`examples/wobbleverb.json` and the firmware rulings, the knob-map presets were added, and
-chunks 3, 4, 6 and the docs were finished. **This revision has not been compiled yet.**
-Next step is the Mac build loop (commands at the bottom).
+All seven chunks plus asks A and B are **written**. Everything up to and including ask A
+builds clean and runs on Ben's Mac (BTPedal-iOS as "My Mac, Designed for iPad") against
+the simulator. Ask B (PedalDSP + audition) is uncompiled Swift over a C/C++ core that was
+compiled and sanitizer-tested here. Next step: `make xcode`, `make test`, run.
 
 ## Chunk table (order per orchestrator: 0, 1, 2, 5, 3, 6, 4)
 
@@ -87,6 +164,7 @@ Next step is the Mac build loop (commands at the bottom).
 | 5 Custom effects: graph, validation, storage, upload, screens | written | `EffectGraph` (Codable, wire = compact sorted-key JSON of the full graph), `GraphValidator` in firmware order with firmware reason strings, `GraphLibrary` file-per-graph (+ iCloud folder), `SettingsStore`, UPLOAD/DATA/COMMIT with zlib CRC-32, Library + Graph detail. |
 | 3 BLETransport + Connect + TESTING-WITH-ESP32.md | written | CoreBluetooth transport (NUS, MTU 128 request, chunked writes, reassembly, RSSI, connect timeout) + scanner; `@preconcurrency import CoreBluetooth` after the 47 warnings. Doc written. |
 | 6 AI composer | written; A-round changes await Mac build | `ComposerBackend` protocol; **FoundationModels on-device backend preferred whenever available, regardless of transport**; Auto / On-device / Canned preference; availability reason never hidden (Settings + Compose header); dynamic schema from the catalogue, few-shot, validate + retry up to 2 more attempts with friendly notes; `FakeBackend` ("Canned answers (offline)") for fallback/tests; no cloud backend, no API key anywhere. Try on pedal (115) / Save / Keep on pedal; edits pass the current graph and show a parameter diff. 12 composer tests. |
+| B Audition (PedalDSP + AuditionEngine + cards) | written; awaiting Mac build | Firmware DSP engine in the app; see "Latest round". C side verified here under ASan/UBSan/TSan. |
 | 4 Polish | written | Reconnect back-off policy (Settings), toasts for every session error with plain-language texts for all firmware `ERR` reasons, VoiceOver labels/values on every control and tile, original app icon (`tools/make_icon.py` → `PedalApp/Resources/Assets.xcassets`). |
 
 ## What was executed WHERE
@@ -97,7 +175,8 @@ compiled or run here. What did run here, on the current tree:
 - `python3 -I tools/refcodec.py --check ../protocol` → **781/781 official checks pass**
   (Python mirror of parser, serializer, assembler, validator, simulated Seed3 + bridge).
 - `python3 -I tools/refcodec.py --selftest ../protocol` → 21/21.
-- `python3 -I tools/swiftlint_lite.py PedalCore PedalApp` → 47 files, no structural findings.
+- `python3 -I tools/swiftlint_lite.py PedalCore PedalDSP PedalApp` → 56 files, no structural findings.
+- C/C++: firmware `cmake`+`ctest` pass; mirrored sources + glue under ASan/UBSan (harness) and TSan (load-while-rendering stress) — see the ask B section.
 - `python3 -I tools/make_icon.py PedalApp/Resources` → 11 icon PNGs + `Contents.json`.
 - A manual cross-check of every `session.`/`model.`/`library.`/`engine.` member the app
   uses against the public API of PedalCore (grep-based, all present).
@@ -112,9 +191,10 @@ were not found from Xcode (fixed: bundled copies + `#filePath` lookup).
 
 ```sh
 cd app
-make test                 # swift test --package-path PedalCore
-make xcode                # xcodegen generate (needs XcodeGen ≥ 2.49) && open the project
-# In Xcode: scheme BTPedal-macOS ⌘R (simulator mode works at once; Connect tab for the pedal)
+make xcode                # REQUIRED once more after ask B (new package, plist keys, entitlement)
+make test                 # swift test --package-path PedalCore && swift test --package-path PedalDSP
+# In Xcode: scheme BTPedal-macOS ⌘R → Library → Wobble Verb → Audition on this device → Play
+#           (demo clip through the firmware DSP); Live input asks for the microphone.
 #           scheme BTPedal-iOS, destination = iPhone, ⌘R
 ```
 

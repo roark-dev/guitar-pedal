@@ -1,4 +1,5 @@
 import PedalCore
+import PedalDSP
 import SwiftUI
 
 /// Chat with the composer. Every assistant turn that carries a graph shows a preview card
@@ -13,6 +14,7 @@ struct ComposerView: View {
     @State private var progress: UploadProgress?
     @State private var busyUpload = false
     @State private var keepTarget: EffectGraph?
+    @State private var hearing: EffectGraph?
     @FocusState private var inputFocused: Bool
 
     init(asSheet: Bool = false, startWith: EffectGraph? = nil) {
@@ -74,6 +76,11 @@ struct ComposerView: View {
             await app.refreshCatalogue()
             if let g = startWith, engine.currentGraph?.id != g.id {
                 engine.startEditing(g)
+            }
+        }
+        .sheet(item: $hearing) { g in
+            if let target = app.auditionTarget(for: g) {
+                AuditionSheet(target: target, validatorCost: GraphValidator.validate(g, catalogue: engine.catalogue).cost)
             }
         }
         .confirmationDialog("Keep on pedal as…", isPresented: Binding(get: { keepTarget != nil }, set: { if !$0 { keepTarget = nil } }), titleVisibility: .visible) {
@@ -186,6 +193,11 @@ struct ComposerView: View {
         }
     }
 
+    private func isHearing(_ g: EffectGraph) -> Bool {
+        guard let t = app.auditionTarget(for: g) else { return false }
+        return app.audition.isPlaying(t)
+    }
+
     private func graphCard(_ g: EffectGraph, diff: GraphDiff?, warnings: [GraphIssue]) -> some View {
         let cost = GraphValidator.validate(g, catalogue: engine.catalogue).cost
         return VStack(alignment: .leading, spacing: 8) {
@@ -212,9 +224,17 @@ struct ComposerView: View {
             }
             HStack(spacing: 8) {
                 Button {
+                    hearing = g
+                } label: {
+                    Label(isHearing(g) ? "Hearing" : "Hear it", systemImage: "ear").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(Theme.good)
+                .accessibilityHint("Play this graph through this device")
+                Button {
                     tryOnPedal(g)
                 } label: {
-                    Label("Try", systemImage: "bolt.fill").frame(maxWidth: .infinity)
+                    Label("Try on pedal", systemImage: "bolt.fill").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(busyUpload || !session.isConnected)

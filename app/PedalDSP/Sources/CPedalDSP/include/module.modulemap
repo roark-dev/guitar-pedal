@@ -1,0 +1,8 @@
+// Swift sees the firmware's host DSP library as `import CPedalDSP`.
+// The header is plain C (extern "C" inside), so no C++ interop is needed; `link "c++"`
+// makes any importer link the C++ runtime the .cpp sources require.
+module CPedalDSP {
+    umbrella header "btp_dsp.h"
+    link "c++"
+    export *
+}

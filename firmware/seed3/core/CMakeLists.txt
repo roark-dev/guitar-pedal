@@ -13,8 +13,10 @@ endif()
 # DaisySP-LGPL's own CMake only adds ../../Source relative to itself, which is
 # wrong when it is a submodule of DaisySP; add the include it actually needs.
 target_include_directories(DaisySP_LGPL PRIVATE "${BTP_LIB_DIR}/DaisySP/Source" "${BTP_LIB_DIR}/DaisySP/Source/Utility")
-target_compile_options(DaisySP PRIVATE -w)
-target_compile_options(DaisySP_LGPL PRIVATE -w)
+# -include cstddef: DaisySP-LGPL uses size_t without including <cstddef>; Apple's libc++
+# (Xcode 26) does not provide it transitively the way libstdc++ does.
+target_compile_options(DaisySP PRIVATE -w -include cstddef)
+target_compile_options(DaisySP_LGPL PRIVATE -w -include cstddef)
 
 file(GLOB BTP_CORE_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/*.cpp" "${CMAKE_CURRENT_LIST_DIR}/ui/*.cpp")
 add_library(btpedal_core STATIC ${BTP_CORE_SOURCES})

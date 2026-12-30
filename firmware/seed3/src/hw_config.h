@@ -39,8 +39,7 @@ constexpr daisy::Pin kExpRing = daisy::seed::A5; // pin 27 (v1: new ring sense)
 constexpr bool kInvertOutput = true;
 
 // Timing
-constexpr uint32_t kHoldMs      = 1000; // footswitch hold = 1 s
-constexpr uint32_t kLongPushMs  = 600;  // encoder long push
+// (footswitch hold 1 s and encoder long push 600 ms live in core/controls_logic.h)
 constexpr uint32_t kFrameMs     = 50;   // OLED refresh at most 20 fps
 constexpr uint32_t kLogPeriodMs = 1000; // DIAG line over USB serial (ADC raw, input peak, CPU)
 

@@ -85,6 +85,7 @@ public final class PedalSession {
         self.transport = transport
         self.options = options
         self.reconnectPolicy = reconnectPolicy
+        self.console.tag = transport.consoleTag
         // The single consumer of the transport's event stream.
         inboundTask = Task { [weak self] in
             for await event in transport.events {
@@ -503,8 +504,11 @@ public final class PedalSession {
         }
 
         // 2. The bridge answers ESP? by itself, so it works even without a Seed3.
-        handshake = .running(step: "ESP?")
-        _ = await run(.esp)
+        //    A direct link (virtual pedal) has no bridge: skip it.
+        if options.expectsBridge {
+            handshake = .running(step: "ESP?")
+            _ = await run(.esp)
+        }
 
         if !pinged {
             // Nothing behind the bridge. Do not burn 15 s of timeouts on the rest.
@@ -607,7 +611,7 @@ public final class PedalSession {
 
     private func startESPPolling() {
         espPollTask?.cancel()
-        guard options.espPollInterval > 0 else { return }
+        guard options.espPollInterval > 0, options.expectsBridge else { return }
         espPollTask = Task { [weak self, interval = options.espPollInterval] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(interval))

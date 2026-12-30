@@ -127,7 +127,35 @@ in the composer.
   (`btp_engine_graph_cost`); the app's validator estimate is shown next to it and should
   match — if not, that is a bug worth reporting.
 
-## 8. Troubleshooting
+## 8. Talk to the real firmware without hardware: the virtual pedal
+
+`firmware/seed3/virtual/virtual_pedal` is the real firmware core (protocol, slots, knob
+mapper, UI) plus the real ESP32 bridge logic, running as a program and listening on
+**TCP 127.0.0.1:7331**. The bytes on that socket are exactly what Bluetooth carries, so
+the app talks to it with the same session code — only the transport differs.
+
+```sh
+cd <repo>
+cmake -S firmware/seed3/virtual -B build/virtual && cmake --build build/virtual
+./build/virtual/virtual_pedal            # prints "[virtual] listening on 127.0.0.1:7331 …"
+#   type `help` in its terminal for knobs/footswitches/encoder commands; --help for options
+```
+
+Then in the app: **Settings → Connection → Link: Virtual pedal** (or the *Connect to the
+virtual pedal* card on the Connect screen). The status bar shows the link coming up; the
+**Console** stamps every line with `TCP` so you can watch the firmware answer. While
+`virtual_pedal` is not running the app shows "cannot reach 127.0.0.1:7331 — nothing is
+listening" and retries with back-off; **Retry now** in the status bar skips the wait.
+One client at a time, like BLE: a second app instance is told "the virtual pedal already
+has a client".
+
+Host/port are editable in the same Settings section (a Mac on the same network, for the
+iPhone later). The macOS app has the `network.client` sandbox entitlement for this; the
+iOS-on-Mac build needs nothing extra (iOS apps on Mac get outgoing network access).
+Firmware-side details (stdin commands, OLED PNG, state dir, `--wav` input, `--notify-split`)
+are in `firmware/seed3/virtual/README.md` once it lands; `virtual_pedal --help` lists them.
+
+## 9. Troubleshooting
 
 | Symptom | Fix |
 |---|---|
@@ -137,6 +165,8 @@ in the composer.
 | Connected but "Bridge only" banner | ESP32 answers, Seed3 does not: UART wiring/baud; see TESTING-WITH-ESP32.md |
 | "Pedal firmware x.y.z speaks a different protocol" | the Seed3 reports a protocol major the app does not know (app: 1.x); the app disconnects on purpose — update whichever side is behind |
 | Compose shows "Canned answers — …" | Settings → AI composer tells you why; usually Apple Intelligence is off or still downloading (§6) |
+| Virtual pedal: "cannot reach 127.0.0.1:7331 — nothing is listening" | start `virtual_pedal` (§8), then Retry now; check its port with `--port` if you changed it |
+| Virtual pedal: "already has a client" | another app instance (or a terminal client) holds the socket; close it |
 | Audition: Play does nothing / "no device" | pick an output device in System Settings → Sound; the engine restarts itself when the device changes |
 | Audition: live input silent | microphone permission (§7) and the right default input device; the input meter on the card should move |
 | Tests skipped "no vectors" | they should not: copies ship in the test bundle; run `make sync-protocol` if you moved `protocol/` |

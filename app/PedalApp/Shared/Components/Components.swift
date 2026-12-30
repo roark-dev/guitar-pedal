@@ -239,6 +239,9 @@ struct TempoView: View {
 struct LinkStatusBar: View {
     let session: PedalSession
     let isSimulator: Bool
+    /// Shown while a reconnect is pending ("Retry now") — e.g. right after starting
+    /// `virtual_pedal` instead of waiting out the back-off.
+    var onRetryNow: (() -> Void)? = nil
 
     private var rssi: Int? { session.linkRSSI ?? session.model.espRSSI }
 
@@ -260,7 +263,7 @@ struct LinkStatusBar: View {
             case .degraded(let failed) where failed.contains("PING"): return "Bridge only — pedal not answering"
             case .degraded: return "Connected (some queries failed)"
             case .incompatible(let v): return "Incompatible firmware \(v)"
-            case .idle, .complete: return isSimulator ? "Simulator" : session.transport.displayName
+            case .idle, .complete: return isSimulator ? "Demo pedal" : session.transport.displayName
             }
         case .connecting: return "Connecting…"
         case .disconnected(let reason):
@@ -278,6 +281,12 @@ struct LinkStatusBar: View {
                 .frame(width: 10, height: 10)
             Text(statusText).font(Theme.captionFont).foregroundStyle(Theme.textDim).lineLimit(1)
             Spacer()
+            if !session.isConnected, session.reconnectScheduledAt != nil, let onRetryNow {
+                Button("Retry now", action: onRetryNow)
+                    .font(Theme.captionFont)
+                    .buttonStyle(.bordered)
+                    .tint(Theme.accent)
+            }
             if session.isConnected {
                 HStack(spacing: 2) {
                     ForEach(1...4, id: \.self) { i in

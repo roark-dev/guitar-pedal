@@ -15,7 +15,8 @@ app/
 │   ├── Sources/PedalCore/
 │   │   ├── Protocol/        line parser/serializer, commands, replies, reply collector
 │   │   ├── Model/           PedalModel (pure value; every change comes from apply(…))
-│   │   ├── Transport/       Transport protocol, MockTransport (simulated ESP32 + Seed3)
+│   │   ├── Transport/       Transport protocol, MockTransport (simulated ESP32 + Seed3),
+│   │   │                    TCPTransport (virtual pedal over Network.framework)
 │   │   ├── BLE/             BLETransport + BLEScanner (CoreBluetooth; iOS + macOS)
 │   │   ├── Session/         PedalSession (@Observable), handshake, reconnection, demo
 │   │   ├── Graph/           EffectGraph, PrimitiveCatalogue, GraphValidator, CRC32
@@ -71,9 +72,13 @@ later under `PedalApp/Shared` or `PedalApp/Resources` are picked up automaticall
 | **Compose** | describe an effect in words; the on-device model (Apple Intelligence, iOS 26 / macOS 26) proposes a graph, the app validates it against the catalogue and retries with the reasons; *Try on pedal*, *Save*, *Keep on pedal*; edits show a parameter diff | as Library |
 | **Console** | every line sent and received, with quick commands and a free-form line (for debugging the firmware) | anything |
 | **Settings** | pedal / simulator, reconnection policy, footswitch mode, iCloud, composer backend, versions | `SWMODE`, `VER?`, `ESP?` |
-| **Connect** | scan for `BTPedal-*` / NUS devices, remember the last one, auto-reconnect | — |
+| **Connect** | scan for `BTPedal-*` / NUS devices, remember the last one, auto-reconnect; or the **virtual pedal** (the real firmware core as a program on the Mac, TCP 127.0.0.1:7331); or the in-app **demo** pedal | — |
 
-**Simulator mode** (the default on first launch; Settings → Connection → *Switch to the simulator* brings it back) runs the whole app
+**Three links** (Settings → Connection): **Bluetooth** (the pedal), **Virtual pedal**
+(`firmware/seed3/virtual/virtual_pedal` over TCP — the real firmware, no hardware; see
+SETUP-MAC §8) and **Demo**. The Console stamps every line `BLE` / `TCP` / `DEMO`.
+
+**Demo mode** (the default on first launch) runs the whole app
 against `MockTransport`, a simulated ESP32 bridge + Seed3 that reproduces every case in
 `protocol/vectors.json`. Everything works without hardware; the composer uses Apple's
 on-device model whenever it is available (simulator or pedal alike) and the offline

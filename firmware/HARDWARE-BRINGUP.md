@@ -1,13 +1,23 @@
 # Seed3 hardware bring-up checklist
 
+## Step −1: the virtual pedal (no hardware needed)
+
+Before any soldering you can run the complete firmware on the Mac:
+`cd firmware && cmake -S seed3/virtual -B /tmp/btp-virtual && cmake --build /tmp/btp-virtual -j && /tmp/btp-virtual/virtual_pedal`
+(needs only `brew install cmake`; details in `seed3/virtual/README.md`). It listens on
+127.0.0.1:7331 and behaves exactly like the pedal behind its Bluetooth bridge: the app connects
+to it instead of a real pedal, `/tmp/btpedal-oled.png` shows the OLED, and you type the
+physical controls (`knob 1 0.5`, `fs1 press`, `fs2 hold`, `enc +1`, `enc push`, `exp 0.3`,
+`reset`, `help`). The stdout DIAG line is the same text the real Seed3 prints over USB. Use it to
+learn the controls, the footswitch modes and the app before the first power-up; everything in
+steps 2–6 below (except the LEDs, which appear as `[virtual] LED …` notes) can be rehearsed there.
+
 Do these in order; each step depends on the previous one. "USB serial" means
 the Seed3's own USB-C port opened at 115200 with any terminal (macOS:
 `screen /dev/tty.usbmodem* 115200`, or the Arduino IDE serial monitor).
 Pin numbers refer to `hardware/PINMAP.md` v1.
 
 ## 0. Before anything is wired
-
-No compilers on the Mac? `firmware/prebuilt/FLASH-FROM-MAC.md` does steps 0.3–0.5 (and the ESP32-C3) from Chrome with the prebuilt images in that folder.
 
 | Step | Do | Expect | If not |
 |---|---|---|---|

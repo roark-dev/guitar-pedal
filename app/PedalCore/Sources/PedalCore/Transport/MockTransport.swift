@@ -57,7 +57,8 @@ public actor MockTransport: Transport {
         case setKnobDrift(Bool)
     }
 
-    nonisolated public let displayName = "Simulator"
+    nonisolated public let displayName = "Demo pedal (simulated)"
+    nonisolated public var consoleTag: String { "DEMO" }
     nonisolated public let events: AsyncStream<TransportEvent>
 
     private let channel: EventChannel

@@ -4,10 +4,36 @@ import Observation
 /// Everything the app remembers between launches, as one `settings.json`
 /// (EFFECT_GRAPH.md "Storage on the phone"). Small on purpose; the pedal persists its
 /// own state (footswitch mode, custom effects).
+/// Which link the app uses for the pedal.
+public enum TransportChoice: String, Codable, CaseIterable, Sendable {
+    /// The real pedal over BLE (ESP32 bridge).
+    case bluetooth
+    /// The firmware's virtual pedal over TCP (default 127.0.0.1:7331).
+    case virtual
+    /// The in-app simulated pedal.
+    case demo
+
+    public var title: String {
+        switch self {
+        case .bluetooth: return "Bluetooth"
+        case .virtual: return "Virtual pedal"
+        case .demo: return "Demo"
+        }
+    }
+}
+
 public struct AppSettings: Codable, Equatable, Sendable {
-    /// Simulator (MockTransport) instead of Bluetooth. Defaults on so a first launch —
-    /// and every launch without hardware — shows a working app.
-    public var useSimulator = true
+    /// Bluetooth / virtual pedal / demo. Defaults to the demo so a first launch — and
+    /// every launch without hardware — shows a working app.
+    public var transport: TransportChoice = .demo
+    /// Legacy view of `transport` (older settings files and call sites).
+    public var useSimulator: Bool {
+        get { transport == .demo }
+        set { transport = newValue ? .demo : .bluetooth }
+    }
+    /// Virtual pedal endpoint. localhost by default; editable for a Mac on the same network.
+    public var virtualHost = TCPTransport.defaultHost
+    public var virtualPort = Int(TCPTransport.defaultPort)
     public var lastDeviceID: UUID?
     public var lastDeviceName: String?
     public var reconnectPolicy = ReconnectPolicy.default
@@ -38,14 +64,27 @@ public struct AppSettings: Codable, Equatable, Sendable {
     // Tolerant decoding: a missing key keeps its default, so adding settings later never
     // throws away the file.
     enum CodingKeys: String, CodingKey {
-        case useSimulator, lastDeviceID, lastDeviceName, reconnectPolicy, espPolling, useICloud,
-             showAllDevices, composerBackend, composerSlot, knobMapPresets
+        case transport, virtualHost, virtualPort, lastDeviceID, lastDeviceName, reconnectPolicy,
+             espPolling, useICloud, showAllDevices, composerBackend, composerSlot, knobMapPresets
+    }
+
+    /// Key of settings files written before `transport` existed.
+    private enum LegacyKeys: String, CodingKey {
+        case useSimulator
     }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let d = AppSettings()
-        useSimulator = try c.decodeIfPresent(Bool.self, forKey: .useSimulator) ?? d.useSimulator
+        if let raw = try c.decodeIfPresent(String.self, forKey: .transport), let t = TransportChoice(rawValue: raw) {
+            transport = t
+        } else if let legacy = try decoder.container(keyedBy: LegacyKeys.self).decodeIfPresent(Bool.self, forKey: .useSimulator) {
+            transport = legacy ? .demo : .bluetooth
+        } else {
+            transport = d.transport
+        }
+        virtualHost = try c.decodeIfPresent(String.self, forKey: .virtualHost) ?? d.virtualHost
+        virtualPort = try c.decodeIfPresent(Int.self, forKey: .virtualPort) ?? d.virtualPort
         lastDeviceID = try c.decodeIfPresent(UUID.self, forKey: .lastDeviceID)
         lastDeviceName = try c.decodeIfPresent(String.self, forKey: .lastDeviceName)
         reconnectPolicy = try c.decodeIfPresent(ReconnectPolicy.self, forKey: .reconnectPolicy) ?? d.reconnectPolicy

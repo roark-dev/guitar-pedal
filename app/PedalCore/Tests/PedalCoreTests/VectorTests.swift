@@ -107,6 +107,11 @@ final class VectorTests: XCTestCase {
     // MARK: - Helpers
 
     private func freshPedal(_ v: Vectors, catalogue: PrimitiveCatalogue) -> MockPedal {
+        Self.factoryPedal(v, catalogue: catalogue)
+    }
+
+    /// A pedal in the vectors' factory state (shared with the TCP transport tests).
+    static func factoryPedal(_ v: Vectors, catalogue: PrimitiveCatalogue) -> MockPedal {
         var state = MockPedal.State()
         let f = v.factory_state
         state.slots = [SlotState(effectID: f.fxA, isOn: f.onA != 0), SlotState(effectID: f.fxB, isOn: f.onB != 0)]

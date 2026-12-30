@@ -25,6 +25,7 @@ public final class BLETransport: Transport {
     }
 
     nonisolated public let displayName: String
+    nonisolated public var consoleTag: String { "BLE" }
     nonisolated public let events: AsyncStream<TransportEvent>
 
     public let peripheralID: UUID

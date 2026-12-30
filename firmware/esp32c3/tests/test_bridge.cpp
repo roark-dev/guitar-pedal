@@ -131,3 +131,23 @@ TEST_CASE("disconnect drops pending partial lines and stops notifications")
     core.FeedBle(reinterpret_cast<const uint8_t*>(rest.data()), rest.size());
     CHECK(io.uart == "G\n"); // the stale "PIN" was discarded on disconnect
 }
+
+TEST_CASE("EV LINK 1 is repeated every 2 s while connected (Seed3 reboot safety)")
+{
+    FakeIo     io;
+    BridgeCore core;
+    core.Init(&io, "0.1.0");
+    core.SetConnected(true, -50, 1000);
+    CHECK(io.uart == "EV LINK 1\n");
+    core.Tick(2999);
+    CHECK(io.uart == "EV LINK 1\n");
+    core.Tick(3000);
+    CHECK(io.uart == "EV LINK 1\nEV LINK 1\n");
+    core.Tick(4999);
+    core.Tick(5000);
+    CHECK(io.uart == "EV LINK 1\nEV LINK 1\nEV LINK 1\n");
+    core.SetConnected(false, 0, 5100);
+    io.uart.clear();
+    core.Tick(9000);
+    CHECK(io.uart.empty()); // nothing while disconnected
+}

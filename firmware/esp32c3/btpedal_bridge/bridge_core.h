@@ -11,6 +11,10 @@
 //  * Notifications are chunked to MTU-3 bytes.
 //  * A line longer than the 64-byte frame is passed through raw (the Seed3
 //    answers ERR BADCMD line-too-long); the bridge never drops bytes.
+//  * While a phone is connected, "EV LINK 1" is repeated every 2 s (Tick()):
+//    if the Seed3 reboots while the phone stays connected it would otherwise
+//    believe nobody is listening (and not send EV KNOB) until the next
+//    reconnect. The Seed3 treats EV LINK as idempotent.
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -28,8 +32,9 @@ class BridgeCore
         virtual void UartTx(const uint8_t* data, size_t len)   = 0;
     };
 
-    static constexpr size_t kMaxLine    = 64;
-    static constexpr size_t kDefaultMtu = 23;
+    static constexpr size_t   kMaxLine        = 64;
+    static constexpr size_t   kDefaultMtu     = 23;
+    static constexpr uint32_t kLinkKeepaliveMs = 2000;
 
     void Init(Io* io, const char* version)
     {
@@ -47,13 +52,25 @@ class BridgeCore
     void SetRssi(int rssi) { rssi_ = rssi; }
     bool Connected() const { return connected_; }
 
-    void SetConnected(bool on, int rssi = 0)
+    void SetConnected(bool on, int rssi = 0, uint32_t now_ms = 0)
     {
-        connected_ = on;
-        rssi_      = rssi;
+        connected_     = on;
+        rssi_          = rssi;
+        last_link_ms_  = now_ms;
         ble_.Reset();
         const char* ev = on ? "EV LINK 1\n" : "EV LINK 0\n";
         io_->UartTx(reinterpret_cast<const uint8_t*>(ev), std::strlen(ev));
+    }
+
+    // Call regularly (the sketch's loop()); re-sends EV LINK 1 while connected.
+    void Tick(uint32_t now_ms)
+    {
+        if(connected_ && now_ms - last_link_ms_ >= kLinkKeepaliveMs)
+        {
+            last_link_ms_  = now_ms;
+            const char* ev = "EV LINK 1\n";
+            io_->UartTx(reinterpret_cast<const uint8_t*>(ev), std::strlen(ev));
+        }
     }
 
     // Phone -> pedal
@@ -212,9 +229,10 @@ class BridgeCore
     char   version_[16] = "0.0.0";
     Line   ble_{};
     Line   uart_{};
-    bool   connected_ = false;
-    int    rssi_      = 0;
-    size_t mtu_       = kDefaultMtu;
+    bool     connected_    = false;
+    int      rssi_         = 0;
+    size_t   mtu_          = kDefaultMtu;
+    uint32_t last_link_ms_ = 0;
 };
 
 } // namespace btp

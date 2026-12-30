@@ -57,11 +57,17 @@ public enum TransportEvent: Equatable, Sendable {
 public protocol Transport: AnyObject, Sendable {
     /// Shown in the UI, e.g. "Simulator" or "BTPedal-3F2A".
     var displayName: String { get }
+    /// Two to four capitals stamped on Console lines: "BLE", "TCP", "DEMO".
+    var consoleTag: String { get }
     var events: AsyncStream<TransportEvent> { get }
 
     func connect() async
     func disconnect() async
     func send(_ data: Data) async throws
+}
+
+public extension Transport {
+    var consoleTag: String { "LINK" }
 }
 
 public enum TransportError: Error, Equatable, Sendable, LocalizedError {

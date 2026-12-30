@@ -38,6 +38,13 @@ class Ui
 
     explicit Ui(Pedal& pedal) : pedal_(pedal) {}
 
+    // Back to the power-up state (used when the core is re-initialised).
+    void Reset()
+    {
+        GoHome();
+        bootloader_request_ = false;
+        clip_               = false;
+    }
     void OnEncoder(int delta, uint32_t now_ms);
     void OnPush(uint32_t now_ms);
     void OnLongPush(uint32_t now_ms);
@@ -67,6 +74,7 @@ class Ui
     void RenderSettings(Framebuffer& fb);
     void RenderTuner(Framebuffer& fb);
     void GoHome();
+    void OpenList(int slot);
     int  ListCount() const;                      // effects available (built-ins + customs)
     int  ListIdAt(int index) const;              // effect id at list index
     void Touch(uint32_t now_ms) { last_input_ms_ = now_ms; }

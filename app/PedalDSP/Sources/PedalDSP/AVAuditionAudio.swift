@@ -12,18 +12,33 @@ import Foundation
 ///
 /// Permissions: `NSMicrophoneUsageDescription` in both Info.plists and, on macOS, the
 /// `com.apple.security.device.audio-input` sandbox entitlement (both in project.yml).
+///
+/// Nothing audio-related is created at launch: the `AVAudioEngine` exists from the first
+/// `start()` (or sample-rate query) on, and the input node is never touched — not even
+/// its format — unless Live input was chosen and permission granted. That keeps the
+/// console free of CoreAudio converter warnings when the app merely opens.
 @MainActor
 public final class AVAuditionAudio: AuditionAudioBackend {
 
-    private let engine = AVAudioEngine()
+    private var engine: AVAudioEngine?
     private var source: AVAudioSourceNode?
     private var sink: AVAudioSinkNode?
     private var observer: NSObjectProtocol?
     public var onConfigurationChange: (@MainActor () -> Void)?
 
-    public init() {
+    public init() {}
+
+    deinit {
+        if let observer { NotificationCenter.default.removeObserver(observer) }
+    }
+
+    /// The engine, created on first use.
+    private func audioEngine() -> AVAudioEngine {
+        if let engine { return engine }
+        let e = AVAudioEngine()
+        engine = e
         observer = NotificationCenter.default.addObserver(
-            forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main
+            forName: .AVAudioEngineConfigurationChange, object: e, queue: .main
         ) { [weak self] _ in
             // The engine stops itself on a configuration change; let the state machine
             // rebuild at the new sample rate.
@@ -31,18 +46,15 @@ public final class AVAuditionAudio: AuditionAudioBackend {
                 self?.onConfigurationChange?()
             }
         }
-    }
-
-    deinit {
-        if let observer { NotificationCenter.default.removeObserver(observer) }
+        return e
     }
 
     public var outputSampleRate: Double {
-        let rate = engine.outputNode.outputFormat(forBus: 0).sampleRate
+        let rate = audioEngine().outputNode.outputFormat(forBus: 0).sampleRate
         return rate > 0 ? rate : 48_000
     }
 
-    public var isRunning: Bool { engine.isRunning }
+    public var isRunning: Bool { engine?.isRunning ?? false }
 
     public func requestInputPermission() async -> Bool {
         #if os(iOS)
@@ -58,6 +70,7 @@ public final class AVAuditionAudio: AuditionAudioBackend {
 
     public func start(renderer: AuditionRenderer, wantsInput: Bool) throws {
         stop()
+        let engine = audioEngine()
         #if os(iOS)
         let session = AVAudioSession.sharedInstance()
         if wantsInput {
@@ -87,6 +100,8 @@ public final class AVAuditionAudio: AuditionAudioBackend {
         source = src
 
         if wantsInput {
+            // Only here is the input node ever instantiated/probed (Live input chosen and
+            // permission granted by AuditionEngine before this call).
             let input = engine.inputNode
             let inFormat = input.outputFormat(forBus: 0)
             guard inFormat.channelCount > 0, inFormat.sampleRate > 0 else {
@@ -125,6 +140,7 @@ public final class AVAuditionAudio: AuditionAudioBackend {
     }
 
     public func stop() {
+        guard let engine else { return }
         if engine.isRunning { engine.stop() }
         if let source {
             engine.disconnectNodeOutput(source)

@@ -13,7 +13,7 @@ struct HomeView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 14) {
-                LinkStatusBar(session: session, isSimulator: app.isSimulator)
+                LinkStatusBar(session: session, isSimulator: app.isSimulator) { app.retryNow() }
 
                 if case .degraded(let failed) = session.handshake, failed.contains("PING") {
                     bridgeOnlyNotice

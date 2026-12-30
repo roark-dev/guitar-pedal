@@ -68,7 +68,7 @@ class ServerCallbacks : public NimBLEServerCallbacks
         g_conn_handle = info.getConnHandle();
         g_connected   = true;
         digitalWrite(kPinLed, LOW); // on
-        g_core.SetConnected(true, ReadRssi());
+        g_core.SetConnected(true, ReadRssi(), millis());
         // One central at a time: do not keep advertising while connected.
     }
     void onDisconnect(NimBLEServer*, NimBLEConnInfo&, int) override
@@ -144,12 +144,13 @@ void loop()
             break;
         g_core.FeedUart(buf, n);
     }
-    // Keep the RSSI fresh for ESP? replies.
+    // Keep the RSSI fresh for ESP? replies; EV LINK keepalive every 2 s.
     const uint32_t now = millis();
     if(g_connected && now - g_last_rssi_ms >= kRssiPollMs)
     {
         g_last_rssi_ms = now;
         g_core.SetRssi(ReadRssi());
     }
+    g_core.Tick(now);
     delay(1);
 }

@@ -1,0 +1,23 @@
+# virtual_pedal --script seed3/virtual/examples/smoke.txt
+# A short unattended session: turn a knob, bypass, tap a tempo, open the
+# effect list, print the state, leave. Lines starting with # are comments.
+sleep 0.2
+knob 1 0.3
+knob 4 0.8
+sleep 0.3
+fs1 press
+sleep 0.2
+fs2 press
+sleep 0.5
+fs2 press
+sleep 0.5
+fs2 press
+sleep 0.2
+enc hold
+sleep 0.8
+enc +2
+enc push
+sleep 0.2
+state
+oled
+quit

@@ -23,6 +23,8 @@ final class AppModel {
     private(set) var session: PedalSession
     /// Non-nil while the session runs on the simulator.
     private(set) var mock: MockTransport?
+    /// Non-nil while the session runs on the virtual pedal (TCP).
+    private(set) var tcp: TCPTransport?
     private(set) var composer: ComposerEngine
     /// Which composer backend is in use and why (never hidden from the user).
     private(set) var composerStatus: ComposerStatus
@@ -40,6 +42,9 @@ final class AppModel {
     @ObservationIgnored private var errorWatcher: Task<Void, Never>?
 
     var isSimulator: Bool { mock != nil }
+    var isVirtual: Bool { tcp != nil }
+    /// Which kind of link the current session uses.
+    var activeTransport: TransportChoice { mock != nil ? .demo : (tcp != nil ? .virtual : .bluetooth) }
 
     // MARK: Init
 
@@ -57,12 +62,14 @@ final class AppModel {
     }
 
     /// The real app: settings from disk, library in Application Support (or iCloud),
-    /// simulator session until the user picks a pedal.
+    /// then the last chosen link: the demo connects at once, the virtual pedal connects
+    /// at once (and keeps retrying while `virtual_pedal` is not running), Bluetooth waits
+    /// on the Connect screen so the permission prompt only appears on request.
     static func live() -> AppModel {
         let settings = SettingsStore()
         let library = GraphLibrary(folder: GraphLibrary.localFolder())
         let mock = MockTransport()
-        let session = PedalSession(transport: mock, options: sessionOptions(for: settings.settings),
+        let session = PedalSession(transport: mock, options: sessionOptions(for: settings.settings, transport: .demo),
                                    reconnectPolicy: settings.settings.reconnectPolicy)
         let app = AppModel(settings: settings, library: library, session: session, mock: mock)
         app.installPresets(into: session)
@@ -70,8 +77,10 @@ final class AppModel {
         if settings.settings.useICloud {
             Task { await app.setICloud(true, announce: false) }
         }
-        if settings.settings.useSimulator {
-            app.session.connect()
+        switch settings.settings.transport {
+        case .demo: app.session.connect()
+        case .virtual: app.connectVirtual()
+        case .bluetooth: break
         }
         return app
     }
@@ -94,8 +103,74 @@ final class AppModel {
 
     func startSimulator() {
         replaceSession(transport: MockTransport())
-        settings.update { $0.useSimulator = true }
+        settings.update { $0.transport = .demo }
         session.connect()
+    }
+
+    /// Connect to the firmware's virtual pedal (`virtual_pedal`, TCP). Reconnects by the
+    /// usual policy while the process is not up yet.
+    func connectVirtual() {
+        let s = settings.settings
+        let port = UInt16(clamping: max(1, min(s.virtualPort, 65535)))
+        let endpoint = TCPTransport.Endpoint(host: s.virtualHost.trimmingCharacters(in: .whitespaces), port: port)
+        replaceSession(transport: TCPTransport(endpoint: endpoint))
+        settings.update { $0.transport = .virtual }
+        session.connect()
+    }
+
+    /// Change the virtual pedal's endpoint (Settings). Reconnects if that link is in use.
+    func setVirtualEndpoint(host: String, port: Int) {
+        settings.update {
+            $0.virtualHost = host.isEmpty ? TCPTransport.defaultHost : host
+            $0.virtualPort = (1...65535).contains(port) ? port : Int(TCPTransport.defaultPort)
+        }
+        if isVirtual { connectVirtual() }
+    }
+
+    /// Settings → Connection picker.
+    func chooseTransport(_ choice: TransportChoice) {
+        switch choice {
+        case .demo: startSimulator()
+        case .virtual: connectVirtual()
+        case .bluetooth:
+            settings.update { $0.transport = .bluetooth }
+            #if canImport(CoreBluetooth)
+            if settings.settings.lastDeviceID != nil {
+                connectToRememberedDevice()
+                return
+            }
+            #endif
+            // No remembered pedal: leave the current link and show the Connect screen.
+            session.disconnect()
+            mock = nil
+            tcp = nil
+            toast("Scan for your pedal on the Connect screen.", .info)
+        }
+    }
+
+    /// Skip the reconnect back-off and try immediately (status bar "Retry now").
+    func retryNow() {
+        session.connect()
+    }
+
+    /// (Re)connect with the chosen link — Settings' Connect button and the status bar.
+    func connect() {
+        switch settings.settings.transport {
+        case .demo:
+            if isSimulator { session.connect() } else { startSimulator() }
+        case .virtual:
+            if isVirtual { session.connect() } else { connectVirtual() }
+        case .bluetooth:
+            #if canImport(CoreBluetooth)
+            if settings.settings.lastDeviceID != nil {
+                connectToRememberedDevice()
+            } else {
+                toast("Scan for your pedal on the Connect screen.", .info)
+            }
+            #else
+            toast("Bluetooth is not available on this platform.", .error)
+            #endif
+        }
     }
 
     #if canImport(CoreBluetooth)
@@ -108,7 +183,7 @@ final class AppModel {
         let transport = BLETransport(peripheralID: id, name: name)
         replaceSession(transport: transport)
         settings.update {
-            $0.useSimulator = false
+            $0.transport = .bluetooth
             $0.lastDeviceID = id
             $0.lastDeviceName = name
         }
@@ -132,19 +207,29 @@ final class AppModel {
         }
     }
 
-    /// Session tuning derived from settings (applied when a session is created).
-    static func sessionOptions(for s: AppSettings) -> SessionOptions {
+    /// Session tuning derived from settings and the kind of link (applied when a session
+    /// is created). The virtual pedal includes the real ESP32 bridge logic, so `ESP?` is
+    /// answered there too (`expectsBridge` stays on); a bare UART link would turn it off.
+    static func sessionOptions(for s: AppSettings, transport: TransportChoice) -> SessionOptions {
         var o = SessionOptions()
         o.espPollInterval = s.espPolling ? 10 : 0
+        // Every link today ends at the ESP32 bridge logic (BLE: the real one; virtual
+        // pedal: the same BridgeCore compiled into the program; demo: MockBridge).
+        switch transport {
+        case .bluetooth, .virtual, .demo: o.expectsBridge = true
+        }
         return o
     }
 
     private func replaceSession(transport: any Transport) {
         session.shutdown()
         let newMock = transport as? MockTransport
-        session = PedalSession(transport: transport, options: Self.sessionOptions(for: settings.settings),
+        let newTCP = transport as? TCPTransport
+        let kind: TransportChoice = newMock != nil ? .demo : (newTCP != nil ? .virtual : .bluetooth)
+        session = PedalSession(transport: transport, options: Self.sessionOptions(for: settings.settings, transport: kind),
                                reconnectPolicy: settings.settings.reconnectPolicy)
         mock = newMock
+        tcp = newTCP
         installPresets(into: session)
         watchErrors()
     }

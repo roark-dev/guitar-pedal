@@ -13,12 +13,15 @@ public struct ConsoleEntry: Identifiable, Hashable, Sendable {
     public let time: Date
     public let direction: Direction
     public let text: String
+    /// Which link carried the line: "BLE", "TCP", "DEMO" (empty for app notes without a link).
+    public let tag: String
 
-    public init(id: Int, time: Date, direction: Direction, text: String) {
+    public init(id: Int, time: Date, direction: Direction, text: String, tag: String = "") {
         self.id = id
         self.time = time
         self.direction = direction
         self.text = text
+        self.tag = tag
     }
 }
 
@@ -27,14 +30,17 @@ public struct ConsoleEntry: Identifiable, Hashable, Sendable {
 public struct ConsoleLog: Sendable, Equatable {
     public private(set) var entries: [ConsoleEntry] = []
     public var limit: Int
+    /// Stamped on every entry: the transport's short name (`Transport.consoleTag`).
+    public var tag = ""
     private var nextID = 0
 
-    public init(limit: Int = 1000) {
+    public init(limit: Int = 1000, tag: String = "") {
         self.limit = limit
+        self.tag = tag
     }
 
     public mutating func append(_ direction: ConsoleEntry.Direction, _ text: String, at time: Date = Date()) {
-        entries.append(ConsoleEntry(id: nextID, time: time, direction: direction, text: text))
+        entries.append(ConsoleEntry(id: nextID, time: time, direction: direction, text: text, tag: tag))
         nextID += 1
         // Trim in batches: knob events arrive 20/s and removeFirst on every append is
         // quadratic.
@@ -52,7 +58,8 @@ public struct ConsoleLog: Sendable, Equatable {
         let f = ISO8601DateFormatter()
         f.formatOptions = [.withFullTime, .withFractionalSeconds]
         return entries.map { e in
-            "\(f.string(from: e.time)) \(e.direction.rawValue) \(e.text)"
+            let tag = e.tag.isEmpty ? "" : "[\(e.tag)] "
+            return "\(f.string(from: e.time)) \(tag)\(e.direction.rawValue) \(e.text)"
         }.joined(separator: "\n")
     }
 }

@@ -7,7 +7,9 @@
 #   4. render the demo WAVs into firmware/demo-audio (fails on clipping),
 #   5. build the host DSP C library (firmware/hostdsp) with clang when
 #      available (strict -std=c++17, what Xcode uses), run its tests, and
-#      check render_graph reproduces demo-audio/wobbleverb.wav bit for bit.
+#      check render_graph reproduces demo-audio/wobbleverb.wav bit for bit,
+#   6. build the virtual pedal (seed3/virtual), run its TCP scenario suite and
+#      a scripted smoke session.
 #   bash tools/test-host.sh
 # Set BTP_BUILD_DIR if the repo lives on a noexec mount (the sandbox does):
 #   BTP_BUILD_DIR=/tmp/btp-build bash tools/test-host.sh
@@ -58,4 +60,10 @@ if [ -x "$B/demo/render_screens" ]; then
   mkdir -p "$FW/seed3/tests/out"
   "$B/demo/render_screens" "$FW/seed3/tests/out"
 fi
+echo "== virtual pedal (seed3/virtual)"
+cmake -S "$FW/seed3/virtual" -B "$B/virtual" -DCMAKE_BUILD_TYPE=Release >/dev/null
+cmake --build "$B/virtual" -j"$JOBS" | grep -E "error|warning" || true
+ctest --test-dir "$B/virtual" --output-on-failure --timeout 600
+"$B/virtual/virtual_pedal" --port 0 --state-dir none --no-diag --quiet --oled-png none \
+  --script "$FW/seed3/virtual/examples/smoke.txt" >/dev/null && echo "virtual_pedal scripted smoke session ok"
 echo "== all host tests passed"

@@ -49,6 +49,19 @@ int Ui::ListIdAt(int index) const
     return (index >= 0 && index < n) ? tmp[index].id : 0;
 }
 
+// Effect list for a slot with the cursor on the effect currently loaded there.
+void Ui::OpenList(int slot)
+{
+    screen_     = Screen::EffectList;
+    list_slot_  = slot;
+    const int n = ListCount();
+    cursor_     = 0;
+    for(int i = 0; i < n; i++)
+        if(ListIdAt(i) == pedal_.SlotFx(slot))
+            cursor_ = i;
+    scroll_ = cursor_ >= kListRows ? cursor_ - kListRows + 1 : 0;
+}
+
 void Ui::GoHome()
 {
     screen_      = Screen::Home;
@@ -103,17 +116,7 @@ void Ui::OnPush(uint32_t now_ms)
             if(pedal_.Mode() == SwMode::AB)
                 pedal_.Tap(now_ms);
             else
-            {
-                screen_    = Screen::EffectList;
-                list_slot_ = 0;
-                // cursor on the effect currently loaded
-                const int n = ListCount();
-                cursor_     = 0;
-                for(int i = 0; i < n; i++)
-                    if(ListIdAt(i) == pedal_.SlotFx(0))
-                        cursor_ = i;
-                scroll_ = cursor_ >= kListRows ? cursor_ - kListRows + 1 : 0;
-            }
+                OpenList(0);
             break;
         case Screen::EffectList:
             pedal_.SelectEffect(list_slot_, ListIdAt(cursor_));
@@ -140,17 +143,10 @@ void Ui::OnLongPush(uint32_t now_ms)
     confirm_dfu_ = false;
     switch(screen_)
     {
-        case Screen::Home:
-            screen_    = Screen::EffectList;
-            list_slot_ = 0;
-            cursor_ = scroll_ = 0;
-            break;
+        case Screen::Home: OpenList(0); break;
         case Screen::EffectList:
             if(list_slot_ == 0)
-            {
-                list_slot_ = 1;
-                cursor_ = scroll_ = 0;
-            }
+                OpenList(1);
             else
             {
                 screen_ = Screen::Settings;

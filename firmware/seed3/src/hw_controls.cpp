@@ -38,84 +38,23 @@ void HwControls::Tick(uint32_t now_ms, Pedal& pedal, Ui& ui)
     foot_r_.Debounce();
     enc_.Debounce();
 
-    // Left footswitch: short press acts on release (so a hold does not also
-    // toggle), hold 1 s fires once while still held.
-    if(foot_l_.Pressed() && !fl_.hold_fired && foot_l_.TimeHeldMs() >= hwcfg::kHoldMs)
-    {
-        fl_.hold_fired = true;
-        pedal.FootLeftHold(now_ms);
-    }
-    if(foot_l_.FallingEdge())
-    {
-        if(!fl_.hold_fired)
-            pedal.FootLeft(now_ms);
-        fl_.hold_fired = false;
-    }
-    // Right footswitch: in BYPASS_TAP the press itself is the tap (timing
-    // matters for tempo), so it acts on the rising edge; in AB mode it is a
-    // toggle and acts on release like the left one. The hold (toggle B in
-    // BYPASS_TAP) fires at 1 s either way.
-    if(foot_r_.RisingEdge() && pedal.Mode() == SwMode::BypassTap)
-        pedal.FootRight(now_ms);
-    if(foot_r_.Pressed() && !fr_.hold_fired && foot_r_.TimeHeldMs() >= hwcfg::kHoldMs)
-    {
-        fr_.hold_fired = true;
-        pedal.FootRightHold(now_ms);
-    }
-    if(foot_r_.FallingEdge())
-    {
-        if(!fr_.hold_fired && pedal.Mode() == SwMode::AB)
-            pedal.FootRight(now_ms);
-        fr_.hold_fired = false;
-    }
-
-    // Encoder
-    const int32_t inc = enc_.Increment();
-    if(inc != 0)
-        ui.OnEncoder(static_cast<int>(inc), now_ms);
-    if(enc_.Pressed() && !enc_long_fired_ && enc_.TimeHeldMs() >= hwcfg::kLongPushMs)
-    {
-        enc_long_fired_ = true;
-        ui.OnLongPush(now_ms);
-    }
-    if(enc_.FallingEdge())
-    {
-        if(!enc_long_fired_)
-            ui.OnPush(now_ms);
-        enc_long_fired_ = false;
-    }
-
-    // Knobs
+    // Knobs: raw ADC through the pedal's smoothing/hysteresis.
     for(int k = 0; k < kKnobCount; k++)
         knob_raw_[k] = hw_->adc.GetFloat(k);
     pedal.UpdateKnobs(knob_raw_);
 
-    // Expression jack (PINMAP.md detection table): ring ~3.3 V and tip below
-    // it = expression pedal (ratiometric); ring ~0 V = TS plug with a
-    // momentary switch on the tip (tap tempo).
-    const float tip  = hw_->adc.GetFloat(4);
-    const float ring = hw_->adc.GetFloat(5);
-    tip_raw_         = tip;
-    ring_raw_        = ring;
-    if(ring > 0.5f)
-    {
-        float e   = tip / ring;
-        exp_wire_ = NormToWire(e > 1.f ? 1.f : e);
-        ext_sw_debounce_ = 0;
-    }
-    else
-    {
-        const bool pressed = tip < 0.3f;
-        ext_sw_debounce_   = static_cast<uint8_t>((ext_sw_debounce_ << 1) | (pressed ? 1 : 0));
-        if(ext_sw_debounce_ == 0xFF && !ext_sw_pressed_)
-        {
-            ext_sw_pressed_ = true;
-            pedal.Tap(now_ms);
-        }
-        else if(ext_sw_debounce_ == 0x00)
-            ext_sw_pressed_ = false;
-    }
-    pedal.SetExpression(exp_wire_);
+    tip_raw_  = hw_->adc.GetFloat(4);
+    ring_raw_ = hw_->adc.GetFloat(5);
+
+    // Gestures and the expression jack: core logic, identical on the virtual pedal.
+    ControlsLogic::Inputs in;
+    in.foot_left  = foot_l_.Pressed();
+    in.foot_right = foot_r_.Pressed();
+    in.enc_push   = enc_.Pressed();
+    in.enc_delta  = static_cast<int>(enc_.Increment());
+    in.exp_tip    = tip_raw_;
+    in.exp_ring   = ring_raw_;
+    logic_.Tick(in, now_ms, pedal, ui);
 
     // LEDs (PROTOCOL.md table): left = not bypassed / A on, right = tempo blink / B on.
     led_l_.Write(pedal.LedLeft());

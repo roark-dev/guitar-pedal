@@ -565,7 +565,20 @@ final class CodecTests: XCTestCase {
         // Unknown and missing keys keep defaults.
         let partial = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"useSimulator":false,"future":1}"#.utf8))
         XCTAssertFalse(partial.useSimulator)
+        XCTAssertEqual(partial.transport, .bluetooth, "legacy useSimulator=false means Bluetooth")
         XCTAssertEqual(partial.reconnectPolicy, .default)
+        // The transport choice and the virtual endpoint round-trip; the legacy key is not written.
+        s.transport = .virtual
+        s.virtualHost = "192.168.1.20"
+        s.virtualPort = 7331
+        let json = String(decoding: try JSONEncoder().encode(s), as: UTF8.self)
+        XCTAssertTrue(json.contains(#""transport":"virtual""#))
+        XCTAssertFalse(json.contains("useSimulator"))
+        let back = try JSONDecoder().decode(AppSettings.self, from: Data(json.utf8))
+        XCTAssertEqual(back.transport, .virtual)
+        XCTAssertEqual(back.virtualHost, "192.168.1.20")
+        XCTAssertFalse(back.useSimulator)
+        XCTAssertEqual(AppSettings().transport, .demo)
     }
 
     func testFirmwareErrorsHaveFriendlyText() {

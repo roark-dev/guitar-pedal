@@ -3,12 +3,98 @@
 _Owner: iOS engineer agent. Updated at the end of every chunk; the coordinator builds and
 tests on Ben's Mac and returns exact failures._
 
-## No `xcodegen` run needed this round
+## ⚠️ `project.yml` changed — Ben runs `cd app && make xcode` once more
 
-`project.yml` is unchanged since ask B (which needed the one regeneration; done — Ben's
-Team ID is pinned there). This round is Swift only: `make test`, then BTPedal-macOS ⌘R.
+One batched change for ask C: the macOS sandbox entitlement
+**`com.apple.security.network.client`** (outgoing TCP to the virtual pedal) and
+`NSLocalNetworkUsageDescription` in **both** Info.plists (only used when the host is not
+localhost — a Mac on the LAN later; iOS 14+/macOS 15+ local-network privacy). Nothing else.
+The iOS-on-Mac ("Designed for iPad") build needs no entitlement: iOS apps on Apple silicon
+get outgoing network access by default (iOS has no network-client entitlement to set).
+Then `make test`, BTPedal-macOS ⌘R.
 
-## Latest round (2026-12-30): audition follow-up — Dry/Effect, Play once, A/B, loop gap — DONE, awaiting Mac build
+## Latest round (2026-12-30): ask C — `TCPTransport` for the virtual pedal + silent launch — DONE, awaiting Mac build
+
+**Transport** — `PedalCore/Sources/PedalCore/Transport/TCPTransport.swift`
+- `TCPTransport` (`@MainActor`, `Transport`): `Endpoint(host, port)` default
+  127.0.0.1:7331, `Options.connectTimeout` 5 s, display name "Virtual pedal (host:port)",
+  console tag `TCP`. Same event contract as BLE (`connecting` → `connected` →
+  `disconnected(reason)`), raw bytes into the session's `LineAssembler` (no line
+  assembly in the transport, like BLE), whole lines written per `send`. Reconnect is
+  the session's existing `ReconnectPolicy`: a refused connection is reported as
+  "cannot reach 127.0.0.1:7331 — nothing is listening (is virtual_pedal running?)" and
+  retried with back-off; peer close → "connection closed by the pedal"; connect timeout
+  → "connect to … timed out". The virtual pedal's one-client rule is recognised: its
+  `ERR BUSY another-client-is-connected` + close becomes "the virtual pedal already has
+  a client (one at a time) — close the other one". No mock behaviour; the peer is the pedal.
+- Socket seam: `ByteLink` protocol (`start(handler)`, `send`, `cancel`) with
+  `NWByteLink` on Network.framework (`NWConnection`, TCP no-delay, `.waiting` treated as
+  failure + cancel so *our* policy owns retries, 8 KiB receive loop) and an
+  `UnavailableByteLink` where Network.framework does not exist (Linux CI).
+- `Transport.consoleTag` (default "LINK"; BLE / TCP / DEMO) → `ConsoleLog.tag` stamps
+  every `ConsoleEntry.tag`; the Console screen shows a coloured tag column and a header
+  with the link's tag + name + state, and the transcript reads `[TCP] → PING` / `[TCP] ← PONG`.
+- `SessionOptions.expectsBridge` (default true): the handshake skips `ESP?` and the RSSI
+  poll when false. **Kept true for the virtual pedal**: I read
+  `firmware/seed3/virtual/virtual_pedal.{h,cpp}` — the program includes the real
+  `BridgeCore`, so `ESP?` is answered (`--rssi`, default -50) and `VER` carries the
+  esp32 pair, exactly like BLE. (The option exists for a future bare-UART link.)
+
+**App**
+- `AppSettings.transport: TransportChoice` (bluetooth / virtual / demo; legacy
+  `useSimulator` still decoded, no longer written), `virtualHost` / `virtualPort`.
+  `AppModel`: `connectVirtual()`, `setVirtualEndpoint`, `chooseTransport`, `connect()`,
+  `retryNow()`, `activeTransport`, `isVirtual`; launch connects the demo or the virtual
+  pedal according to the saved choice (Bluetooth waits for the Connect screen).
+- Settings → Connection: segmented **Bluetooth / Virtual pedal / Demo**, state, transport
+  name, host:port editor (Apply / Return) when virtual, Connect/Disconnect, footnote per
+  link; ESP? polling toggle only for Bluetooth. Connect screen: "Connect to the virtual
+  pedal" card. Status bar: **Retry now** while a reconnect is pending (skip the back-off
+  right after starting `virtual_pedal`).
+- SETUP-MAC §8 (build/run `virtual_pedal`, choose the link, what the Console shows,
+  entitlement notes), README, troubleshooting rows.
+
+**Tests** — `Tests/PedalCoreTests/FakePedalServer.swift` (in-process stand-in for
+`virtual_pedal`: accepts `ByteLink`s, routes bytes through `MockBridge` + the
+vectors-faithful `MockPedal`, optional byte-chunked replies, refuses a second client
+with the virtual pedal's exact line, can drop links / push unsolicited `EV`s, bare-UART
+mode) and `TCPTransportTests.swift` (12): defaults/tag; connect + framing with replies
+cut into 5-byte pieces and two lines per write; refused connection reason then success;
+connect timeout; peer close; second-client refusal; unsolicited events; **full session
+handshake like the virtual pedal** (ESP? answered, VER with esp32, console tags both
+ways, FX/EV behave as over BLE) and on a bare UART link (no ESP?); session reconnect
+when the virtual pedal restarts; give-up when nothing listens; **all setup-free
+request vectors from `protocol/vectors.json` sent over the transport** (byte-chunked
+replies) and compared; plus one real loopback socket round trip through `NWByteLink`
+(`NWListener` on an ephemeral 127.0.0.1 port; skips itself where it cannot bind).
+No external network anywhere.
+
+**Silent launch (AudioConverter warning)** — `PedalDSP/Sources/PedalDSP/AVAuditionAudio.swift`:
+the `AVAudioEngine` is now created on first use (first Play / sample-rate query), not in
+`init`, and the input node is never instantiated or probed unless Live input was chosen
+and permission granted (that was already the only place it was touched; the launch-time
+log came from the engine object existing at startup). Dry/Effect, Play once, A/B and Loop
+do not touch the input path at all — unchanged.
+
+**Virtual pedal status (firmware side, FYI):** `firmware/seed3/virtual/` landed while I
+worked (no README yet). I built it here and probed it over TCP: the first revision never
+accepted a client because `Loop()`'s "way behind" check used unsigned arithmetic
+(`if(now - next_tick > 200)`) and spun on tick 1 forever; the firmware agent has since
+changed it to `static_cast<int32_t>(…)` in the tree (verified). The connect sequence I
+implemented matches its code: nothing is sent on accept ("nothing is sent until it
+talks, as over BLE"), replies may be split by `--notify-split`, one client at a time.
+
+**Mirror housekeeping:** `firmware/demo-audio/dry.wav` changed again (now exactly 6.000 s);
+re-synced into PedalDSP (`make check-dsp` in sync at hand-off — if the firmware tree moves
+before the Mac build, `make sync-dsp` is the one command to run).
+
+**First-compile risks:** `TCPTransport.swift` (Network.framework API use: `NWConnection`
+state cases, `NWError` patterns, `NWProtocolTCP.Options`), `Transport.consoleTag`
+default-in-extension vs `nonisolated` overrides, `VirtualEndpointEditor`'s
+`TextField(value:format:)`, the `LegacyKeys` decode of `useSimulator`, and the
+`#if canImport(Network)` loopback test's `NWListener(using:on: .any)`.
+
+## Previous round (2026-12-30): audition follow-up — Dry/Effect, Play once, A/B, loop gap — built clean on the Mac, works
 
 No `project.yml` change, **no change to any C source** (neither the mirrored firmware
 files nor `CAuditionSupport`; `make check-dsp` still in sync). Swift only:
@@ -214,7 +300,8 @@ compiled and sanitizer-tested here. Next step: `make xcode`, `make test`, run.
 | 5 Custom effects: graph, validation, storage, upload, screens | written | `EffectGraph` (Codable, wire = compact sorted-key JSON of the full graph), `GraphValidator` in firmware order with firmware reason strings, `GraphLibrary` file-per-graph (+ iCloud folder), `SettingsStore`, UPLOAD/DATA/COMMIT with zlib CRC-32, Library + Graph detail. |
 | 3 BLETransport + Connect + TESTING-WITH-ESP32.md | written | CoreBluetooth transport (NUS, MTU 128 request, chunked writes, reassembly, RSSI, connect timeout) + scanner; `@preconcurrency import CoreBluetooth` after the 47 warnings. Doc written. |
 | 6 AI composer | written; A-round changes await Mac build | `ComposerBackend` protocol; **FoundationModels on-device backend preferred whenever available, regardless of transport**; Auto / On-device / Canned preference; availability reason never hidden (Settings + Compose header); dynamic schema from the catalogue, few-shot, validate + retry up to 2 more attempts with friendly notes; `FakeBackend` ("Canned answers (offline)") for fallback/tests; no cloud backend, no API key anywhere. Try on pedal (115) / Save / Keep on pedal; edits pass the current graph and show a parameter diff. 12 composer tests. |
-| B Audition (PedalDSP + AuditionEngine + cards) | built clean on the Mac, works; follow-up (Dry/Effect, Play once, A/B, loop gap) awaiting build | Firmware DSP engine in the app. C side verified here under ASan/UBSan/TSan. |
+| B Audition (PedalDSP + AuditionEngine + cards) | built clean on the Mac, works, incl. Dry/Effect, Play once, A/B, loop gap | Firmware DSP engine in the app. C side verified here under ASan/UBSan/TSan. |
+| C Virtual pedal link (`TCPTransport`) | written; awaiting Mac build | Network.framework transport + link picker + console tags; tested against an in-process fake virtual pedal. |
 | 4 Polish | written | Reconnect back-off policy (Settings), toasts for every session error with plain-language texts for all firmware `ERR` reasons, VoiceOver labels/values on every control and tile, original app icon (`tools/make_icon.py` → `PedalApp/Resources/Assets.xcassets`). |
 
 ## What was executed WHERE
@@ -241,8 +328,10 @@ were not found from Xcode (fixed: bundled copies + `#filePath` lookup).
 
 ```sh
 cd app
+make xcode                # REQUIRED this round (network.client entitlement, NSLocalNetworkUsageDescription)
 make test                 # swift test --package-path PedalCore && swift test --package-path PedalDSP
-# (make xcode only after a project.yml change — none this round)
+# Virtual pedal: cmake -S firmware/seed3/virtual -B build/virtual && cmake --build build/virtual
+#                ./build/virtual/virtual_pedal   → app: Settings → Connection → Virtual pedal
 # In Xcode: scheme BTPedal-macOS ⌘R → Library → Wobble Verb → Audition on this device → Play
 #           (demo clip through the firmware DSP); Live input asks for the microphone.
 #           scheme BTPedal-iOS, destination = iPhone, ⌘R

@@ -44,6 +44,10 @@ public struct SessionOptions: Sendable {
     public var espPollInterval: TimeInterval = 10
     /// Refuse to stay connected to a Seed3 with a different protocol major.
     public var enforceVersionCheck = true
+    /// The link goes through the ESP32 bridge (BLE): `ESP?` is answered and polled. A
+    /// direct link to the Seed3 (the virtual pedal over TCP) has no bridge, so `ESP?`
+    /// would only earn `ERR BADCMD`; skip it.
+    public var expectsBridge = true
 
     public init() {}
 

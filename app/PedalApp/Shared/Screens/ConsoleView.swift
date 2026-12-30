@@ -20,6 +20,21 @@ struct ConsoleView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            // Which link these lines belong to, so "the firmware answering" is unmistakable.
+            HStack(spacing: 8) {
+                Text(session.transport.consoleTag)
+                    .font(Theme.monoFont.bold())
+                    .foregroundStyle(.black)
+                    .padding(.horizontal, 6).padding(.vertical, 2)
+                    .background(Capsule().fill(session.transport.consoleTag == "TCP" ? Theme.slotB : (session.transport.consoleTag == "BLE" ? Theme.slotA : Theme.textDim)))
+                Text(session.transport.displayName).font(Theme.captionFont).foregroundStyle(Theme.textDim)
+                Spacer()
+                Text(session.connection.label).font(Theme.captionFont).foregroundStyle(session.isConnected ? Theme.good : Theme.textDim)
+            }
+            .padding(.horizontal, 12).padding(.vertical, 6)
+            .background(Theme.surface)
+            .accessibilityElement(children: .combine)
+
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 2) {
@@ -97,6 +112,11 @@ struct ConsoleView: View {
         HStack(alignment: .top, spacing: 8) {
             Text(Self.timeFormat.string(from: entry.time))
                 .foregroundStyle(Theme.textDim)
+            if !entry.tag.isEmpty {
+                Text(entry.tag)
+                    .foregroundStyle(tagColor(entry.tag))
+                    .frame(width: 36, alignment: .leading)
+            }
             Text(entry.direction.rawValue)
                 .foregroundStyle(color(for: entry.direction))
                 .frame(width: 14)
@@ -107,7 +127,16 @@ struct ConsoleView: View {
         }
         .font(Theme.monoFont)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(label(for: entry.direction)) \(entry.text)")
+        .accessibilityLabel("\(entry.tag) \(label(for: entry.direction)) \(entry.text)")
+    }
+
+    /// Bluetooth sky, TCP lilac, demo dim — so a glance tells which link answered.
+    private func tagColor(_ tag: String) -> Color {
+        switch tag {
+        case "BLE": return Theme.slotA
+        case "TCP": return Theme.slotB
+        default: return Theme.textDim
+        }
     }
 
     private func color(for d: ConsoleEntry.Direction) -> Color {

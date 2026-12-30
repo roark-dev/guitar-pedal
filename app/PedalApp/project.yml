@@ -72,6 +72,9 @@ targets:
         # "Audition on this device" can play your guitar interface / microphone through
         # the effect; only asked when you pick Live input.
         NSMicrophoneUsageDescription: "BTPedal uses the audio input to let you hear an effect on your guitar before it goes to the pedal."
+        # The virtual pedal over TCP: localhost needs nothing, but a Mac on the same
+        # network triggers the local-network prompt (iOS 14+), which needs this text.
+        NSLocalNetworkUsageDescription: "BTPedal can talk to the virtual pedal running on a Mac on your network."
         # Lets the Files app / share sheet hand us .pedalfx.json graphs.
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
@@ -109,6 +112,7 @@ targets:
         LSApplicationCategoryType: public.app-category.music
         NSBluetoothAlwaysUsageDescription: "BTPedal talks to your guitar pedal over Bluetooth to show its knobs and choose effects."
         NSMicrophoneUsageDescription: "BTPedal uses the audio input to let you hear an effect on your guitar before it goes to the pedal."
+        NSLocalNetworkUsageDescription: "BTPedal can talk to the virtual pedal running on a Mac on your network."
         CFBundleDocumentTypes:
           - CFBundleTypeName: Pedal effect graph
             LSHandlerRank: Owner
@@ -122,6 +126,8 @@ targets:
         com.apple.security.device.bluetooth: true
         # Live input for "Audition on this device" (guitar interface / microphone).
         com.apple.security.device.audio-input: true
+        # Outgoing TCP to the virtual pedal (127.0.0.1:7331 or a Mac on the network).
+        com.apple.security.network.client: true
         com.apple.security.files.user-selected.read-write: true
     settings:
       base:

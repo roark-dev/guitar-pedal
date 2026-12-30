@@ -66,6 +66,17 @@ a custom graph on the Mac:
 
 Exit 2 with `ERR GRAPH <reason>` for a graph the pedal would reject, exit 1 on clipping.
 
+### Virtual pedal (run the firmware on the Mac, no hardware)
+
+`seed3/virtual/` builds `virtual_pedal`: the firmware core + bridge logic behind TCP
+127.0.0.1:7331, with the OLED as a PNG and the physical controls on stdin. Built and tested by
+`tools/test-host.sh`; see `seed3/virtual/README.md` for the transport contract and the commands.
+
+```sh
+cmake -S seed3/virtual -B /tmp/btp-virtual && cmake --build /tmp/btp-virtual -j
+/tmp/btp-virtual/virtual_pedal --port 7331 --oled-png /tmp/btpedal-oled.png
+```
+
 ## 3. Build the firmware
 
 ```sh
@@ -105,7 +116,7 @@ timing, so follow the order:
    ```
    The pedal restarts into the new firmware by itself.
 
-No toolchain? `prebuilt/` holds the built images plus `FLASH-FROM-MAC.md` (Chrome-only flashing for both boards). No terminal? The [Daisy Web Programmer](https://electro-smith.github.io/Programmer/)
+No terminal? The [Daisy Web Programmer](https://electro-smith.github.io/Programmer/)
 (Chrome) can flash both the bootloader ("Flash Bootloader Image") and `btpedal.bin`
 ("Flash to Bootloader"); pick `seed3/build/btpedal.bin`.
 
@@ -135,7 +146,7 @@ firmware/
     core/           hardware-independent: param, json, codec_util, primitives (DSP),
                     graph (parser/validator/runtime), builtin_graphs, effect_bank,
                     knob_mapper, tap_tempo, line_buffer, pedal (+protocol.cpp), ui/
-    src/            target glue: main.cpp, hw_config.h (PINMAP v1), hw_controls, hw_persist
+    src/            target glue: main.cpp, hw_config.h (PINMAP v1), hw_controls (gestures live in core/controls_logic), hw_persist
     tests/          doctest suites; out/ holds the rendered OLED screens
     demo/           render_demo (WAVs), render_graph (CLI over hostdsp), prims_dump
     lib/            libDaisy, DaisySP (gitignored; fetch-libs.sh)
@@ -143,5 +154,6 @@ firmware/
     btpedal_bridge/ sketch + bridge_core.h    tests/ host tests    blink_c3/ chunk-0 blink
     TEST-WITH-NRF-CONNECT.md
   hostdsp/          btp_dsp.h/.cpp C library over the engine for the app, sources.txt, tests
+  seed3/virtual/    virtual_pedal: firmware core + bridge behind TCP, OLED PNG, stdin controls, tests
   demo-audio/       dry.wav + one WAV per effect setting + wobbleverb.wav
 ```

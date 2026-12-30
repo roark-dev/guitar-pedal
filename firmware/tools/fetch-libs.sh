@@ -42,9 +42,13 @@ git -C "$LIB/DaisySP" config submodule.DaisySP-LGPL.url https://github.com/Elect
 clone_at https://github.com/Electro-smith/DaisySP-LGPL.git "$LIB/DaisySP/DaisySP-LGPL" "$DAISYSP_LGPL_COMMIT"
 
 JOBS="$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 2)"
-echo "== building libDaisy"
-make -C "$LIB/libDaisy" -j"$JOBS" >/dev/null
-echo "== building DaisySP (+LGPL)"
-make -C "$LIB/DaisySP" -j"$JOBS" >/dev/null
-ls -la "$LIB/libDaisy/build/libdaisy.a" "$LIB/DaisySP/build/libdaisysp.a" "$LIB/DaisySP/DaisySP-LGPL/build/libdaisysp-lgpl.a" 2>/dev/null || true
+if command -v arm-none-eabi-gcc >/dev/null 2>&1; then
+  echo "== building libDaisy"
+  make -C "$LIB/libDaisy" -j"$JOBS" >/dev/null
+  echo "== building DaisySP (+LGPL)"
+  make -C "$LIB/DaisySP" -j"$JOBS" >/dev/null
+  ls -la "$LIB/libDaisy/build/libdaisy.a" "$LIB/DaisySP/build/libdaisysp.a" "$LIB/DaisySP/DaisySP-LGPL/build/libdaisysp-lgpl.a" 2>/dev/null || true
+else
+  echo "== arm-none-eabi-gcc not found: sources fetched, ARM library builds skipped (enough for the host tools, hostdsp and the virtual pedal)"
+fi
 echo "done"

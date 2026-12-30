@@ -28,27 +28,59 @@ struct SettingsView: View {
     // MARK: Connection
 
     private var connectionSection: some View {
-        Section("Connection") {
-            LabeledContent("Link", value: session.connection.label)
-            LabeledContent("Transport", value: app.isSimulator ? "Simulator" : session.transport.displayName)
+        Section {
+            Picker("Link", selection: Binding(
+                get: { settings.transport },
+                set: { app.chooseTransport($0) })) {
+                ForEach(TransportChoice.allCases, id: \.self) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .accessibilityLabel("Pedal link: Bluetooth, virtual pedal or demo")
+
+            LabeledContent("State", value: session.connection.label)
+            LabeledContent("Transport", value: transportName)
+            if settings.transport == .virtual {
+                VirtualEndpointEditor(host: settings.virtualHost, port: settings.virtualPort) { host, port in
+                    app.setVirtualEndpoint(host: host, port: port)
+                }
+            }
             if session.isConnected {
                 Button("Disconnect", role: .destructive) { app.disconnect() }
             } else {
-                Button("Connect") { session.connect() }
+                Button("Connect") { app.connect() }
             }
-            if !app.isSimulator {
-                Button("Switch to the simulator") { app.startSimulator() }
-            } else {
-                Text("Disconnect to pick a real pedal on the Connect screen.")
-                    .font(Theme.captionFont).foregroundStyle(Theme.textDim)
+            if settings.transport == .bluetooth {
+                Toggle("Poll bridge RSSI (ESP?)", isOn: Binding(
+                    get: { settings.espPolling },
+                    set: { on in app.settings.update { $0.espPolling = on } }))
+                .tint(Theme.accent)
+                Text("Polling applies from the next connection.").font(Theme.captionFont).foregroundStyle(Theme.textDim)
             }
-            Toggle("Poll bridge RSSI (ESP?)", isOn: Binding(
-                get: { settings.espPolling },
-                set: { on in app.settings.update { $0.espPolling = on } }))
-            .tint(Theme.accent)
-            Text("Polling applies from the next connection.").font(Theme.captionFont).foregroundStyle(Theme.textDim)
+        } header: {
+            Text("Connection")
+        } footer: {
+            Text(connectionFootnote)
         }
         .listRowBackground(Theme.surface)
+    }
+
+    private var transportName: String {
+        switch app.activeTransport {
+        case .demo: return "Demo pedal (simulated)"
+        case .virtual: return session.transport.displayName
+        case .bluetooth: return session.transport.displayName
+        }
+    }
+
+    private var connectionFootnote: String {
+        switch settings.transport {
+        case .bluetooth:
+            return "The real pedal over Bluetooth LE through the ESP32 bridge. Pick it on the Connect screen; the last one is remembered."
+        case .virtual:
+            return "The firmware's virtual pedal: the real Seed3 firmware core running as a program on this Mac (firmware/seed3/virtual/virtual_pedal), reached over TCP. Same line protocol as Bluetooth, no bridge. The app keeps retrying while it is not running."
+        case .demo:
+            return "The in-app simulated pedal (reproduces protocol/vectors.json). No hardware, no other program."
+        }
     }
 
     // MARK: Footswitch mode
@@ -251,6 +283,44 @@ struct SettingsView: View {
             Text("The demo switches to the simulator, lists effects, loads Delay into A and Reverb into B, remaps knob 2, moves knobs and works the footswitches. Watch Home while it runs.")
         }
         .listRowBackground(Theme.surface)
+    }
+}
+
+/// Host/port fields for the virtual pedal; applied on commit (Return / focus loss).
+private struct VirtualEndpointEditor: View {
+    @State var host: String
+    @State var port: Int
+    let onCommit: (String, Int) -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            TextField("Host", text: $host)
+                .textFieldStyle(.roundedBorder)
+                .font(Theme.monoFont)
+                .autocorrectionDisabled()
+                #if os(iOS)
+                .textInputAutocapitalization(.never)
+                .keyboardType(.URL)
+                #endif
+                .onSubmit(commit)
+                .accessibilityLabel("Virtual pedal host")
+            Text(":").foregroundStyle(Theme.textDim)
+            TextField("Port", value: $port, format: .number.grouping(.never))
+                .textFieldStyle(.roundedBorder)
+                .font(Theme.monoFont)
+                .frame(width: 76)
+                #if os(iOS)
+                .keyboardType(.numberPad)
+                #endif
+                .onSubmit(commit)
+                .accessibilityLabel("Virtual pedal port")
+            Button("Apply", action: commit)
+                .font(Theme.captionFont)
+        }
+    }
+
+    private func commit() {
+        onCommit(host.trimmingCharacters(in: .whitespaces), port)
     }
 }
 

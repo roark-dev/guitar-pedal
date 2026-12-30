@@ -16,6 +16,7 @@ struct ConnectView: View {
                     #if canImport(CoreBluetooth)
                     scanSection
                     #endif
+                    virtualSection
                     simulatorSection
                     if let reason = disconnectReason {
                         Text(reason)
@@ -125,15 +126,32 @@ struct ConnectView: View {
     }
     #endif
 
+    /// The firmware core running as a program on this Mac, reached over TCP.
+    private var virtualSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Virtual pedal").font(Theme.labelFont)
+            Text("The real firmware core running as a program (firmware/seed3/virtual/virtual_pedal) on \(app.settings.settings.virtualHost):\(app.settings.settings.virtualPort). Same protocol as Bluetooth, no hardware. Start it first; the app keeps retrying.")
+                .font(Theme.captionFont).foregroundStyle(Theme.textDim)
+            Button {
+                app.connectVirtual()
+            } label: {
+                Label("Connect to the virtual pedal", systemImage: "desktopcomputer").bigButton(fill: Theme.surfaceRaised, foreground: Theme.text)
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("TCP \(app.settings.settings.virtualHost) port \(app.settings.settings.virtualPort); change it in Settings")
+        }
+        .card()
+    }
+
     private var simulatorSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("No pedal yet?").font(Theme.labelFont)
-            Text("The simulator behaves like a real pedal: effects, moving knobs, footswitch events, uploads. Everything in the app works against it.")
+            Text("The demo pedal is simulated inside the app: effects, moving knobs, footswitch events, uploads. Everything in the app works against it.")
                 .font(Theme.captionFont).foregroundStyle(Theme.textDim)
             Button {
                 app.startSimulator()
             } label: {
-                Label("Use the simulator", systemImage: "play.circle.fill").bigButton(fill: Theme.surfaceRaised, foreground: Theme.text)
+                Label("Use the demo pedal", systemImage: "play.circle.fill").bigButton(fill: Theme.surfaceRaised, foreground: Theme.text)
             }
             .buttonStyle(.plain)
         }

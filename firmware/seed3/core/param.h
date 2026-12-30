@@ -15,6 +15,7 @@ namespace btp
 constexpr int kMaxParams     = 6;  // exposed params per effect (EFFECT_GRAPH.md)
 constexpr int kMaxKnobs      = 4;  // 3 fitted + optional 4th
 constexpr int kNameLen       = 16; // protocol name token length
+constexpr int kShortNameLen  = 7;  // OLED knob label (64 px cell: "A " + 7 chars)
 constexpr int kMaxEnumValues = 6;
 
 enum class Curve : uint8_t
@@ -28,6 +29,7 @@ enum class Curve : uint8_t
 struct Param
 {
     char  name[kNameLen + 1];
+    char  short_name[kShortNameLen + 1]; // OLED only; the protocol always uses `name`
     char  unit[8]; // protocol token: "ms" "Hz" "%" "dB" "none" ...
     float min, max;
     float def; // normalized 0..1
@@ -41,7 +43,14 @@ struct Param
     // truncates. Returns characters written. Kept short: the OLED home screen
     // has ~6 characters per knob column.
     int Format(float norm, char* out, size_t n) const;
+    // Fills short_name from name: a dictionary of usual abbreviations
+    // (Feedback -> Fdbk, PreDelay -> PreDly, Resonance -> Reso ...), otherwise
+    // lowercase vowels are dropped from the right until it fits 7 characters.
+    void ComputeShortName();
 };
+
+// Exposed for tests: the abbreviation rule on its own.
+void ShortDisplayName(const char* name, char* out, size_t out_len);
 
 // Helpers shared by firmware + tests.
 inline float Clamp01(float v)

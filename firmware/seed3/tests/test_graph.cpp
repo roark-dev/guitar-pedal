@@ -76,8 +76,10 @@ TEST_CASE("the spec's WobbleVerb example parses, orders and costs as expected")
     CHECK(g.nodes[idx("ch")].params[1] == 4.f);
     CHECK(g.nodes[idx("ch")].params[2] == 0.f); // feedback default
     CHECK(g.nodes[idx("rv")].params[2] == 0.f); // predelay default
-    // exposed param mapping
+    // exposed param mapping (+ OLED short names derived, wire names intact)
     CHECK(std::string(g.params[2].param.unit) == "%");
+    CHECK(std::string(g.params[1].param.name) == "Depth");
+    CHECK(std::string(g.params[1].param.short_name) == "Depth");
     CHECK(g.params[2].targets[0].scale == doctest::Approx(0.01f));
     CHECK(g.params[0].param.curve == Curve::Log);
     CHECK(g.params[0].param.ToDisplay(g.params[0].param.def) == doctest::Approx(0.8f));

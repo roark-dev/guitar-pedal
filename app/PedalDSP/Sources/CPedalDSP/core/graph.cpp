@@ -257,6 +257,7 @@ GraphError ParseExposed(Ctx& c, int params_tok)
         Param& p = ed.param;
         if(!j.GetString(j.Find(pt, "name"), p.name, sizeof p.name) || !ValidName(p.name, kNameLen))
             return c.Fail(GraphError::Schema, "param-name");
+        p.ComputeShortName(); // OLED label; the wire keeps the full name
         for(int k = 0; k < c.g.n_params; k++)
             if(std::strcmp(c.g.params[k].param.name, p.name) == 0)
                 return c.Fail2(GraphError::Schema, "duplicate-param", p.name);

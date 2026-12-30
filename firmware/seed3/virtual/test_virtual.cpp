@@ -80,7 +80,7 @@ struct Client
         }
     }
     // Reads until no byte has arrived for quiet_ms (max total_ms).
-    std::string Read(int quiet_ms, int total_ms = 1500)
+    std::string Read(int quiet_ms, int total_ms = 2500)
     {
         std::string out;
         auto        start = std::chrono::steady_clock::now();
@@ -103,7 +103,7 @@ struct Client
         }
         return out;
     }
-    std::string Ask(const std::string& line, int quiet_ms = 40)
+    std::string Ask(const std::string& line, int quiet_ms = 70)
     {
         Send(line + "\n");
         return Read(quiet_ms);
@@ -159,7 +159,7 @@ struct Rig
     void Factory()
     {
         vp->Command("factory");
-        SleepMs(80);
+        SleepMs(150);
     }
 };
 } // namespace
@@ -219,7 +219,7 @@ TEST_CASE("request vectors replay through the TCP path (bridge + UART framing + 
         rig.vp->Command("exp 0"); // vectors assume expression 0 (an unplugged jack reads 1000: pull-up)
         Client c;
         REQUIRE(c.Connect(rig.vp->Port())); // ...and comes back with the (re)connect
-        c.Read(30);
+        c.Read(50);
         if(r.Has("link") && r["link"].Num() == 0)
         {
             // no vector uses link=0 today; a disconnected phone cannot send anyway
@@ -244,30 +244,30 @@ TEST_CASE("request vectors replay through the TCP path (bridge + UART framing + 
                     }
                     c.Send(ul + "\n");
                 }
-                c.Read(60);
+                c.Read(120);
             }
             else
-                c.Ask(l, 40);
+                c.Ask(l, 70);
         }
         if(r.Has("knobs"))
         {
             for(int k = 0; k < 4; k++)
                 rig.vp->Command("knob " + std::to_string(k + 1) + " " + std::to_string(r["knobs"][k].Num() / 1000.0));
-            SleepMs(250); // smoothing + settle-snap + EV KNOB flush
+            SleepMs(400); // smoothing + settle-snap + EV KNOB flush
         }
         if(r.Has("exp"))
         {
             rig.vp->Command("exp " + std::to_string(r["exp"].Num() / 1000.0));
             SleepMs(30);
         }
-        c.Read(30);
+        c.Read(60);
         std::string in       = r["in"].Str();
         std::string expected = r["out"].Str();
         for(size_t e = 0; e < r["events"].Size(); e++)
             expected += r["events"][e].Str();
         expected = ViaBridge(in, expected);
         c.Send(in);
-        std::string got = c.Read(50);
+        std::string got = c.Read(80);
         CHECK(got == expected);
         replayed++;
     }

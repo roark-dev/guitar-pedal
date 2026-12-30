@@ -94,4 +94,25 @@ TEST_CASE("Format produces short OLED-friendly strings without float printf")
     CHECK(std::strlen(buf) == 3);
 }
 
+TEST_CASE("OLED short names: dictionary first, then vowel-dropping, never over 7 chars")
+{
+    char b[8];
+    ShortDisplayName("Feedback", b, sizeof b);
+    CHECK(std::string(b) == "Fdbk");
+    ShortDisplayName("PreDelay", b, sizeof b);
+    CHECK(std::string(b) == "PreDly");
+    ShortDisplayName("Depth", b, sizeof b);
+    CHECK(std::string(b) == "Depth");
+    ShortDisplayName("Mix", b, sizeof b);
+    CHECK(std::string(b) == "Mix");
+    ShortDisplayName("Wobbliness", b, sizeof b); // not in the table: drop vowels from the right
+    CHECK(std::strlen(b) <= 7);
+    CHECK(b[0] == 'W');
+    ShortDisplayName("ABCDEFGHIJKLMNOP", b, sizeof b); // no vowels to drop: hard cut
+    CHECK(std::string(b) == "ABCDEFG");
+    Param p = MakeParam("Feedback", "%", 0.f, 95.f, 35.f, Curve::Lin);
+    CHECK(std::string(p.short_name) == "Fdbk");
+    CHECK(std::string(p.name) == "Feedback"); // protocol name untouched
+}
+
 TEST_SUITE_END();

@@ -236,7 +236,7 @@ void Ui::RenderHome(Framebuffer& fb, uint32_t now_ms)
         const GraphInstance* g = pedal_.Ctl(m.slot);
         const Param&         p = g->ParamAt(m.param);
         char                 label[12];
-        std::snprintf(label, sizeof label, "%c %.7s", 'A' + m.slot, p.name);
+        std::snprintf(label, sizeof label, "%c %s", 'A' + m.slot, p.short_name); // <= 7 chars, fits the 64 px cell
         fb.Text(cx + 8, cy, label);
         const float norm = g->GetParam(m.param);
         fb.Bar(cx + 1, cy + 10, 24, 7, norm);

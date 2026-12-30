@@ -12,10 +12,75 @@ static void CopyStr(char* dst, size_t n, const char* src)
     dst[n - 1] = 0;
 }
 
+// Common parameter words and their pedal-world abbreviations (<= 7 chars).
+// Matched case-insensitively against the whole name.
+static const struct
+{
+    const char* name;
+    const char* abbr;
+} kShortNames[] = {
+    {"Feedback", "Fdbk"},   {"PreDelay", "PreDly"}, {"Predelay", "PreDly"}, {"Resonance", "Reso"},
+    {"Threshold", "Thresh"}, {"Attack", "Atk"},     {"Release", "Rel"},     {"Sustain", "Sus"},
+    {"Frequency", "Freq"},  {"Cutoff", "Cutoff"},   {"Intensity", "Intens"}, {"Saturation", "Sat"},
+    {"Presence", "Pres"},   {"Character", "Char"},  {"Modulation", "Mod"},  {"Regen", "Regen"},
+    {"Diffusion", "Diffus"}, {"Brightness", "Bright"}, {"Treble", "Treble"}, {"Volume", "Vol"},
+    {"Balance", "Bal"},     {"Spread", "Spread"},   {"Density", "Dens"},    {"Smoothing", "Smooth"},
+};
+
+static bool IEquals(const char* a, const char* b)
+{
+    for(; *a && *b; a++, b++)
+    {
+        char ca = *a, cb = *b;
+        if(ca >= 'A' && ca <= 'Z')
+            ca = static_cast<char>(ca - 'A' + 'a');
+        if(cb >= 'A' && cb <= 'Z')
+            cb = static_cast<char>(cb - 'A' + 'a');
+        if(ca != cb)
+            return false;
+    }
+    return *a == 0 && *b == 0;
+}
+
+void ShortDisplayName(const char* name, char* out, size_t out_len)
+{
+    if(out_len == 0)
+        return;
+    for(const auto& e : kShortNames)
+        if(IEquals(name, e.name))
+        {
+            CopyStr(out, out_len, e.abbr);
+            return;
+        }
+    char buf[kNameLen + 1];
+    CopyStr(buf, sizeof buf, name);
+    size_t len = std::strlen(buf);
+    // Drop lowercase vowels from the right (never the first character) until it fits.
+    for(size_t i = len; i > 1 && len > static_cast<size_t>(kShortNameLen);)
+    {
+        i--;
+        const char c = buf[i];
+        if(c == 'a' || c == 'e' || c == 'i' || c == 'o' || c == 'u')
+        {
+            std::memmove(buf + i, buf + i + 1, len - i); // includes the NUL
+            len--;
+        }
+    }
+    if(len > static_cast<size_t>(kShortNameLen))
+        buf[kShortNameLen] = 0;
+    CopyStr(out, out_len, buf);
+}
+
+void Param::ComputeShortName()
+{
+    ShortDisplayName(name, short_name, sizeof short_name);
+}
+
 Param MakeParam(const char* name, const char* unit, float min, float max, float def_display, Curve curve)
 {
     Param p{};
     CopyStr(p.name, sizeof p.name, name);
+    p.ComputeShortName();
     CopyStr(p.unit, sizeof p.unit, unit);
     p.min        = min;
     p.max        = max;
@@ -29,6 +94,7 @@ Param MakeEnumParam(const char* name, const char* const* values, int count, int 
 {
     Param p{};
     CopyStr(p.name, sizeof p.name, name);
+    p.ComputeShortName();
     CopyStr(p.unit, sizeof p.unit, "none");
     p.curve      = Curve::Enum;
     p.enum_count = count > kMaxEnumValues ? kMaxEnumValues : count;

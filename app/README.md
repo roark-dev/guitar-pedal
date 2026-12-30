@@ -68,8 +68,10 @@ later under `PedalApp/Shared` or `PedalApp/Resources` are picked up automaticall
 
 **Simulator mode** (the default on first launch; Settings → Connection → *Switch to the simulator* brings it back) runs the whole app
 against `MockTransport`, a simulated ESP32 bridge + Seed3 that reproduces every case in
-`protocol/vectors.json`. Everything — including the composer with its offline
-`FakeBackend` — works without hardware. *Run demo* plays the scripted tour in [DEMO.md](DEMO.md).
+`protocol/vectors.json`. Everything works without hardware; the composer uses Apple's
+on-device model whenever it is available (simulator or pedal alike) and the offline
+`FakeBackend` otherwise — Settings → AI composer always says which and why.
+*Run demo* plays the scripted tour in [DEMO.md](DEMO.md).
 
 ## Design rules baked in
 

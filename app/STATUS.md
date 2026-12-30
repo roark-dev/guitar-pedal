@@ -3,6 +3,71 @@
 _Owner: iOS engineer agent. Updated at the end of every chunk; the coordinator builds and
 tests on Ben's Mac and returns exact failures._
 
+## Latest round (2026-12-29): ask A — on-device composer on the Mac — DONE, awaiting Mac build
+
+Mac result from the previous round: app builds and runs (BTPedal-iOS as "My Mac
+(Designed for iPad)"), all screens work against the simulator incl. the Wobble Verb
+upload. The coordinator's `public init` on `KnobReadout` is in this tree; an audit of the
+other public structs found none the app constructs without a public init
+(`DiscoveredPedal`, `GraphDiff.Change`, `MockPedal.StoredGraph/Upload` are only built
+inside the package).
+
+What changed for A:
+
+- `Composer/FoundationModelsBackend.swift`: new `ComposerPreference` (auto / onDevice /
+  canned; legacy "fake" reads as canned), `OnDeviceModelState` (available, notCompiledIn,
+  osTooOld, appleIntelligenceOff, modelDownloading, deviceNotEligible, unknown) with plain
+  words for each, `ComposerStatus` (headline + detail), and `ComposerBackends.resolve(_:)`.
+  **The on-device model is preferred whenever `SystemLanguageModel.default.availability`
+  is `.available`, regardless of transport**; `auto` falls back to canned and says why;
+  `onDevice` never falls back (composing shows the reason); `canned` is by choice.
+  `FakeBackend.name` is now "Canned answers (offline)".
+- `AppModel`: `composerStatus`, `setComposerPreference`, `refreshComposerBackend(force:)`
+  (re-resolves; swaps the engine's backend when the answer changed; toasts when the
+  on-device model becomes available). Called on scene `.active`, and when Settings'
+  composer section or the Compose header appear. The transport swap no longer touches the
+  composer.
+- `SettingsView` → "AI composer": segmented Auto / On-device / Canned, "In use", the
+  on-device state in short + plain words (e.g. "Apple Intelligence is turned off. Turn it
+  on in System Settings → Apple Intelligence & Siri…"), **Check again** button when the
+  state can change, the "Try on pedal loads into" picker.
+- `ComposerView` header shows the same headline and, when not on-device, the reason.
+- `AppSettings.composerPreference` (computed over the stored `composerBackend` string).
+- New `Tests/PedalCoreTests/ComposerTests.swift` (12 tests: preference parsing, resolve
+  for all three preferences in whatever state the test host is in, every state has words,
+  FakeBackend picking/editing within catalogue ranges, engine validate-and-retry with the
+  friendly note, iteration diff, unavailable backend, prompt contents, FoundationModels
+  decode/sanitize/schema under `#if canImport`).
+- `SETUP-MAC.md` §6 rewritten: turn on Apple Intelligence, wait for the download, Settings
+  shows the state, preference semantics, first prompt to try. README updated.
+- macOS target check (A3): sandbox entitlements are app-sandbox + device.bluetooth +
+  files.user-selected; FoundationModels needs no entitlement, so nothing blocks it. No
+  `project.yml` change for A (no `xcodegen` run needed).
+
+**To test on the Mac (macOS 26.6.2, Apple Silicon):** `make test` → BTPedal-macOS ⌘R →
+Settings → AI composer. With Apple Intelligence on and downloaded it must read "In use:
+On-device (Apple Intelligence)"; with it off, the exact reason + Check again. Then
+Compose → "a slow chorus into a dark hall" → card → Try on pedal (simulator is fine).
+First-compile risks: `ComposerStatus`/`OnDeviceModelState`/`ComposerTests` are new and
+uncompiled; everything else in this round is UI wiring over existing APIs.
+
+### Ask B — audition (hear effects in the app) — NOT STARTED, plan acknowledged
+
+Order after the A build: `app/PedalDSP/` SwiftPM C++17 target with a module map over
+`btp_dsp.h` (sources = committed copies of `firmware/hostdsp/*` per `sources.txt`,
+`make sync-dsp` to refresh, `make check` fails on drift); `DSPEngine` protocol with a
+stub until the firmware files land; `AuditionEngine` on `AVAudioEngine` +
+`AVAudioSourceNode` at 48 kHz, demo clip (`firmware/demo-audio/dry.wav` copied into
+Resources, looped) or live input (mic permission; `NSMicrophoneUsageDescription` in both
+Info.plists; `com.apple.security.device.audio-input` on macOS), real-time-safe
+`process()` with atomics for knobs; "Audition on this device" card on GraphDetailView
+and built-in effect rows (Play/Stop, input picker, four **local-only** knobs labelled
+"Audition knobs (this device only)", cost/budget from `btp_engine_graph_cost` beside the
+validator's estimate); composer card gets "Hear it" next to "Try on pedal"; tests: PedalDSP
+smoke (wobbleverb.json, 1 s, no NaN, output ≠ input) and AuditionEngine state machine
+with a fake clock. **Linking PedalDSP into the app targets changes `project.yml`, so Ben
+will need ONE more `xcodegen generate` (`make xcode`) when B lands.**
+
 ## Where we are
 
 All seven chunks are **written**. Chunks 0–2 and the codec/model part of 5 were compiled
@@ -21,7 +86,7 @@ Next step is the Mac build loop (commands at the bottom).
 | 2 MockTransport + five screens + previews + demo | written; previously built OK on Mac | Mock reproduces the vectors exactly (factory state, default-map rule, BUSY window, uploads). Screens: Home, Effects, Mapping, Console, Settings (+ Connect, Library, Graph detail, Composer). `DemoScript` is also a unit test. |
 | 5 Custom effects: graph, validation, storage, upload, screens | written | `EffectGraph` (Codable, wire = compact sorted-key JSON of the full graph), `GraphValidator` in firmware order with firmware reason strings, `GraphLibrary` file-per-graph (+ iCloud folder), `SettingsStore`, UPLOAD/DATA/COMMIT with zlib CRC-32, Library + Graph detail. |
 | 3 BLETransport + Connect + TESTING-WITH-ESP32.md | written | CoreBluetooth transport (NUS, MTU 128 request, chunked writes, reassembly, RSSI, connect timeout) + scanner; `@preconcurrency import CoreBluetooth` after the 47 warnings. Doc written. |
-| 6 AI composer | written | `ComposerBackend` protocol; **FoundationModels on-device backend first and default** (availability-gated, dynamic schema from the catalogue, few-shot, validate + retry up to 2 more attempts with friendly notes); `FakeBackend` for simulator/tests; no cloud backend, no API key anywhere. Try on pedal (115) / Save / Keep on pedal; edits pass the current graph and show a parameter diff. |
+| 6 AI composer | written; A-round changes await Mac build | `ComposerBackend` protocol; **FoundationModels on-device backend preferred whenever available, regardless of transport**; Auto / On-device / Canned preference; availability reason never hidden (Settings + Compose header); dynamic schema from the catalogue, few-shot, validate + retry up to 2 more attempts with friendly notes; `FakeBackend` ("Canned answers (offline)") for fallback/tests; no cloud backend, no API key anywhere. Try on pedal (115) / Save / Keep on pedal; edits pass the current graph and show a parameter diff. 12 composer tests. |
 | 4 Polish | written | Reconnect back-off policy (Settings), toasts for every session error with plain-language texts for all firmware `ERR` reasons, VoiceOver labels/values on every control and tile, original app icon (`tools/make_icon.py` → `PedalApp/Resources/Assets.xcassets`). |
 
 ## What was executed WHERE
@@ -32,7 +97,7 @@ compiled or run here. What did run here, on the current tree:
 - `python3 -I tools/refcodec.py --check ../protocol` → **781/781 official checks pass**
   (Python mirror of parser, serializer, assembler, validator, simulated Seed3 + bridge).
 - `python3 -I tools/refcodec.py --selftest ../protocol` → 21/21.
-- `python3 -I tools/swiftlint_lite.py PedalCore PedalApp` → 46 files, no structural findings.
+- `python3 -I tools/swiftlint_lite.py PedalCore PedalApp` → 47 files, no structural findings.
 - `python3 -I tools/make_icon.py PedalApp/Resources` → 11 icon PNGs + `Contents.json`.
 - A manual cross-check of every `session.`/`model.`/`library.`/`engine.` member the app
   uses against the public API of PedalCore (grep-based, all present).
@@ -76,9 +141,11 @@ in `project.yml`; `make test` is unaffected).
 - **Compatibility rule:** Seed3 semver major ≤ `PedalProtocol.supportedMajor` (1) — the
   firmware reports 0.1.0 and the contract says "refuses across a major mismatch", so 0.x
   is accepted; the app disconnects on purpose when the major is greater.
-- **Composer: on-device first.** `ComposerBackends.preferred` returns FoundationModels
-  when iOS 26/macOS 26 + Apple Intelligence are available, otherwise `FakeBackend` in
-  simulator mode or an `UnavailableBackend` that explains what is missing. Anthropic/cloud
+- **Composer: on-device first, transport-independent.** `ComposerBackends.resolve`
+  returns FoundationModels whenever `SystemLanguageModel.default.availability` is
+  available; `auto` falls back to `FakeBackend` and reports why, `onDevice` reports an
+  `UnavailableBackend` with the reason, `canned` is by choice. Availability is re-checked
+  when the app becomes active and when the composer/settings appear. Anthropic/cloud
   backend intentionally not built; the protocol leaves room for it.
 - **Official vectors adopted; draft vectors deleted.** Package resources are copies of
   `protocol/primitives.json`, `protocol/vectors.json`, `protocol/examples/wobbleverb.json`

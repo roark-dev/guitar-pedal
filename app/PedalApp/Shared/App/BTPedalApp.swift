@@ -4,6 +4,7 @@ import SwiftUI
 @main
 struct BTPedalApp: App {
     @State private var app = AppModel.live()
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
         WindowGroup {
@@ -14,6 +15,11 @@ struct BTPedalApp: App {
                 #if os(macOS)
                 .frame(minWidth: 480, minHeight: 720)
                 #endif
+                .onChange(of: scenePhase) { _, phase in
+                    // Coming back from System Settings (Apple Intelligence switched on, model
+                    // downloaded): re-check the on-device model and switch to it.
+                    if phase == .active { app.refreshComposerBackend() }
+                }
         }
         #if os(macOS)
         .defaultSize(width: 520, height: 860)

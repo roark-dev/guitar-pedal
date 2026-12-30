@@ -23,6 +23,8 @@ final class AppModel {
     /// Non-nil while the session runs on the simulator.
     private(set) var mock: MockTransport?
     private(set) var composer: ComposerEngine
+    /// Which composer backend is in use and why (never hidden from the user).
+    private(set) var composerStatus: ComposerStatus
     #if canImport(CoreBluetooth)
     let scanner = BLEScanner()
     #endif
@@ -43,9 +45,9 @@ final class AppModel {
         self.library = library
         self.session = session
         self.mock = mock
-        self.composer = ComposerEngine(
-            backend: ComposerBackends.preferred(settings.settings.composerBackend, simulatorMode: mock != nil),
-            catalogue: .bundled)
+        let resolved = ComposerBackends.resolve(settings.settings.composerPreference)
+        self.composer = ComposerEngine(backend: resolved.backend, catalogue: .bundled)
+        self.composerStatus = resolved.status
         watchErrors()
     }
 
@@ -138,7 +140,6 @@ final class AppModel {
                                reconnectPolicy: settings.settings.reconnectPolicy)
         mock = newMock
         installPresets(into: session)
-        composer.setBackend(ComposerBackends.preferred(settings.settings.composerBackend, simulatorMode: newMock != nil))
         watchErrors()
     }
 
@@ -158,9 +159,25 @@ final class AppModel {
         session.reconnectPolicy = policy
     }
 
-    func setComposerBackend(_ preference: String) {
-        settings.update { $0.composerBackend = preference }
-        composer.setBackend(ComposerBackends.preferred(preference, simulatorMode: isSimulator))
+    func setComposerPreference(_ preference: ComposerPreference) {
+        settings.update { $0.composerPreference = preference }
+        refreshComposerBackend(force: true)
+    }
+
+    /// Re-check the on-device model (Apple Intelligence can be switched on, or finish
+    /// downloading, while the app runs) and swap the backend if the answer changed.
+    /// Called when the app becomes active and when Settings / Composer appear.
+    func refreshComposerBackend(force: Bool = false) {
+        let resolved = ComposerBackends.resolve(settings.settings.composerPreference)
+        guard force || resolved.status != composerStatus else { return }
+        let changed = resolved.status.activeName != composerStatus.activeName
+        composerStatus = resolved.status
+        if force || changed {
+            composer.setBackend(resolved.backend)
+        }
+        if changed, resolved.status.usingOnDevice {
+            toast("Composer now uses \(resolved.status.activeName).", .success)
+        }
     }
 
     /// Switch the library folder to the iCloud Drive container (or back). The container

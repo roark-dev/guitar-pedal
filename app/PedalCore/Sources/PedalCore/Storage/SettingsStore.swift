@@ -17,7 +17,12 @@ public struct AppSettings: Codable, Equatable, Sendable {
     /// Scan list shows every BLE device, not just `BTPedal-*` / NUS advertisers.
     public var showAllDevices = false
     /// "auto" = on-device model when available, else fake; "fake" forces the canned backend.
+    /// Raw `ComposerPreference` ("auto" / "onDevice" / "canned"; legacy "fake" = canned).
     public var composerBackend = "auto"
+    public var composerPreference: ComposerPreference {
+        get { ComposerPreference(stored: composerBackend) }
+        set { composerBackend = newValue.rawValue }
+    }
     /// Which slot "Try on pedal" loads into.
     public var composerSlot = Slot.b
     /// The user's saved knob maps, keyed by `"<fxA>-<fxB>"`, four `slot:param` / `-`

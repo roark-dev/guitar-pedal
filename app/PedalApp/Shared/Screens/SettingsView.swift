@@ -161,15 +161,34 @@ struct SettingsView: View {
 
     private var composerSection: some View {
         Section {
-            Picker("Backend", selection: Binding(
-                get: { settings.composerBackend },
-                set: { app.setComposerBackend($0) })) {
-                Text("On-device when available").tag("auto")
-                Text("Simulator answers").tag("fake")
+            Picker("Model", selection: Binding(
+                get: { settings.composerPreference },
+                set: { app.setComposerPreference($0) })) {
+                ForEach(ComposerPreference.allCases, id: \.self) { p in
+                    Text(p.title).tag(p)
+                }
             }
-            LabeledContent("Active", value: app.composer.backend.name)
-            if let note = app.composer.backend.availabilityNote {
-                Text(note).font(Theme.captionFont).foregroundStyle(Theme.textDim)
+            .pickerStyle(.segmented)
+            .accessibilityLabel("Composer model preference")
+
+            let status = app.composerStatus
+            LabeledContent("In use", value: status.activeName)
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: status.usingOnDevice ? "checkmark.circle.fill" : (status.usingCanned ? "info.circle" : "exclamationmark.triangle.fill"))
+                    .foregroundStyle(status.usingOnDevice ? Theme.good : (status.usingCanned ? Theme.textDim : Theme.accent))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("On-device model: \(status.onDevice.shortReason)").font(Theme.captionFont)
+                    Text(status.detail).font(Theme.captionFont).foregroundStyle(Theme.textDim)
+                }
+            }
+            .accessibilityElement(children: .combine)
+            if !status.onDevice.isAvailable && status.onDevice != .notCompiledIn && status.onDevice != .osTooOld {
+                Button {
+                    app.refreshComposerBackend(force: true)
+                } label: {
+                    Label("Check again", systemImage: "arrow.clockwise")
+                }
             }
             Picker("“Try on pedal” loads into", selection: Binding(
                 get: { settings.composerSlot },
@@ -180,11 +199,10 @@ struct SettingsView: View {
         } header: {
             Text("AI composer")
         } footer: {
-            Text(ComposerBackends.onDeviceCompiledIn
-                 ? "The on-device model runs with Apple Intelligence on iOS 26 / macOS 26; nothing leaves the device and no account or key is needed."
-                 : "This build was compiled without the on-device model; simulator answers are used.")
+            Text("Auto uses Apple's on-device model whenever it is available (simulator or pedal alike) and canned answers otherwise. On-device never falls back. Nothing leaves the device; no account or key is needed.")
         }
         .listRowBackground(Theme.surface)
+        .onAppear { app.refreshComposerBackend() }
     }
 
     // MARK: Versions

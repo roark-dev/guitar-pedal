@@ -8,7 +8,7 @@ import Foundation
 /// type on the first try (and a fixed one when `feedback` is non-empty), to exercise the
 /// engine's validate-and-retry path.
 public struct FakeBackend: ComposerBackend {
-    public let name = "Simulator (canned answers)"
+    public let name = "Canned answers (offline)"
     public var availabilityNote: String? { nil }
     /// Artificial thinking time so the UI's progress state is visible.
     public var delay: Duration

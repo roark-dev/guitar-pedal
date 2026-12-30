@@ -88,20 +88,33 @@ struct ComposerView: View {
 
     // MARK: Pieces
 
+    /// Same facts as Settings → AI composer: which model answers, and why, in one line.
     @ViewBuilder
     private var backendBanner: some View {
-        HStack(spacing: 8) {
-            Image(systemName: engine.backend.availabilityNote == nil ? "cpu" : "exclamationmark.triangle")
-            Text(engine.backend.name).font(Theme.captionFont)
-            Spacer()
-            if let g = engine.currentGraph {
-                Text("editing \(g.name)").font(Theme.captionFont).foregroundStyle(Theme.accent)
+        let status = app.composerStatus
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                Image(systemName: status.usingOnDevice ? "cpu" : (status.usingCanned ? "text.book.closed" : "exclamationmark.triangle"))
+                    .foregroundStyle(status.usingOnDevice ? Theme.good : (status.usingCanned ? Theme.textDim : Theme.accent))
+                Text(status.headline).font(Theme.captionFont)
+                Spacer()
+                if let g = engine.currentGraph {
+                    Text("editing \(g.name)").font(Theme.captionFont).foregroundStyle(Theme.accent)
+                }
+            }
+            if !status.usingOnDevice {
+                Text(status.onDevice.reason)
+                    .font(Theme.captionFont)
+                    .foregroundStyle(Theme.textDim)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .foregroundStyle(Theme.textDim)
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
         .background(Theme.surface)
+        .accessibilityElement(children: .combine)
+        .onAppear { app.refreshComposerBackend() }
     }
 
     private var composerBar: some View {

@@ -16,22 +16,24 @@ public final class FoundationModelsBackend: ComposerBackend, @unchecked Sendable
 
     public init() {}
 
-    public var availabilityNote: String? {
+    /// Live availability, mapped onto the app's state enum.
+    public static func state() -> OnDeviceModelState {
         switch SystemLanguageModel.default.availability {
         case .available:
-            return nil
+            return .available
         case .unavailable(let reason):
             switch reason {
-            case .deviceNotEligible:
-                return "This device cannot run Apple Intelligence, so the on-device composer is unavailable. Simulator answers are used instead."
-            case .appleIntelligenceNotEnabled:
-                return "Turn on Apple Intelligence in Settings to use the on-device composer."
-            case .modelNotReady:
-                return "The on-device model is still downloading; try again in a few minutes."
-            @unknown default:
-                return "The on-device model is unavailable right now."
+            case .deviceNotEligible: return .deviceNotEligible
+            case .appleIntelligenceNotEnabled: return .appleIntelligenceOff
+            case .modelNotReady: return .modelDownloading
+            @unknown default: return .unknown(String(describing: reason))
             }
         }
+    }
+
+    public var availabilityNote: String? {
+        let s = Self.state()
+        return s.isAvailable ? nil : s.reason
     }
 
     public func compose(_ request: ComposeRequest) async throws -> ComposeResult {
@@ -168,22 +170,172 @@ public final class FoundationModelsBackend: ComposerBackend, @unchecked Sendable
 
 // MARK: - Choosing a backend
 
-/// Picks the composer backend for this device and the user's setting.
+/// The user's composer preference (Settings → AI composer). Stored as its raw value in
+/// settings.json under `composerBackend`; the legacy value "fake" reads as `.canned`.
+public enum ComposerPreference: String, CaseIterable, Sendable, Codable {
+    /// On-device model when available, canned answers otherwise.
+    case auto
+    /// On-device model only; composing explains the reason instead of falling back.
+    case onDevice
+    /// Offline canned answers, by choice.
+    case canned
+
+    public init(stored: String) {
+        switch stored {
+        case "onDevice", "on-device": self = .onDevice
+        case "canned", "fake": self = .canned
+        default: self = .auto
+        }
+    }
+
+    public var title: String {
+        switch self {
+        case .auto: return "Auto"
+        case .onDevice: return "On-device"
+        case .canned: return "Canned"
+        }
+    }
+}
+
+/// Why the on-device model can or cannot be used right now. Mirrors
+/// `SystemLanguageModel.default.availability` plus the two reasons Apple's enum cannot
+/// express (not compiled in, OS too old), so the UI never has to hide the reason.
+public enum OnDeviceModelState: Equatable, Sendable {
+    case available
+    case notCompiledIn
+    case osTooOld
+    case appleIntelligenceOff
+    case modelDownloading
+    case deviceNotEligible
+    case unknown(String)
+
+    public var isAvailable: Bool { self == .available }
+
+    /// One plain sentence.
+    public var reason: String {
+        switch self {
+        case .available:
+            return "Apple's on-device model is ready. Nothing leaves this device."
+        case .notCompiledIn:
+            return "This build was compiled without the on-device model (BTPEDAL_NO_FM), so only canned answers exist."
+        case .osTooOld:
+            return "The on-device model needs iOS 26 / macOS 26. This device runs an older system."
+        case .appleIntelligenceOff:
+            return "Apple Intelligence is turned off. Turn it on in \(Self.settingsPath), then come back — the download can take a while."
+        case .modelDownloading:
+            return "Apple Intelligence is on but the model is still downloading (or not ready yet). Keep the device on power and Wi-Fi and check again in a few minutes."
+        case .deviceNotEligible:
+            return "This device cannot run Apple Intelligence (it needs an Apple Silicon Mac, or an iPhone 15 Pro or newer)."
+        case .unknown(let text):
+            return "The on-device model is unavailable: \(text)."
+        }
+    }
+
+    /// Short label for pickers and banners.
+    public var shortReason: String {
+        switch self {
+        case .available: return "ready"
+        case .notCompiledIn: return "not in this build"
+        case .osTooOld: return "needs iOS 26 / macOS 26"
+        case .appleIntelligenceOff: return "Apple Intelligence is off"
+        case .modelDownloading: return "model downloading"
+        case .deviceNotEligible: return "device not eligible"
+        case .unknown: return "unavailable"
+        }
+    }
+
+    public static var settingsPath: String {
+        #if os(macOS)
+        return "System Settings → Apple Intelligence & Siri"
+        #else
+        return "Settings → Apple Intelligence & Siri"
+        #endif
+    }
+}
+
+/// What the app is composing with right now, and why. Built by `ComposerBackends.resolve`.
+public struct ComposerStatus: Equatable, Sendable {
+    public let preference: ComposerPreference
+    public let onDevice: OnDeviceModelState
+    /// Name of the backend actually in use.
+    public let activeName: String
+    public let usingOnDevice: Bool
+    public let usingCanned: Bool
+
+    /// One line for the composer header: "On-device (Apple Intelligence)" or
+    /// "Canned answers — Apple Intelligence is off".
+    public var headline: String {
+        if usingOnDevice { return activeName }
+        if usingCanned {
+            return preference == .canned ? "Canned answers (your choice)" : "Canned answers — \(onDevice.shortReason)"
+        }
+        return "Composer unavailable — \(onDevice.shortReason)"
+    }
+
+    /// The full explanation for Settings.
+    public var detail: String {
+        switch (preference, onDevice.isAvailable) {
+        case (.canned, true):
+            return "You chose canned answers. \(onDevice.reason) Pick Auto or On-device to use it."
+        case (.canned, false):
+            return "You chose canned answers. \(onDevice.reason)"
+        case (_, true):
+            return onDevice.reason
+        case (.auto, false):
+            return "Falling back to canned answers (a few fixed recipes, no language model). \(onDevice.reason)"
+        case (.onDevice, false):
+            return "Composing is disabled until the model is available. \(onDevice.reason) Pick Auto to use canned answers meanwhile."
+        }
+    }
+}
+
+/// Picks the composer backend for this device and the user's preference. The on-device
+/// model is preferred whenever it is available, regardless of transport (simulator or
+/// Bluetooth); the reason for any fallback is always reported through `ComposerStatus`.
 public enum ComposerBackends {
-    /// `preference`: "auto" (on-device when possible) or "fake".
-    public static func preferred(_ preference: String, simulatorMode: Bool) -> any ComposerBackend {
-        if preference == "fake" { return FakeBackend() }
+
+    /// Availability of Apple's on-device model right now (cheap; safe to call often —
+    /// it changes when the user turns Apple Intelligence on or the download finishes).
+    public static func onDeviceState() -> OnDeviceModelState {
         #if canImport(FoundationModels) && !BTPEDAL_NO_FM
         if #available(iOS 26.0, macOS 26.0, *) {
-            let onDevice = FoundationModelsBackend()
-            if onDevice.availabilityNote == nil { return onDevice }
-            // Not available: in simulator mode fall back silently, otherwise surface why.
-            return simulatorMode ? FakeBackend() : UnavailableBackend(note: onDevice.availabilityNote ?? "On-device model unavailable.")
+            return FoundationModelsBackend.state()
         }
+        return .osTooOld
+        #else
+        return .notCompiledIn
         #endif
-        return simulatorMode
-            ? FakeBackend()
-            : UnavailableBackend(note: "The on-device composer needs iOS 26 / macOS 26 with Apple Intelligence. Simulator mode uses canned answers.")
+    }
+
+    public static func resolve(_ preference: ComposerPreference) -> (backend: any ComposerBackend, status: ComposerStatus) {
+        let state = onDeviceState()
+        func status(_ name: String, onDevice: Bool, canned: Bool) -> ComposerStatus {
+            ComposerStatus(preference: preference, onDevice: state, activeName: name, usingOnDevice: onDevice, usingCanned: canned)
+        }
+        switch preference {
+        case .canned:
+            let b = FakeBackend()
+            return (b, status(b.name, onDevice: false, canned: true))
+        case .auto, .onDevice:
+            #if canImport(FoundationModels) && !BTPEDAL_NO_FM
+            if #available(iOS 26.0, macOS 26.0, *), state.isAvailable {
+                let b = FoundationModelsBackend()
+                return (b, status(b.name, onDevice: true, canned: false))
+            }
+            #endif
+            if preference == .auto {
+                let b = FakeBackend()
+                return (b, status(b.name, onDevice: false, canned: true))
+            }
+            let b = UnavailableBackend(note: state.reason)
+            return (b, status(b.name, onDevice: false, canned: false))
+        }
+    }
+
+    /// Backwards-compatible entry point (older call sites passed a string and a
+    /// transport flag). The transport no longer matters.
+    public static func preferred(_ preference: String, simulatorMode: Bool = false) -> any ComposerBackend {
+        resolve(ComposerPreference(stored: preference)).backend
     }
 
     /// True when this build can ever offer the on-device model.

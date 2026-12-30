@@ -69,17 +69,39 @@ developer account you can move it to iCloud Drive so phone and Mac share it:
 3. In the app: Settings → *Sync library with iCloud Drive*. Without the entitlement the
    toggle explains why it cannot turn on and the library stays local — nothing breaks.
 
-## 6. The AI composer (Apple Intelligence)
+## 6. The AI composer (Apple Intelligence) — test it on the Mac first
 
-The **Compose** tab uses Apple's on-device model (`FoundationModels`) when the device runs
-iOS 26 / macOS 26 with Apple Intelligence enabled (Settings → Apple Intelligence & Siri).
-Otherwise Compose explains what is missing. In simulator mode it always answers with the
-offline `FakeBackend`, so you can see the flow on any device. There is no cloud backend and
-no API key anywhere in this version.
+The **Compose** tab talks to Apple's on-device language model through the
+`FoundationModels` framework. It runs entirely on the machine; there is no cloud backend
+and no API key anywhere in this version. Requirements: **macOS 26 on Apple Silicon** (or
+iOS 26 on an iPhone 15 Pro or newer) with **Apple Intelligence turned on and its model
+downloaded**. The sandboxed macOS app needs no extra entitlement for it (checked: the
+framework is available to sandboxed apps; only Bluetooth and audio input need entitlements).
+
+1. **System Settings → Apple Intelligence & Siri → turn on Apple Intelligence.** The first
+   time, macOS downloads the model in the background (a few GB; keep power and Wi-Fi).
+2. Run **BTPedal-macOS** (⌘R). Open **Settings → AI composer**. The section always tells
+   you what is happening:
+   - *In use: On-device (Apple Intelligence)* and "On-device model: ready" — done.
+   - "Apple Intelligence is off" — do step 1, then come back to the app (it re-checks
+     when it becomes active) or press **Check again**.
+   - "model downloading" — wait; press **Check again** every few minutes.
+   - "device not eligible" / "needs iOS 26 / macOS 26" — this machine cannot run it; the
+     composer uses canned answers.
+3. **Model preference** (same section): **Auto** (default) uses the on-device model
+   whenever it is available — in simulator mode too — and canned answers otherwise;
+   **On-device** never falls back (composing explains the reason instead);
+   **Canned** forces the offline recipes (handy for demos). The Compose tab's header
+   shows the same status line, so you always know which model answered.
+4. Open **Compose**, type "a slow chorus into a dark hall", wait for the proposal card,
+   then **Try on pedal** (works against the simulator too — it uploads to id 115 and loads
+   it into the slot chosen in Settings), **Save** to the Library, or ask for changes
+   ("darker", "more wobble") and watch the parameter diff.
 
 If `FoundationModelsBackend.swift` fails to compile with your SDK, add `BTPEDAL_NO_FM` to
 `SWIFT_ACTIVE_COMPILATION_CONDITIONS` in `project.yml` (`make xcode`) and run tests with
-`swift test --package-path PedalCore -Xswiftc -DBTPEDAL_NO_FM`.
+`swift test --package-path PedalCore -Xswiftc -DBTPEDAL_NO_FM`; Settings then says
+"not in this build".
 
 ## 7. Troubleshooting
 
@@ -90,4 +112,5 @@ If `FoundationModelsBackend.swift` fails to compile with your SDK, add `BTPEDAL_
 | Scan finds nothing | Bluetooth permission (§3), pedal powered and advertising `BTPedal-…`, toggle *Show all devices* on Connect to see unnamed devices |
 | Connected but "Bridge only" banner | ESP32 answers, Seed3 does not: UART wiring/baud; see TESTING-WITH-ESP32.md |
 | "Pedal firmware x.y.z speaks a different protocol" | the Seed3 reports a protocol major the app does not know (app: 1.x); the app disconnects on purpose — update whichever side is behind |
+| Compose shows "Canned answers — …" | Settings → AI composer tells you why; usually Apple Intelligence is off or still downloading (§6) |
 | Tests skipped "no vectors" | they should not: copies ship in the test bundle; run `make sync-protocol` if you moved `protocol/` |

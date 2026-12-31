@@ -57,32 +57,30 @@ def table(fname):
     return open(os.path.join(GEN, fname)).read().strip()
 
 
-BB_STAGE = {
-    "A": ("Power rails from the 9 V supply (Board A)", ["bb_stageA_A.png"],
-          "Power **off** (adapter unplugged) while placing parts. Rail colours: top red = +9V, top blue = GND, bottom red = +3V3A, bottom blue = GND on boards A and B; on board C both red rails are +3V3A.",
-          "| Where | Expect | If not |\n|---|---|---|\n| between the DC jack's red and black wire ends, adapter in | +9.0 V (8.5–9.8) | −9 V: swap the two wires on the jack |\n| +9V rail vs GND rail, power off, resistance | OL (> 1 MΩ) | beep: a jumper in the wrong rail, or two leads touching |\n| A col 2 | 9.0 V (8.5–9.8) | 0: adapter/jack |\n| top red rail (+9V), measured at col 5 AND at col 60 | 8.6 V (8.2–9.5) at both | one end dead: the rail is split in the middle — add jumpers across the gap on both rails |\n| A col 11 (+5V) | 5.00 V (4.90–5.10) | 0: 7805 legs in the wrong columns (IN must be col 9); 8.6 V: unplug at once, IN/OUT swapped |\n| A col 18 (ESP_5V) | 4.7 V (4.5–4.9) | 0: D3 band must point to col 18 |\n| A col 24 (SEED_VIN) | 8.5 V (≈ +9V rail − 0.1) | 0: jumper at col 21 |\n| board B top red rail, board C blue rails | 8.6 V / 0 V | missing link jumpers |\n| heatsink after 5 minutes | barely warm | hot: wrong 7805 pinout |"),
-    "B": ("Bias voltages — TL072s powered (Board B)", ["bb_stageB_B.png"],
-          "Both TL072s go in with the **notch pointing LEFT** (toward column 1). Then row f (below the channel) holds pins 1-2-3-4 left→right and row e holds pins 8-7-6-5. Look from the side: every pin must be in a hole, none folded under.",
-          "| Where | Expect | If not |\n|---|---|---|\n| B col 10 row e (U1 pin 8) | 8.6 V | red-rail jumper |\n| B col 13 row f (U1 pin 4) | 0.00 V | blue-rail jumper |\n| B col 13 top (VDIV_IN) | 5.15 V (4.9–5.4) | 4.3: R26 missing; 8.6: R2 missing |\n| B col 11 top (VBIAS_IN) | = VDIV_IN ± 0.03 V | 1.5 or 7 V: jumper col 11↔12 missing or chip reversed |\n| B col 33 top (VBIAS_OUT) | 4.30 V (4.1–4.6) | 8.6: R15; 0: R14 |\n| B col 32 row f (U2 pin 3) | 4.30 V | jumper col 32 bottom ↔ col 33 top |\n| 9 V current | 6–15 mA | > 40 mA: a chip is in backwards (hot) — unplug |"),
-    "C": ("Input buffer and clamps (Board B)", ["bb_stageC_B.png"],
-          "This stage also wires the input jack: tip lug → white wire → B col 18 bottom half; sleeve lug → black → board B bottom GND rail. Measure your phone's tone output first and call it V_in.",
-          "| Where | Expect | If not |\n|---|---|---|\n| B col 12 row f (U1 pin 3), DC | 5.15 V ± 0.05 | 0: jumper from col 20 bottom to col 11 top |\n| B col 10 row f (U1 pin 1), DC | = pin 3 ± 0.03 | volts off: feedback jumper col 11 ↔ col 7 |\n| B col 10 row f, AC with the tone in | 1.21 × V_in (±6 %) | = V_in: R6 open; 0: C20/R4 |\n| B col 5 bottom, AC | ≈ 0.96 × V_in now; 1.16 × V_in once the Seed3 is in (stage D) | much lower: D5 conducting because VMID is missing (R16/R17/C27) |\n| power off, diode mode: red probe col 5 bottom, black on the 3V3A rail | 0.55–0.70 V (D4); swapped: OL | 0.0: short; OL both ways: wrong column |\n| diode mode: red on GND rail, black col 5 bottom | 0.55–0.70 V (D5); swapped: OL | — |"),
-    "D": ("Seed3 in — USB first, then 9 V (Boards A + B)", ["bb_stageD_A.png", "bb_stageD_B.png"],
-          "Adapter **unplugged**. Seat the Seed3 with its USB-C pointing **left**: pin 1 (the corner pin nearest the USB connector) goes to column 34 row h; pins 1–20 run along row h to column 53; pins 40–21 run along row d from column 34 to 53. Press it in evenly. Flash it per `firmware/HARDWARE-BRINGUP.md` step 0 (bootloader once, then the firmware) over USB **before** adding the 9 V.",
-          "| Where | Expect | If not |\n|---|---|---|\n| USB only: A col 36 top (3V3D) | 3.30 V (3.20–3.40) | 0: Seed not seated / USB cable charge-only |\n| USB only: A col 53 top and every bottom red rail (3V3A) | 3.30 V | 0 on the rails: jumper A col 53 → bottom red rail |\n| USB only: B col 5 bottom (SEED_IN node) and B col 4 top (VMID) | 1.65 V (1.55–1.75) | 0: 3V3A not reaching board B |\n| + 9 V plugged: A col 35 top (pin 39) | 8.5 V | jumper from A col 24 |\n| 9 V current | 0.10–0.25 A | > 0.4 A: stop |\n| pass-through, tone in, **bypass** (tap A col 34 bottom = Seed pin 1 to GND for a moment with a jumper — that is footswitch 1; a tap under ½ s toggles bypass, a 1 s hold opens the tuner page instead): AC at A col 51 bottom (Seed pin 18) | **≈ 0.91 × V_in** (Seed datasheet levels); 1.16× or 1.10× = other codec full-scale cases, both fine — write down which | 0: codec not running (serial log `cpu 0%`), see bring-up 1.2; wobbling: not in bypass |\n| DC at A col 51 bottom, no tone | ≈ 0 V (< 0.1) | 1.6 V: Seed3 output not AC-coupled — harmless, C23 handles it |"),
-    "E": ("Output buffer(s) (Board B)", ["bb_stageE_B.png"],
-          "Output jack L: tip lug → white → B col 40 bottom; sleeve → black → bottom GND rail. The R channel (C32, R27–R30, C34, jack J3) is optional; its steps are marked and can be skipped for a mono pedal.",
-          "| Where | Expect | If not |\n|---|---|---|\n| B col 30 row f (U2 pin 1), DC | 4.30 V ± 0.1 | far off: jumper col 30 → col 35 (R10 feedback) |\n| B col 40 bottom (jack tip), DC | 0.00 V (< 0.05 after 10 s) | 4.3 V: C25 in the wrong columns |\n| jack tip, AC, tone in, bypass | 0.98 × the pin-18 reading (≈ 0.89 × V_in) | 0: C23/R9; half: R12 in the wrong column |\n| B col 55 top (jack R tip), AC | ≈ same as L | — |\n| amp on OUT L | dry guitar in bypass, echoes with Delay | hum: jack sleeve wire |"),
-    "F": ("Pots, footswitches, encoder, LEDs, expression (Boards A + C)", ["bb_stageF_C.png", "bb_stageF_A.png"],
-          "All of this works on USB power alone. Pot lugs, looking at the back of the pot with the shaft toward you: 1 (left) → black → GND rail, 2 (middle, wiper) → green → the knob column, 3 (right) → orange → +3V3A rail. LED long leg = anode → the resistor; short leg → GND. Knob readings show on the OLED after stage G (or on the firmware's serial log).",
-          "| Where | Expect | If not |\n|---|---|---|\n| knob column (C col 25 top / 29 top / 25 bottom / 29 bottom), knob anticlockwise → clockwise | 0.00 → 3.30 V | reversed: swap the pot's two end wires |\n| A col 34 / 35 bottom (footswitch 1 / 2) | 3.3 V released, 0 V pressed | always 0: wrong lug pair |\n| A cols 38, 39 bottom (encoder A, B) | 3.3 V, flickers while turning | stuck: common lug not on GND |\n| A col 40 bottom (encoder push) | 3.3 V / 0 pressed | — |\n| across R18 (C col 12 ↔ 16 bottom) with LED 1 lit | 1.3 V (680 Ω → 1.9 mA; 1 kΩ → 1.3 mA) | LED dark: legs swapped |\n| across R19 with LED 2 lit | 0.45 V (220 Ω → 2.0 mA) | — |\n| C col 40 top (EXP tip), nothing plugged | 3.30 V | 0: R23 |\n| C col 32 bottom (EXP ring), nothing / TS plug / 10 k pedal | 3.30 / 0 / 3.00 V | 3.3 with a pedal: ring not wired |"),
-    "G": ("OLED (Board A)", ["bb_stageG_A.png"],
-          "Wire the module **by the names printed on it** (GND, VCC, SCK or D0, SDA or D1, RES, DC, CS); the physical order differs between modules. Works on USB power alone.",
-          "| Where | Expect | If not |\n|---|---|---|\n| OLED VCC pin | 3.30 V (3.20–3.40), also with the screen all-white | sagging: move VCC to the +5V rail (A col 11) and report it |\n| screen | home screen within 1 s of reset (`HARDWARE-BRINGUP.md` 4.1) | blank: RES must be on pin 12 (A col 45 bottom), DC on pin 10 (A col 43 bottom); module strapped to I²C — check its solder jumpers |"),
-    "H": ("ESP32-C3 and the UART cross-wiring (Boards A + C)", ["bb_stageH_C.png", "bb_stageH_A.png"],
-          "The ESP32-C3 Super Mini straddles board C columns 2–9 with its USB-C pointing **left** (it overhangs the board edge — fine). Pin names on the diagram assume the common Super Mini layout: check them against the silkscreen on yours before powering. **Do the resistance checks before powering.**",
-          "| Probe pair / point | Expect | If not |\n|---|---|---|\n| power off: Seed pin 14 (A col 47 bottom) ↔ ESP GPIO4 (C col 5 bottom) | ≈ 1.0 kΩ | OL: jumper missing |\n| power off: Seed pin 15 (A col 48 bottom) ↔ ESP GPIO5 (C col 2 top) | ≈ 1.0 kΩ | — |\n| power off: Seed pin 14 ↔ ESP GPIO5 | OL | 1 kΩ: TX→TX — swap at the ESP end |\n| power on: ESP 5V pin (C col 2 bottom) | 4.7 V (4.5–4.9) | — |\n| ESP 3V3 pin (C col 4 bottom) | 3.30 V | 0: module dead |\n| GPIO4 and GPIO5, both boards running, idle | ≈ 3.3 V each | 0 on one side: that firmware is not on UART1 pins 4/5 |\n| phone, nRF Connect | `BTPedal-xxxx`, `PING` → `PONG` (`HARDWARE-BRINGUP.md` 5.x) | — |"),
-}
+from bb_stage_text import BB_STAGE, PART0, PLAY_TEST_INTRO, PLAY_TEST_ROWS, VIEWER_NOTE
+from checks_breadboard import CHECKS, MODE_BADGE
+
+
+def probe_grid(st):
+    """the probe-placement pictures for one checkpoint, two per row, with the row number and the meter mode as caption"""
+    cells, skipped = [], []
+    for i, r in enumerate(CHECKS[st], 1):
+        img = os.path.join(HERE, "img", f"probe_{st}_{i}.png")
+        if r["probes"] and os.path.exists(img):
+            power = {"on": "9 V on", "off": "power off", "usb": "USB only"}[r["power"]]
+            cells.append(f"![probe {st}{i}](assembly/img/probe_{st}_{i}.png) **{st}{i}** · {MODE_BADGE[r['mode']]} · {power} — {r['where']}")
+        else:
+            skipped.append(f"{st}{i} ({r['where']})")
+    if not cells:
+        return ""
+    out = ["\nWhere the probes go, row by row (red = red probe, black = black probe; the badge is the meter mode and the power state; " +
+           "a probe drawn on a wire end means the flying lead to that panel part):\n", "| | |", "|---|---|"]
+    for k in range(0, len(cells), 2):
+        pair = cells[k:k + 2] + ([""] if len(cells[k:k + 2]) == 1 else [])
+        out.append("| " + " | ".join(pair) + " |")
+    if skipped:
+        out.append("\nNo picture for: " + "; ".join(skipped) + " — nothing to probe, just look/touch.\n")
+    return "\n".join(out) + "\n"
 
 doc = []
 A = doc.append
@@ -92,19 +90,15 @@ A("A complete step-by-step guide for a first-time builder. Every placing/connect
   "numbers is in POWER.md, ANALOG.md, BREADBOARD.md and PERFBOARD.md; the circuit itself is `schematic/btpedal.pdf`. "
   "All diagrams are generated from the same netlist as the schematic and checked against it "
   "(`python3 hardware/assembly/layout_breadboard.py`, `layout_perfboard.py` → \"MATCHES SCHEMATIC\").\n")
-A("Regenerate this file and its pictures: `cd hardware/assembly && python3 render_breadboard.py && python3 render_perfboard.py && python3 render_panel.py && python3 build_assembly_md.py`.\n")
+A("Regenerate this file and its pictures: `cd hardware/assembly && python3 render_breadboard.py && python3 render_perfboard.py && python3 render_panel.py && python3 render_probes.py && python3 build_assembly_md.py && python3 build_breadboard_steps.py`.\n")
 A("## Contents\n\n- Part 0 — tools, parts, conventions\n- Part 1 — breadboard, stages A–H\n- Part 2 — perfboard\n- Part 3 — panel parts into lid and base, harness\n- Part 4 — closing up and first power-on\n")
 
 A("## Part 0 — tools, parts, conventions\n")
-A(step("**Tools.** Multimeter (DC V, AC V, resistance/continuity, diode mode; DC amps is a bonus), small flush cutters, needle-nose pliers, wire strippers for 22 AWG, a temperature-controlled soldering iron (330 °C, fine tip) with 0.5–0.8 mm leaded or SAC solder, flux pen, desoldering braid, heat-shrink (2 and 3 mm), a USB-C cable that carries data, your phone with a 1 kHz tone, a 3.5 mm-to-1/4\" adapter, the 9 V centre-negative adapter (≥ 1 A). All at Noisebridge."))
-A(step("**Parts.** Tick the rows of `hardware/BOM.csv` against what you have; buy the short list in `hardware/SHOPPING-DELTA.md` (2 × 100 Ω, 680 Ω, 220 Ω, the fourth B10K pot, one more 100 µF, one more female header strip). Until the 100 Ω/680 Ω/220 Ω arrive, 1 kΩ works in their places (quieter LEDs, −0.8 dB output into a 10 kΩ amp)."))
-A(step("**Resistor colours.** 1 % resistors have five bands; the first three are digits, the fourth the multiplier, the fifth (brown) the tolerance. Every step names the bands, but **measure each resistor with the meter before using it** — it is faster than reading bands."))
-A(step("**Reading the breadboard diagrams.** Columns are numbered 1–63 left→right, rows a–e above the centre channel and f–j below. \"col 13b\" = column 13, row b. The five holes a–e of one column are connected underneath; so are f–j; a–e and f–j are not. Rails run along the top and bottom (red = positive, blue = GND). Full-colour parts = place in this step; faded parts = already there. Dashed lines = wires that go to a panel part. Boards sit side by side **B · A · C** (left to right)."))
-A(step("**Polarity reminders.** Electrolytic capacitors: long leg = +, the stripe marks −. Diodes: the band is the cathode (pin 1 in all tables here). LEDs: long leg = anode (+). TL072: notch/dot marks pin 1's end. Daisy Seed3: pin 1 is the corner pin next to the USB-C connector. Never insert or remove the Seed3, the ESP32 or a TL072 with power applied."))
-A(step("**The 9 V adapter** is centre-negative: the plug's centre pin is 0 V and the outer sleeve is +9 V. Our DC jack is wired accordingly (Part 3, J4). Any other pedal supply with the same marking works; a centre-positive supply will simply do nothing (D1 blocks it)."))
-
+for _t in PART0:
+    A(step(_t))
 A("\n## Part 1 — breadboard\n")
 A("Follow the stages in order; each assumes the previous passed. Every parts list below is machine-generated from the layout file and matches the picture exactly.\n")
+A(VIEWER_NOTE + "\n")
 for st in "ABCDEFGH":
     title, imgs, intro, checks = BB_STAGE[st]
     A(f"\n### Stage {st} — {title}\n")
@@ -113,6 +107,10 @@ for st in "ABCDEFGH":
         A(f"![stage {st}](assembly/img/{im})\n")
     A(steps_from(f"bb_stage_{st}.md"))
     A("\n" + step(f"**Checkpoint {st}.** Measure (black probe on a GND rail unless stated; full tables and reasoning in BREADBOARD.md stage {st}):\n\n" + checks))
+    A(probe_grid(st))
+A("\n### Play test — the breadboard is the whole pedal\n")
+A(PLAY_TEST_INTRO + "\n")
+A("| Do | Expect | If not → where to look |\n|---|---|---|\n" + "\n".join(f"| {a} | {b} | {c} |" for a, b, c in PLAY_TEST_ROWS) + "\n")
 A("\n### Finished breadboards\n\n![A](assembly/img/bb_final_A.png)\n![B](assembly/img/bb_final_B.png)\n![C](assembly/img/bb_final_C.png)\n")
 
 A("\n## Part 2 — perfboard\n")
@@ -137,14 +135,14 @@ A(step("**Checkpoint P1 (continuity, power off, nothing plugged into the sockets
 A(step("**Checkpoint P2 (voltages).** Plug in the two TL072s (notch toward column 1), then apply 9 V: VBIAS_IN at 27I (U1 pin 7, probe the socket pin from below) = 5.15 V (4.9–5.4); VBIAS_OUT at 18J = 4.30 V (4.1–4.6); U1 pin 1 (26L) = 5.15 V; U2 pin 1 (10L) = 4.3 V; current 10–20 mA. Then unplug, insert the Seed3 (USB-C toward column 1) and the ESP32 (antenna toward row A), repeat the stage-D and stage-H checks of Part 1 on the corresponding pads (3V3D at 1P, 3V3A at 25Q, SEED_IN node at 22P = 1.65 V, ESP 5V pin 8I = 4.7 V)."))
 
 A("\n## Part 3 — panel parts into lid and base, and the harness\n")
-A("Solder the wires to each panel part **before** mounting it (easier on the bench, heat-shrink on every lug), cut to the lengths in the table, and label each wire's free end with a flag of masking tape (\"RV1 lug 2\"). Mount the parts, route the bundles, then solder the wire ends to the board pads listed. Hole sizes and thread data (from the enclosure agent's DIMENSIONS.md — lid 4 mm with pockets, base walls 4 mm — and the parts' datasheets). Thread lengths marked TYP are typical for the part class: measure yours (enclosure MUST-MEASURE 3, 6, 8, 9, 10, 11) before trusting a tight row:\n")
+A("Solder the wires to each panel part **before** mounting it (easier on the bench, heat-shrink on every lug), cut to the lengths in the table, and label each wire's free end with a flag of masking tape (\"RV1 lug 2\"). Mount the parts, route the bundles, then solder the wire ends to the board pads listed. Hole sizes and thread data (from the enclosure agent's DIMENSIONS.md — lid 4 mm with pockets, base walls 3 mm — and the parts' datasheets). Thread lengths marked TYP are typical for the part class: measure yours (enclosure MUST-MEASURE 3, 6, 8, 9, 10, 11) before trusting a tight row:\n")
 A("| Part | Hole | Thread / bushing | Panel it can clamp | Our panel | Mounting order (outside → inside) |\n|---|---|---|---|---|---|\n"
   "| Alpha 16 mm pot ×4 | 7 mm (+ Ø2.5 tab hole 8 mm from centre, or snap the tab off) | M7 × 0.75, 7 mm long | ≤ 4 mm | 2.5 mm (lid pocket) ✓ | nut, (washer), lid, lock washer, pot |\n"
   "| EC11 encoder | 7 mm | M7 × 0.75, **5 mm** on most EC11s (7 mm on some) | ≤ 2.5 mm with the 5 mm bushing | 2.0–2.5 mm pocket — **measure first** | nut, lid, encoder |\n"
   "| SPST footswitch ×2 | 12 mm | M12 × 1, 10–11 mm long | ≤ 6 mm | 4 mm ✓ | nut + flat washer, lid, lock washer/second nut, switch |\n"
   "| 5 mm LED bezel ×2 | 8 mm | ≈ M8 × 0.75, ≈ 6 mm long | ≤ 3.5 mm | 3 mm (lid pocket) ✓ | bezel from outside, nut inside, then the LED pushed into the bezel from inside with its clip |\n"
-  "| 1/4\" TS jack ×3, TRS ×1 | 9.5 mm (3/8\") | 3/8\"-32, 7–9.5 mm long depending on type | ≤ 4.5 mm (7 mm bushing) / ≤ 6 mm (Switchcraft 11) | **4 mm walls: OK only if the bushing is ≥ 7.5 mm; otherwise ask the enclosure agent for a 3 mm pocket at each jack** (MUST-MEASURE 10) | nut, (washer), wall, jack |\n"
-  "| DC-099 | 12 mm (some are 11 mm — the gauge plate tells) | M12 × 0.75 or M11, ≈ 7.5 mm | ≤ 4.5 mm | 4 mm ✓ (tight: check with the nut before gluing anything) | nut, wall, jack |\n"
+  "| 1/4\" TS jack ×3, TRS ×1 | 9.5 mm (3/8\") | 3/8\"-32, 7–9.5 mm long depending on type | ≤ 4.5 mm (7 mm bushing) / ≤ 6 mm (Switchcraft 11) | 3 mm walls ✓ for every common bushing (≈ 4 mm of a 7 mm thread left for the nut; the enclosure's optional 1 mm inside pocket stays off — MUST-MEASURE 10) | nut, (washer), wall, jack |\n"
+  "| DC-099 | 12 mm (some are 11 mm — the gauge plate tells) | M12 × 0.75 or M11, ≈ 7.5 mm | ≤ 4.5 mm | 3 mm ✓ | nut, wall, jack |\n"
   "| OLED 2.42\" | window + 4 pilot holes | M2.5 self-tappers into the lid's pilots | — | — | glass down into the recess, screws from inside |\n")
 A(step(f"**J4, the DC jack** (rear wall, centre). Wires: {wire('J4','sleeve')} on the SLEEVE lug, {wire('J4','centre pin')} on the CENTRE-PIN lug, nothing on the third (switch) lug. Heat-shrink both. Before mounting, plug the adapter in and measure between the two wire ends: red probe on the {H('J4','sleeve')['colour']} wire must read **+9 V**; if it reads −9 V, you have the lugs swapped (the lug diagram shows the usual arrangement, but jacks vary). Mount: nut outside the rear wall. Route the pair to board pads {pad('J4','sleeve')} ({H('J4','sleeve')['colour']}, +9V_RAW) and {pad('J4','centre pin')} ({H('J4','centre pin')['colour']}, GND).\n\n![J4](assembly/img/lug_J4.png)"))
 A(step(f"**J1 input jack** (right wall). {wire('J1','tip')} on the TIP lug, {wire('J1','sleeve')} on the SLEEVE lug (the lug joined to the threaded bushing — confirm with the meter: bushing ↔ lug = 0 Ω). Twist the pair. Mount nut-outside with the lugs pointing toward the board. Pads: tip → {pad('J1','tip')}, sleeve → {pad('J1','sleeve')}.\n\n![J1](assembly/img/lug_J1.png)"))

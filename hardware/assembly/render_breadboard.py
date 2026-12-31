@@ -157,7 +157,17 @@ def rail_point(board, railname, near_col):
     return hx(near_col), hy(railname)
 
 
-def svg_board(board, stage, pos, highlight_stage=None, title=""):
+def svg_board(board, stage, pos, highlight_stage=None, title="", vis=None, tag=False, chrome=True, clip=False):
+    """Draw one board.
+
+    Default behaviour (stage renders): items of stages after `stage` are hidden; items of
+    `highlight_stage` are full colour, everything else faded.
+    vis(kind, key, item_stage) -> None (hide) or an opacity overrides that rule
+    (kind: "M" module ref, "P"/"J"/"W" list index).  tag=True wraps every item in a <g> with
+    id="<kind><key>" so a viewer can address it; chrome=False drops title, subtitle, page
+    background and legend (board only); clip=True clips parts/wires to the board body so items
+    just outside a narrow window do not float in the margin.
+    """
     order = {s: i for i, s in enumerate(L.STAGES)}
     c1, c2 = WIN
     ncols = c2 - c1 + 1
@@ -165,9 +175,16 @@ def svg_board(board, stage, pos, highlight_stage=None, title=""):
     H_ = Y0 + H_ROWS * PITCH + 70
     o = []
     o.append(f'<svg xmlns="http://www.w3.org/2000/svg" width="{W_}" height="{H_}" viewBox="0 0 {W_} {H_}" font-family="Helvetica, Arial, sans-serif">')
-    o.append('<rect width="100%" height="100%" fill="#ffffff"/>')
-    o.append(f'<text x="{X0}" y="34" font-size="26" font-weight="bold" fill="#191919">{html.escape(title)}</text>')
-    o.append(f'<text x="{X0}" y="60" font-size="16" fill="#555">{html.escape(L.BOARDS[board])}. Columns 1–63 left→right; rows a–e above the centre channel, f–j below. Top rails: red = {L.RAIL_NETS[(board, "rt+")]}, blue = GND. Bottom rails: red = {L.RAIL_NETS[(board, "rb+")]}, blue = GND.</text>')
+    if chrome:
+        o.append('<rect width="100%" height="100%" fill="#ffffff"/>')
+        o.append(f'<text x="{X0}" y="34" font-size="26" font-weight="bold" fill="#191919">{html.escape(title)}</text>')
+        o.append(f'<text x="{X0}" y="60" font-size="16" fill="#555">{html.escape(L.BOARDS[board])}. Columns 1–63 left→right; rows a–e above the centre channel, f–j below. Top rails: red = {L.RAIL_NETS[(board, "rt+")]}, blue = GND. Bottom rails: red = {L.RAIL_NETS[(board, "rb+")]}, blue = GND.</text>')
+
+    def G(op, kind, key):
+        """opening <g> for one item (byte-identical to the historical output unless tag=True)"""
+        if tag:
+            return f'<g opacity="{op}" id="{kind}{key}" class="it">'
+        return f'<g opacity="{op}">'
     # board body
     bx, by = X0 - 30, Y0 - 18
     bw, bh = ncols * PITCH + 50, H_ROWS * PITCH + 20
@@ -208,22 +225,34 @@ def svg_board(board, stage, pos, highlight_stage=None, title=""):
             return 1.0
         return 1.0 if st == highlight_stage else FADE
 
+    def show(kind, key, st):
+        """None = hidden, else opacity"""
+        if vis is not None:
+            return vis(kind, key, st)
+        if order[st] > order[stage]:
+            return None
+        return opacity(st)
+
     def pt(node, row):
         if node[1].startswith("r"):
             return None
         return hx(node[2]), hy(row)
 
+    if clip:   # parts, jumpers and wires are clipped to the board body (labels and rails above stay as they are)
+        o.append(f'<defs><clipPath id="clipbody"><rect x="{bx}" y="{by}" width="{bw}" height="{bh}" rx="8"/></clipPath></defs><g clip-path="url(#clipbody)">')
     # modules
     for ref, d in L.MODULES.items():
-        if d["board"] != board or order[d["stage"]] > order[stage]:
+        if d["board"] != board:
             continue
-        op = opacity(d["stage"])
+        op = show("M", ref, d["stage"])
+        if op is None:
+            continue
         n = max(len(d["top_pins"]), len(d["bot_pins"]))
         x1 = hx(d["col0"]) - PITCH * 0.6
         x2 = hx(d["col0"] + n - 1) + PITCH * 0.6
         if d["rows"][1] is None:   # 7805
             yr = hy(d["rows"][0])
-            o.append(f'<g opacity="{op}"><rect x="{x1}" y="{yr-PITCH*0.5}" width="{x2-x1}" height="{PITCH}" fill="#222" fill-opacity="0.25" stroke="#000" stroke-dasharray="4 2"/>')
+            o.append(f'{G(op, "M", ref)}<rect x="{x1}" y="{yr-PITCH*0.5}" width="{x2-x1}" height="{PITCH}" fill="#222" fill-opacity="0.25" stroke="#000" stroke-dasharray="4 2"/>')
             for i, p in enumerate(d["top_pins"]):
                 x = hx(d["col0"] + i)
                 o.append(f'<circle cx="{x}" cy="{yr}" r="{PITCH*0.18}" fill="#222"/>')
@@ -233,7 +262,7 @@ def svg_board(board, stage, pos, highlight_stage=None, title=""):
         y1 = hy(d["rows"][0]) - PITCH * 0.55
         y2 = hy(d["rows"][1]) + PITCH * 0.55
         fill = "#2e7d32" if ref == "A1" else "#1a1a2e" if ref == "A2" else "#222"
-        o.append(f'<g opacity="{op}"><rect x="{x1}" y="{y1}" width="{x2-x1}" height="{y2-y1}" rx="4" fill="{fill}" stroke="#000" fill-opacity="0.92"/>')
+        o.append(f'{G(op, "M", ref)}<rect x="{x1}" y="{y1}" width="{x2-x1}" height="{y2-y1}" rx="4" fill="{fill}" stroke="#000" fill-opacity="0.92"/>')
         if ref in ("U1", "U2"):
             o.append(f'<circle cx="{x1+8}" cy="{(y1+y2)/2+PITCH*0.6}" r="3" fill="#ddd"/>')
             o.append(f'<path d="M{x1} {(y1+y2)/2-6} a6 6 0 0 0 0 12" fill="#f4f1e8"/>')
@@ -262,9 +291,11 @@ def svg_board(board, stage, pos, highlight_stage=None, title=""):
 
     # two-lead parts
     for idx, (ref, st, n1, n2) in enumerate(L.P):
-        if order[st] > order[stage] or (n1[0] != board):
+        if n1[0] != board:
             continue
-        op = opacity(st)
+        op = show("P", idx, st)
+        if op is None:
+            continue
         r1, r2 = pos[("P", idx, 0)], pos[("P", idx, 1)]
         p1 = pt(n1, r1) or rail_point(board, n1[1], 20)
         p2 = pt(n2, r2) or rail_point(board, n2[1], 20)
@@ -276,7 +307,7 @@ def svg_board(board, stage, pos, highlight_stage=None, title=""):
         mx, my = (x1 + x2) / 2, (y1 + y2) / 2
         ang = math.degrees(math.atan2(y2 - y1, x2 - x1))
         length = math.hypot(x2 - x1, y2 - y1)
-        o.append(f'<g opacity="{op}">')
+        o.append(G(op, "P", idx))
         o.append(f'<line x1="{x1}" y1="{y1}" x2="{x2}" y2="{y2}" stroke="#555" stroke-width="2"/>')
         o.append(f'<g transform="translate({mx} {my}) rotate({ang})">')
         if k == "R":
@@ -311,11 +342,11 @@ def svg_board(board, stage, pos, highlight_stage=None, title=""):
 
     # jumpers
     for idx, (st, n1, n2, col) in enumerate(L.J):
-        if order[st] > order[stage]:
-            continue
         if n1[0] != board and n2[0] != board:
             continue
-        op = opacity(st)
+        op = show("J", idx, st)
+        if op is None:
+            continue
         colr = WIRE_COLORS[col]
         stroke = colr if col != "white" else "#999"
         ends = []
@@ -341,7 +372,7 @@ def svg_board(board, stage, pos, highlight_stage=None, title=""):
             dirn = -1 if y < hy("e") + 10 else 1
             yy = y + dirn * (38 + 14 * (idx % 3))
             xx = x + side * 34
-            o.append(f'<g opacity="{op}"><path d="M{x} {y} C {x} {y+dirn*20}, {xx-side*6} {yy-dirn*6}, {xx} {yy}" fill="none" stroke="{stroke}" stroke-width="3"/>')
+            o.append(f'{G(op, "J", idx)}<path d="M{x} {y} C {x} {y+dirn*20}, {xx-side*6} {yy-dirn*6}, {xx} {yy}" fill="none" stroke="{stroke}" stroke-width="3"/>')
             o.append(f'<circle cx="{x}" cy="{y}" r="4" fill="{stroke}"/>')
             lab = f"Board {other[0]} " + ("rail " + L.RAIL_NETS[other] if other[1].startswith("r") else "col " + str(other[2]) + (" top" if other[1] == "t" else " bottom"))
             anchor = "start" if side > 0 else "end"
@@ -353,14 +384,16 @@ def svg_board(board, stage, pos, highlight_stage=None, title=""):
             if abs(y1 - y2) > PITCH * 3:
                 lift = 0
             cx, cy = (x1 + x2) / 2, (y1 + y2) / 2 + lift
-            o.append(f'<g opacity="{op}"><path d="M{x1} {y1} Q {cx} {cy} {x2} {y2}" fill="none" stroke="{stroke}" stroke-width="3"/>')
+            o.append(f'{G(op, "J", idx)}<path d="M{x1} {y1} Q {cx} {cy} {x2} {y2}" fill="none" stroke="{stroke}" stroke-width="3"/>')
             o.append(f'<circle cx="{x1}" cy="{y1}" r="4" fill="{stroke}"/><circle cx="{x2}" cy="{y2}" r="4" fill="{stroke}"/></g>')
 
     # panel wires
     for idx, (st, ref, pin, node, col) in enumerate(L.W):
-        if order[st] > order[stage] or node[0] != board:
+        if node[0] != board:
             continue
-        op = opacity(st)
+        op = show("W", idx, st)
+        if op is None:
+            continue
         colr = WIRE_COLORS[col]
         stroke = colr if col != "white" else "#999"
         r = pos[("W", idx)]
@@ -384,28 +417,32 @@ def svg_board(board, stage, pos, highlight_stage=None, title=""):
             pname = {"1": "cathode (−, short leg)", "2": "anode (+, long leg)"}[pin]
         if ref == "J4":
             pname = {"1": "centre pin", "2": "sleeve"}[pin]
-        o.append(f'<g opacity="{op}"><path d="M{x} {y} L {x} {yy}" stroke="{stroke}" stroke-width="3" stroke-dasharray="6 3"/>')
+        o.append(f'{G(op, "W", idx)}<path d="M{x} {y} L {x} {yy}" stroke="{stroke}" stroke-width="3" stroke-dasharray="6 3"/>')
         o.append(f'<circle cx="{x}" cy="{y}" r="4" fill="{stroke}"/>')
         o.append(f'<text x="{x+4}" y="{yy + (-4 if up else 12)}" font-size="10" fill="#191919" transform="rotate({-35 if up else 35} {x+4} {yy})">{html.escape(ref)} {html.escape(pname)}</text></g>')
+    if clip:
+        o.append('</g>')
     # legend
-    ly = Y0 + H_ROWS * PITCH + 40
-    o.append(f'<text x="{X0}" y="{ly}" font-size="12" fill="#555">Full colour = placed in this stage; faded = already there from earlier stages. Dashed lines = flying wires to panel parts (any length). Jumper colours: red +9V/+5V, orange 3V3, black GND, others = signals.</text>')
+    if chrome:
+        ly = Y0 + H_ROWS * PITCH + 40
+        o.append(f'<text x="{X0}" y="{ly}" font-size="12" fill="#555">Full colour = placed in this stage; faded = already there from earlier stages. Dashed lines = flying wires to panel parts (any length). Jumper colours: red +9V/+5V, orange 3V3, black GND, others = signals.</text>')
     o.append('</svg>')
     return "\n".join(o)
 
 
-def png(svg_path, target_w=1600):
-    """Rasterise the SVG; vector sources narrower than target_w are rendered at target_w px (sharp either way)."""
+def png(svg_path, target_w=1600, force=False):
+    """Rasterise the SVG; vector sources narrower than target_w are rendered at target_w px (sharp either way).
+    force=True renders at exactly target_w wide even when the SVG is wider (used for the small probe diagrams)."""
     png_path = svg_path[:-4] + ".png"
     import re
     m = re.search(r'<svg[^>]*\swidth="([\d.]+)', open(svg_path).read(4000))
     w = float(m.group(1)) if m else target_w
-    args = ["-w", str(target_w)] if w < target_w else ["-z", "1"]
+    args = ["-w", str(target_w)] if (force or w < target_w) else ["-z", "1"]
     try:
         subprocess.run(["rsvg-convert", *args, "-o", png_path, svg_path], check=True)
     except Exception:
         import cairosvg
-        cairosvg.svg2png(url=svg_path, write_to=png_path, output_width=target_w if w < target_w else None)
+        cairosvg.svg2png(url=svg_path, write_to=png_path, output_width=target_w if (force or w < target_w) else None)
     return png_path
 
 
@@ -433,51 +470,77 @@ def node_text(node, row=None):
     return f"Board {node[0]} col {node[2]}{row or ''} ({'top' if node[1]=='t' else 'bottom'} half)"
 
 
-def steps_md(stage, pos):
-    order = {s: i for i, s in enumerate(L.STAGES)}
-    lines = []
+def stage_items(stage):
+    """The placement items of one stage, in the order ASSEMBLY.md numbers them:
+    modules, then two-lead parts, then jumpers, then panel wires (each in layout-file order).
+    Items are ("M", ref) | ("P", idx) | ("J", idx) | ("W", idx)."""
+    items = []
     for ref, d in L.MODULES.items():
         if d["stage"] == stage:
-            n = max(len(d["top_pins"]), len(d["bot_pins"]))
-            lines.append(f"**{ref} {C[ref]['value']}** — Board {d['board']}, columns {d['col0']}–{d['col0']+n-1}, pins in rows {d['rows'][0]}" + (f" and {d['rows'][1]}" if d['rows'][1] else "") + f". {d['label']}.")
+            items.append(("M", ref))
     for idx, (ref, st, n1, n2) in enumerate(L.P):
-        if st != stage:
-            continue
+        if st == stage:
+            items.append(("P", idx))
+    for idx, (st, n1, n2, col) in enumerate(L.J):
+        if st == stage:
+            items.append(("J", idx))
+    for idx, (st, ref, pin, node, col) in enumerate(L.W):
+        if st == stage:
+            items.append(("W", idx))
+    return items
+
+
+def wire_pin_name(ref, pin):
+    """lug / pin name of a panel part as the step text calls it"""
+    pname = {"T": "tip", "S": "sleeve", "R": "ring"}.get(pin, pin)
+    if ref == "J6":
+        pname = OLED_PIN_NAMES[pin]
+    if ref.startswith("RV"):
+        pname = f"lug {pin}"
+    if ref in ("D6", "D7"):
+        pname = {"1": "cathode (short leg)", "2": "anode (long leg)"}[pin]
+    if ref == "J4":
+        pname = {"1": "centre pin", "2": "sleeve"}[pin]
+    if ref == "ENC1":
+        pname = {"A": "A", "B": "B", "C": "C (common, middle of the 3)", "S1": "switch 1", "S2": "switch 2"}[pin]
+    return pname
+
+
+def item_line(item, pos):
+    """One placement step as Markdown (the text ASSEMBLY.md prints)."""
+    kind, key = item
+    if kind == "M":
+        ref, d = key, L.MODULES[key]
+        n = max(len(d["top_pins"]), len(d["bot_pins"]))
+        return f"**{ref} {C[ref]['value']}** — Board {d['board']}, columns {d['col0']}–{d['col0']+n-1}, pins in rows {d['rows'][0]}" + (f" and {d['rows'][1]}" if d['rows'][1] else "") + f". {d['label']}."
+    if kind == "P":
+        idx = key
+        ref, st, n1, n2 = L.P[idx]
         r1, r2 = pos[("P", idx, 0)], pos[("P", idx, 1)]
         k = L.kind_of(ref)
         pol = ""
         if n1[1].startswith("r"):
-            lines.append(f"**{ref}** {human_value(ref)} — Board {n1[0]}: across the top rails, + leg in the red (+9V) rail, − leg in the blue (GND) rail, near column 26. {C[ref]["desc"]}.")
-        else:
-            if k == "CE":
-                pol = f" — **+ leg (the longer one) in col {n1[2]}**, − leg (stripe side) in col {n2[2]}"
-            if k in ("D35", "D41"):
-                pol = f" — **band (cathode) toward col {n1[2]}**"
-            lines.append(f"**{ref}** {human_value(ref)} — Board {n1[0]}: col {n1[2]}{r1} → col {n2[2]}{r2}{pol}. {C[ref]['desc']}.")
-    for idx, (st, n1, n2, col) in enumerate(L.J):
-        if st != stage:
-            continue
+            return f"**{ref}** {human_value(ref)} — Board {n1[0]}: across the top rails, + leg in the red (+9V) rail, − leg in the blue (GND) rail, near column 26. {C[ref]["desc"]}."
+        if k == "CE":
+            pol = f" — **+ leg (the longer one) in col {n1[2]}**, − leg (stripe side) in col {n2[2]}"
+        if k in ("D35", "D41"):
+            pol = f" — **band (cathode) toward col {n1[2]}**"
+        return f"**{ref}** {human_value(ref)} — Board {n1[0]}: col {n1[2]}{r1} → col {n2[2]}{r2}{pol}. {C[ref]['desc']}."
+    if kind == "J":
+        idx = key
+        st, n1, n2, col = L.J[idx]
         r1, r2 = pos[("J", idx, 0)], pos[("J", idx, 1)]
         a = node_text(n1, "" if n1[1].startswith("r") else r1)
         b = node_text(n2, "" if n2[1].startswith("r") else r2)
-        lines.append(f"Jumper ({col}): {a} → {b}.")
-    for idx, (st, ref, pin, node, col) in enumerate(L.W):
-        if st != stage:
-            continue
-        r = pos[("W", idx)]
-        pname = {"T": "tip", "S": "sleeve", "R": "ring"}.get(pin, pin)
-        if ref == "J6":
-            pname = OLED_PIN_NAMES[pin]
-        if ref.startswith("RV"):
-            pname = f"lug {pin}"
-        if ref in ("D6", "D7"):
-            pname = {"1": "cathode (short leg)", "2": "anode (long leg)"}[pin]
-        if ref == "J4":
-            pname = {"1": "centre pin", "2": "sleeve"}[pin]
-        if ref == "ENC1":
-            pname = {"A": "A", "B": "B", "C": "C (common, middle of the 3)", "S1": "switch 1", "S2": "switch 2"}[pin]
-        lines.append(f"Wire ({col}): {ref} {C[ref]['value']} **{pname}** → {node_text(node, '' if node[1].startswith('r') else r)}.")
-    return lines
+        return f"Jumper ({col}): {a} → {b}."
+    idx = key
+    st, ref, pin, node, col = L.W[idx]
+    r = pos[("W", idx)]
+    return f"Wire ({col}): {ref} {C[ref]['value']} **{wire_pin_name(ref, pin)}** → {node_text(node, '' if node[1].startswith('r') else r)}."
+
+
+def steps_md(stage, pos):
+    return [item_line(it, pos) for it in stage_items(stage)]
 
 
 def stage_cols(stage, board):

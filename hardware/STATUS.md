@@ -1,6 +1,6 @@
 # Hardware workstream — STATUS
 
-Owner: electrical agent. Workspace: `hardware/`. Last update: 2026-12-28 — **all chunks (0–5) delivered.** Session restarted once during chunk 1; nothing lost.
+Owner: electrical agent. Workspace: `hardware/`. Last update: 2026-12-30 — all chunks (0–5) delivered; **step viewer, probe diagrams, part pictures and play test added (changelog at the bottom).**
 
 ## Deliverables at a glance
 
@@ -13,7 +13,8 @@ Owner: electrical agent. Workspace: `hardware/`. Last update: 2026-12-28 — **a
 | `BOM.csv`, `SHOPPING-DELTA.md` | one row per part; what Ben must buy vs the on-hand list |
 | `BREADBOARD.md` | staged build A–H with expected readings, tolerances, "if X check Y" |
 | `PERFBOARD.md` | 30 × 24 placement on the 70 × 90 board, zones, ground strategy, hole tables, soldering order |
-| **`ASSEMBLY.md`** | the 235-step illustrated guide (Parts 0–4) that the orchestrator lifts into Ben's plan; pictures in `assembly/img/` (SVG + PNG) |
+| **`ASSEMBLY.md`** | the 235-step illustrated guide (Parts 0–4) that the orchestrator lifts into Ben's plan; pictures in `assembly/img/` (SVG + PNG); 47 probe-placement pictures under the checkpoint tables; play test after Checkpoint H |
+| **`assembly/breadboard-steps.html`** | one-part-per-screen viewer of Part 1 (597 KB, self-contained): same step numbers, auto-zoomed board, part picture, check screens with tap-to-see probe placement, play test; progress kept in localStorage |
 | `assembly/*.py` | layout data + validators + renderers; `build_assembly_md.py` assembles ASSEMBLY.md |
 
 ## ⚠️ PIN CHANGES vs PINMAP v0 — firmware agent please read
@@ -73,16 +74,9 @@ Coordinator notes received and applied:
 - **Perfboard holes:** 4 mm in from the corners, Ø3.2; your Ø8 posts reach 8 mm in from the edges and the nearest pads (30A, 30X) are 4.5 mm from the post centres — fine with low joints; ASSEMBLY tells Ben to end the bus at column 29 if a joint touches a post.
 - **Seed3 USB-C:** points at the left wall, 30 mm free (board column 1 at the left wall, row A at the rear).
 
-### Base walls now 4 mm — bushing re-check
+### Base walls — 3 mm (corrected 2026-12-30)
 
-| Part (hole) | Thread length | Max panel with nut (+washer) | At 4 mm | Verdict |
-|---|---|---|---|---|
-| DC-099 (Ø12 / Ø11) | ≈ 7.5 mm (TYP) | ≈ 4.5 mm | 0.5 mm margin | **OK at 4 mm**, no washer |
-| 1/4" TS/TRS jacks — Neutrik/Rean NYS229-class plastic, and most "Switchcraft-style" clones | ≈ 7 mm (TYP) | ≈ 4 mm (nut 2.5 + lock washer 0.5) | zero margin, and +clr/elephant-foot eats it | **please add an inside pocket at all four jack holes: Ø16 × 1.0 mm (wall → 3 mm at the bushing), default on** |
-| 1/4" jacks — genuine Switchcraft 11/12B, Neutrik NMJ series | 9.5 mm | ≈ 6 mm | fine | the pocket does no harm |
-| Footswitch M12 × 1 | 10–11 mm | ≈ 6 mm | fine | OK (lid 4 mm) |
-
-So: **yes, a 3 mm pocket is needed at the 1/4" jacks unless Ben measures ≥ 8 mm of thread** (MUST-MEASURE 10). The DC jack is fine at 4 mm. Lid pockets are unchanged: pots 2.5 mm ✓, encoder 2.5 mm only if its bushing is the 7 mm kind — the common 5 mm EC11 bushing needs **2.0 mm** (MUST-MEASURE 6), LED bezels 3 mm ✓.
+The relay said "4 mm"; the enclosure agent clarified that the "4 walls" in PRINT.md is the slicer perimeter count and the base wall is **3 mm** everywhere at the jack holes. With 3 mm: a 7 mm NYS229-class thread leaves ≈ 4 mm for the nut → **no pocket needed for any common bushing**; the enclosure's parametric Ø16 × 1 mm inside pockets (`jack_pocket`) stay **off** by default and are the one-line fix if a measured thread is < 6.5 mm (MUST-MEASURE 10). DC-099 (≈ 7.5 mm thread) fine at 3 mm. ASSEMBLY.md Part 3 and its generator now say exactly that. Lid unchanged: pots 2.5 mm ✓, encoder **2.0 mm** (done by the enclosure agent, `enc_panel_t`), LED bezels 3 mm ✓, footswitches 4 mm ✓.
 
 ### Earlier questions 1–5 (kept for the record)
 
@@ -99,6 +93,26 @@ So: **yes, a 3 mm pocket is needed at the 1/4" jacks unless Ben measures ≥ 8 m
 
 ## Open items (none blocking)
 
-- Enclosure: add the Ø16 × 1 mm inside pockets at the 1/4" jack holes (above); encoder pocket 2.0 vs 2.5 mm after MUST-MEASURE 6.
+- Enclosure: nothing open — 3 mm walls without jack pockets agreed; encoder pocket 2.0 mm done.
 - Firmware: the five requests above; none change hardware.
 - Ben: SHOPPING-DELTA.md (2 × 100 Ω, 680 Ω, 220 Ω, fourth B10K pot, one more 100 µF, one more female header strip); measure the Seed3 codec level at ASSEMBLY stage D and write it in BREADBOARD.md.
+
+## Changelog 2026-12-30 — breadboard step viewer round
+
+- **`assembly/breadboard-steps.html`** (new, 597 KB, one file, no network): 193 placement screens + 8 check screens + intro + play test, steps **7–207** numbered exactly as ASSEMBLY.md Part 1 (the build script re-reads ASSEMBLY.md and fails if any step text/number disagrees). Prev/Next, ← →, single-finger swipe (pinch zoom untouched), stage picker A–H + ▶ play test, progress bar, done boxes and check boxes in localStorage (try/catch), "Parts for this stage" drawer, part picture per step with a "how to recognise it" line, probe placement per check row (tap a row). Replaying the step sequence rebuilds all 60 schematic nets exactly; every layout item appears in exactly one step.
+- **Renderer refactor** (`render_breadboard.py`): `svg_board()` gained `vis/tag/chrome/clip` options and `stage_items()/item_line()` are shared with the viewer; **all 17 stage SVGs, 17 PNGs and 8 step lists are byte-identical** to the pre-refactor render (checked outside the outputs folder — files written under `/mnt/user-data/outputs` get a C2PA manifest injected after writing, so their on-disk checksums change on every write regardless of content).
+- **`checks_breadboard.py`** (new): the 51 checkpoint rows as data (where / expect / tol / if_not / mode / power / probes). `bb_stage_text.py` now derives the Markdown tables from it; wording identical to the published tables (asserted). **`render_probes.py`** (new): 47 probe-placement pictures `assembly/img/probe_<stage>_<n>.png` (600 px), parts faded, red/black probe glyphs, mode + power badge; cross-board rows (A8, D24, H45–H47) are vertical two/three-board strips. 4 rows have no location by design (A9 heatsink touch, E5 amp listen, G2 screen look, H7 phone). ASSEMBLY.md shows them in a 2-column grid under each checkpoint table. **Checkpoint P1/P2 (perfboard) not done this round** — they are prose steps, not tables; same treatment possible later with the perfboard renderer.
+- **`render_parts.py`** (new): 22 part-picture templates (resistor with the real 5 bands, ceramic/film with the 3-digit code, electrolytic with print and long + leg, 1N5817 vs 1N4148, ferrite, 7805, TL072, jumper/lead by colour, Seed3, ESP32-C3, OLED, pot, EC11, footswitch, LED, TS/TRS/DC jacks with the step's lug highlighted). Viewer only (ASSEMBLY.md has no per-stage parts list).
+- **Play test** section added to ASSEMBLY.md between Checkpoint H and "Finished breadboards" and as the viewer's last screen (power-up order incl. bench supply, ≤ 15 cm jack leads, why more hum, 15-row checklist with "if not → stage").
+- **Bench-supply note** (BK Precision 1621A / Thandor TS1542S, 9.0 V, ~300 mA limit) on the viewer's Checkpoint A screen; *not* added to ASSEMBLY.md (kept byte-identical apart from the requested additions) — say if it should go there too.
+- ASSEMBLY.md changes this round, all intended: viewer link at the top of Part 1, play-test section, probe grids under the 8 checkpoints, Part 3 "3 mm walls ✓ for every common bushing" / DC "3 mm ✓". Step numbering unchanged (235).
+- `hardware/README.md` (new) indexes the folder and links the viewer. (The repo-level README is outside my folder — coordinator to link `hardware/assembly/breadboard-steps.html` there.)
+
+### Things the one-part-at-a-time rendering exposed (nothing electrical; all documented, none fixed silently)
+
+1. **Three jumpers sit one row off between the stage pictures and the finished board** — steps 54 (B col 8: row b in the stage-B picture, row c in the final/viewer), 104 (B col 26 row j → i), 105 (B col 41 row a → b). Cause: rows were assigned per stage, and a later part in the same column takes the earlier row in the composite. Same column, same net, so the text is still correct; the viewer uses the global assignment so a part never moves. One-line fix if wanted: use `assign_rows("H")` for every stage in `render_breadboard.main()` — changes two stage pictures and three ASSEMBLY lines; not applied because this round required the pictures unchanged.
+2. **Rail-link jumpers have no column.** The nine rail-to-rail links (6 in stage A, 3 in stage D) are drawn at column 20 and the text says only "top red rail → Board B top red rail". Any hole works electrically, but on boards whose rails are split in the middle the chosen end matters — Checkpoint A row 4 catches that. Suggest naming the end ("the rail holes nearest the neighbouring board") in the layout data next round.
+3. **Flying-lead colours differ between breadboard and perfboard harness** for the same lug (e.g. J5 ring: orange on the breadboard, brown in the harness table; D6 anode red vs violet). Harmless, but if Ben re-uses the breadboard leads on the perfboard the colours will not match the harness table.
+4. **"9 V current" rows** (B16, D27) assumed a specific method for the diagram: meter in series at the DC jack — red probe on the red (sleeve) wire end, black probe in A col 2 with the wire lifted. The text only said "9 V current".
+5. **ESP32-C3 Super Mini pin order** is an assumption (clones differ); the step says to check the silkscreen first.
+6. The white jumper/lead is drawn light grey on the cream board — low contrast in both the pictures and the viewer; cosmetic.

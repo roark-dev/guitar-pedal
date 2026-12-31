@@ -7,6 +7,8 @@ plan and the measurement tables behind it. Diagrams: `assembly/img/bb_stage<X>_<
 (regenerate with `python3 hardware/assembly/render_breadboard.py`; the layout is proven equal to
 the schematic netlist by `python3 hardware/assembly/layout_breadboard.py` → `BREADBOARD MATCHES SCHEMATIC`).
 
+> **One part at a time:** `assembly/breadboard-steps.html` walks this build placement by placement (same step numbers as ASSEMBLY.md Part 1) and shows where the meter probes go for every row of the checkpoint tables below (also as pictures in ASSEMBLY.md, `assembly/img/probe_<stage>_<n>.png`).
+
 ## 0. Before you start
 
 **Breadboard basics (read once).** An 830-point breadboard has 63 numbered columns. In each

@@ -155,126 +155,130 @@ part("R21", "H", (Cb, "t", 18), (Cb, "t", 22))       # ESP_TX node col 18 -> UAR
 
 # --------------------------------------------------------------------------- jumpers (stage, node, node, colour)
 J = []
-def jumper(stage, n1, n2, color):
+JN = []     # one human note per jumper (same index as J); shown by the step viewer as the "why" line
+def jumper(stage, n1, n2, color, note=""):
     J.append((stage, n1, n2, color))
+    JN.append(note)
 
 RED, BLK, ORG, BLU, GRN, YEL, WHT, VIO, GRY = "red", "black", "orange", "blue", "green", "yellow", "white", "violet", "grey"
 # stage A: board A power
-jumper("A", (A, "t", 3), (A, "rt-"), BLK)
-jumper("A", (A, "t", 6), (A, "rt+"), RED)
-jumper("A", (A, "t", 7), (A, "rt-"), BLK)
-jumper("A", (A, "rt+"), (A, "t", 9), RED)
-jumper("A", (A, "t", 8), (A, "t", 9), RED)
-jumper("A", (A, "t", 10), (A, "rt-"), BLK)
-jumper("A", (A, "t", 12), (A, "rt-"), BLK)
-jumper("A", (A, "t", 19), (A, "rt-"), BLK)
-jumper("A", (A, "rt+"), (A, "t", 21), RED)
-jumper("A", (A, "t", 25), (A, "rt-"), BLK)
+jumper("A", (A, "t", 3), (A, "rt-"), BLK, note="DC-jack centre pin / C2 node to GND")
+jumper("A", (A, "t", 6), (A, "rt+"), RED, note="D1 cathode (the +9V node) feeds the top red rail")
+jumper("A", (A, "t", 7), (A, "rt-"), BLK, note="C1 minus to GND")
+jumper("A", (A, "rt+"), (A, "t", 9), RED, note="+9V rail into the 7805 IN leg")
+jumper("A", (A, "t", 8), (A, "t", 9), RED, note="D2 cathode onto the 7805 IN node")
+jumper("A", (A, "t", 10), (A, "rt-"), BLK, note="7805 GND leg / C3 minus to GND")
+jumper("A", (A, "t", 12), (A, "rt-"), BLK, note="C4 / C5 minus to GND")
+jumper("A", (A, "t", 19), (A, "rt-"), BLK, note="C6 / C7 minus to GND")
+jumper("A", (A, "rt+"), (A, "t", 21), RED, note="+9V rail into FB1 (the Seed3 VIN branch)")
+jumper("A", (A, "t", 25), (A, "rt-"), BLK, note="C8 / C9 minus to GND")
 # rail links: within A (top GND <-> bottom GND), A->B (+9V, GND), A->C (3V3A, GND)
-jumper("A", (A, "rt-"), (A, "rb-"), BLK)
-jumper("A", (A, "rt+"), (B, "rt+"), RED)
-jumper("A", (A, "rt-"), (B, "rt-"), BLK)
-jumper("A", (B, "rt-"), (B, "rb-"), BLK)
-jumper("A", (A, "rb-"), (Cb, "rt-"), BLK)
-jumper("A", (Cb, "rt-"), (Cb, "rb-"), BLK)
-jumper("D", (A, "rb+"), (B, "rb+"), ORG)              # 3V3A appears once the Seed3 is in
-jumper("D", (A, "rb+"), (Cb, "rt+"), ORG)
-jumper("D", (Cb, "rt+"), (Cb, "rb+"), ORG)
+jumper("A", (A, "rt-"), (A, "rb-"), BLK, note="rail link: board A top GND to bottom GND")
+jumper("A", (A, "rt+"), (B, "rt+"), RED, note="rail link: +9V from board A to board B (use the rail ends that face each other)")
+jumper("A", (A, "rt-"), (B, "rt-"), BLK, note="rail link: GND from board A to board B")
+jumper("A", (B, "rt-"), (B, "rb-"), BLK, note="rail link: board B top GND to bottom GND")
+jumper("A", (A, "rb-"), (Cb, "rt-"), BLK, note="rail link: GND from board A to board C")
+jumper("A", (Cb, "rt-"), (Cb, "rb-"), BLK, note="rail link: board C top GND to bottom GND")
+jumper("D", (A, "rb+"), (B, "rb+"), ORG, note="rail link: 3V3A from board A's bottom red rail to board B (3V3A exists once the Seed3 is in)")
+jumper("D", (A, "rb+"), (Cb, "rt+"), ORG, note="rail link: 3V3A from board A to board C's top red rail")
+jumper("D", (Cb, "rt+"), (Cb, "rb+"), ORG, note="rail link: board C top 3V3A to bottom 3V3A")
 # stage B: bias on board B
-jumper("B", (B, "t", 10), (B, "rt+"), RED)            # U1 V+
-jumper("B", (B, "t", 8), (B, "rt-"), BLK)             # C13 / R17 GND node
-jumper("B", (B, "b", 13), (B, "rb-"), BLK)            # U1 pin 4 GND
-jumper("B", (B, "t", 11), (B, "t", 12), BLU)          # U1B follower: out -> -in
-jumper("B", (B, "t", 21), (B, "rt+"), RED)            # R1 top
-jumper("B", (B, "t", 9), (B, "rt-"), BLK)             # R2 bottom
-jumper("B", (B, "t", 14), (B, "rt-"), BLK)            # C15 -
-jumper("B", (B, "t", 30), (B, "rt+"), RED)            # U2 V+
-jumper("B", (B, "t", 28), (B, "rt-"), BLK)            # C14 GND
-jumper("B", (B, "b", 33), (B, "rb-"), BLK)            # U2 pin 4 GND
-jumper("B", (B, "b", 32), (B, "t", 33), GRN)          # VBIAS_OUT: U2 pin 3 <-> pin 5 node
-jumper("B", (B, "t", 37), (B, "rt+"), RED)            # R14 top
-jumper("B", (B, "t", 29), (B, "rt-"), BLK)            # R15 bottom
-jumper("B", (B, "t", 34), (B, "rt-"), BLK)            # C26 -
+jumper("B", (B, "t", 10), (B, "rt+"), RED, note="U1 V+")
+jumper("B", (B, "t", 8), (B, "rt-"), BLK, note="C13 / R17 GND node")
+jumper("B", (B, "b", 13), (B, "rb-"), BLK, note="U1 pin 4 GND")
+jumper("B", (B, "t", 11), (B, "t", 12), BLU, note="U1B follower: out -> -in")
+jumper("B", (B, "t", 21), (B, "rt+"), RED, note="R1 top")
+jumper("B", (B, "t", 9), (B, "rt-"), BLK, note="R2 bottom")
+jumper("B", (B, "t", 14), (B, "rt-"), BLK, note="C15 -")
+jumper("B", (B, "t", 30), (B, "rt+"), RED, note="U2 V+")
+jumper("B", (B, "t", 28), (B, "rt-"), BLK, note="C14 GND")
+jumper("B", (B, "b", 33), (B, "rb-"), BLK, note="U2 pin 4 GND")
+jumper("B", (B, "b", 32), (B, "t", 33), GRN, note="VBIAS_OUT: U2 pin 3 <-> pin 5 node")
+jumper("B", (B, "t", 37), (B, "rt+"), RED, note="R14 top")
+jumper("B", (B, "t", 29), (B, "rt-"), BLK, note="R15 bottom")
+jumper("B", (B, "t", 34), (B, "rt-"), BLK, note="C26 -")
 # stage C: input buffer
-jumper("C", (B, "b", 7), (B, "b", 11), BLU)           # FB node <-> U1 pin 2
-jumper("C", (B, "b", 3), (B, "t", 11), GRN)           # VBIAS_IN -> R6 end
-jumper("C", (B, "b", 20), (B, "t", 11), GRN)          # VBIAS_IN -> R3 end
-jumper("C", (B, "b", 2), (B, "rb-"), BLK)             # D5 anode GND
-jumper("C", (B, "b", 8), (B, "rb+"), ORG)             # D4 cathode 3V3A
-jumper("C", (B, "b", 4), (B, "b", 5), YEL)            # SEED_IN node extension
-jumper("C", (B, "t", 1), (B, "rb+"), ORG)             # R16 top -> 3V3A (long, to the bottom rail)
-jumper("C", (B, "t", 6), (B, "rt-"), BLK)             # C27 GND
-jumper("C", (B, "t", 4), (B, "b", 1), VIO)            # VMID top <-> R8 end
+jumper("C", (B, "b", 7), (B, "b", 11), BLU, note="FB node <-> U1 pin 2")
+jumper("C", (B, "b", 3), (B, "t", 11), GRN, note="VBIAS_IN -> R6 end")
+jumper("C", (B, "b", 20), (B, "t", 11), GRN, note="VBIAS_IN -> R3 end")
+jumper("C", (B, "b", 2), (B, "rb-"), BLK, note="D5 anode GND")
+jumper("C", (B, "b", 8), (B, "rb+"), ORG, note="D4 cathode 3V3A")
+jumper("C", (B, "b", 4), (B, "b", 5), YEL, note="SEED_IN node extension")
+jumper("C", (B, "t", 1), (B, "rb+"), ORG, note="R16 top -> 3V3A (long, to the bottom rail)")
+jumper("C", (B, "t", 6), (B, "rt-"), BLK, note="C27 GND")
+jumper("C", (B, "t", 4), (B, "b", 1), VIO, note="VMID top <-> R8 end")
 # stage D: Seed3
-jumper("D", (A, "t", 34), (A, "rt-"), BLK)            # pin 40 GND
-jumper("D", (A, "t", 24), (A, "t", 35), RED)          # SEED_VIN -> pin 39
-jumper("D", (A, "t", 53), (A, "rb+"), ORG)            # pin 21 3V3A -> bottom red rail
-jumper("D", (A, "b", 53), (A, "rb-"), BLK)            # pin 20 AGND
-jumper("D", (A, "b", 54), (A, "rb-"), BLK)            # R13 GND
-jumper("D", (B, "b", 4), (A, "b", 49), YEL)           # SEED_IN_L -> pin 16
-jumper("D", (A, "b", 51), (B, "b", 26), WHT)          # pin 18 -> output L input
-jumper("D", (A, "b", 52), (B, "t", 41), GRY)          # pin 19 -> output R input (optional)
+jumper("D", (A, "t", 34), (A, "rt-"), BLK, note="pin 40 GND")
+jumper("D", (A, "t", 24), (A, "t", 35), RED, note="SEED_VIN -> pin 39")
+jumper("D", (A, "t", 53), (A, "rb+"), ORG, note="pin 21 3V3A -> bottom red rail")
+jumper("D", (A, "b", 53), (A, "rb-"), BLK, note="pin 20 AGND")
+jumper("D", (A, "b", 54), (A, "rb-"), BLK, note="R13 GND")
+jumper("D", (B, "b", 4), (A, "b", 49), YEL, note="SEED_IN_L -> pin 16")
+jumper("D", (A, "b", 51), (B, "b", 26), WHT, note="pin 18 -> output L input")
+jumper("D", (A, "b", 52), (B, "t", 41), GRY, note="pin 19 -> output R input (optional)")
 # stage E: outputs
-jumper("E", (B, "b", 30), (B, "b", 35), BLU)          # U2 pin 1 -> OUTB node
-jumper("E", (B, "b", 44), (B, "rb-"), BLK)            # R12 GND
-jumper("E", (B, "t", 31), (B, "t", 50), BLU)          # U2 pin 7 -> OUTB_R node
-jumper("E", (B, "t", 32), (B, "t", 46), VIO)          # U2 pin 6 -> INN_R node
-jumper("E", (B, "t", 59), (B, "rt-"), BLK)            # R30 GND
+jumper("E", (B, "b", 30), (B, "b", 35), BLU, note="U2 pin 1 -> OUTB node")
+jumper("E", (B, "b", 44), (B, "rb-"), BLK, note="R12 GND")
+jumper("E", (B, "t", 31), (B, "t", 50), BLU, note="U2 pin 7 -> OUTB_R node")
+jumper("E", (B, "t", 32), (B, "t", 46), VIO, note="U2 pin 6 -> INN_R node")
+jumper("E", (B, "t", 59), (B, "rt-"), BLK, note="R30 GND")
 # stage F: controls (board C <-> Seed on board A)
-jumper("F", (Cb, "t", 25), (A, "t", 52), GRN)         # KNOB1 -> pin 22
-jumper("F", (Cb, "t", 29), (A, "t", 51), GRN)         # KNOB2 -> pin 23
-jumper("F", (Cb, "b", 25), (A, "t", 50), GRN)         # KNOB3 -> pin 24
-jumper("F", (Cb, "b", 29), (A, "t", 49), GRN)         # KNOB4 -> pin 25
-jumper("F", (Cb, "t", 27), (Cb, "rt-"), BLK)
-jumper("F", (Cb, "t", 31), (Cb, "rt-"), BLK)
-jumper("F", (Cb, "b", 27), (Cb, "rb-"), BLK)
-jumper("F", (Cb, "b", 31), (Cb, "rb-"), BLK)
-jumper("F", (Cb, "b", 12), (A, "b", 36), BLU)         # LED1 net -> pin 3
-jumper("F", (Cb, "b", 18), (A, "b", 37), BLU)         # LED2 net -> pin 4
-jumper("F", (Cb, "t", 40), (A, "t", 48), YEL)         # EXP_TIP -> pin 26
-jumper("F", (Cb, "b", 32), (A, "t", 47), YEL)         # EXP_RING -> pin 27
-jumper("F", (Cb, "t", 44), (Cb, "rt+"), ORG)          # R23 pull-up 3V3A
-jumper("F", (Cb, "t", 42), (Cb, "rt-"), BLK)          # C16 GND
-jumper("F", (Cb, "b", 40), (Cb, "rb+"), ORG)          # R24 3V3A
-jumper("F", (Cb, "b", 34), (Cb, "rb-"), BLK)          # C17 GND
+jumper("F", (Cb, "t", 25), (A, "t", 52), GRN, note="KNOB1 -> pin 22")
+jumper("F", (Cb, "t", 29), (A, "t", 51), GRN, note="KNOB2 -> pin 23")
+jumper("F", (Cb, "b", 25), (A, "t", 50), GRN, note="KNOB3 -> pin 24")
+jumper("F", (Cb, "b", 29), (A, "t", 49), GRN, note="KNOB4 -> pin 25")
+jumper("F", (Cb, "t", 27), (Cb, "rt-"), BLK, note="C28 to GND")
+jumper("F", (Cb, "t", 31), (Cb, "rt-"), BLK, note="C29 to GND")
+jumper("F", (Cb, "b", 27), (Cb, "rb-"), BLK, note="C30 to GND")
+jumper("F", (Cb, "b", 31), (Cb, "rb-"), BLK, note="C31 to GND")
+jumper("F", (Cb, "b", 12), (A, "b", 36), BLU, note="LED1 net -> pin 3")
+jumper("F", (Cb, "b", 18), (A, "b", 37), BLU, note="LED2 net -> pin 4")
+jumper("F", (Cb, "t", 40), (A, "t", 48), YEL, note="EXP_TIP -> pin 26")
+jumper("F", (Cb, "b", 32), (A, "t", 47), YEL, note="EXP_RING -> pin 27")
+jumper("F", (Cb, "t", 44), (Cb, "rt+"), ORG, note="R23 pull-up 3V3A")
+jumper("F", (Cb, "t", 42), (Cb, "rt-"), BLK, note="C16 GND")
+jumper("F", (Cb, "b", 40), (Cb, "rb+"), ORG, note="R24 3V3A")
+jumper("F", (Cb, "b", 34), (Cb, "rb-"), BLK, note="C17 GND")
 # stage G: OLED supply node on board A
-jumper("G", (A, "t", 36), (A, "t", 28), ORG)          # pin 38 3V3D -> node
-jumper("G", (A, "t", 29), (A, "rt-"), BLK)
+jumper("G", (A, "t", 36), (A, "t", 28), ORG, note="pin 38 3V3D -> node")
+jumper("G", (A, "t", 29), (A, "rt-"), BLK, note="C10 / C11 minus and OLED GND to GND")
 # stage H: ESP32
-jumper("H", (A, "t", 18), (Cb, "b", 2), RED)          # ESP_5V -> ESP 5V pin
-jumper("H", (Cb, "b", 3), (Cb, "rb-"), BLK)           # ESP GND
-jumper("H", (A, "b", 47), (Cb, "t", 12), BLU)         # Seed pin 14 TX -> R20
-jumper("H", (Cb, "t", 16), (Cb, "b", 5), BLU)         # R20 -> ESP GPIO4
-jumper("H", (Cb, "t", 2), (Cb, "t", 18), WHT)         # ESP GPIO5 TX -> R21
-jumper("H", (Cb, "t", 22), (A, "b", 48), WHT)         # R21 -> Seed pin 15 RX
+jumper("H", (A, "t", 18), (Cb, "b", 2), RED, note="ESP_5V -> ESP 5V pin")
+jumper("H", (Cb, "b", 3), (Cb, "rb-"), BLK, note="ESP GND")
+jumper("H", (A, "b", 47), (Cb, "t", 12), BLU, note="Seed pin 14 TX -> R20")
+jumper("H", (Cb, "t", 16), (Cb, "b", 5), BLU, note="R20 -> ESP GPIO4")
+jumper("H", (Cb, "t", 2), (Cb, "t", 18), WHT, note="ESP GPIO5 TX -> R21")
+jumper("H", (Cb, "t", 22), (A, "b", 48), WHT, note="R21 -> Seed pin 15 RX")
 
 # --------------------------------------------------------------------------- flying wires to panel parts (stage, ref, pin, node, colour)
 W = []
-def wire(stage, ref, pin, node, color):
+WN = []     # one human note per panel wire (same index as W)
+def wire(stage, ref, pin, node, color, note=""):
     W.append((stage, ref, pin, node, color))
+    WN.append(note)
 
-wire("A", "J4", "2", (A, "t", 2), RED)                 # sleeve = +9V_RAW
-wire("A", "J4", "1", (A, "t", 3), BLK)                 # centre = GND
-wire("C", "J1", "T", (B, "b", 18), WHT)
-wire("C", "J1", "S", (B, "rb-"), BLK)
-wire("E", "J2", "T", (B, "b", 40), WHT)
-wire("E", "J2", "S", (B, "rb-"), BLK)
-wire("E", "J3", "T", (B, "t", 55), GRY)
-wire("E", "J3", "S", (B, "rt-"), BLK)
+wire("A", "J4", "2", (A, "t", 2), RED, note="DC jack: the SLEEVE lug is +9 V on a centre-negative pedal supply")                 # sleeve = +9V_RAW
+wire("A", "J4", "1", (A, "t", 3), BLK, note="DC jack: the CENTRE-PIN lug is 0 V (GND)")                 # centre = GND
+wire("C", "J1", "T", (B, "b", 18), WHT, note="guitar in: tip lug to C20")
+wire("C", "J1", "S", (B, "rb-"), BLK, note="guitar in: sleeve (bushing) lug to GND")
+wire("E", "J2", "T", (B, "b", 40), WHT, note="output L: tip lug from C25 / R12")
+wire("E", "J2", "S", (B, "rb-"), BLK, note="output L: sleeve lug to GND")
+wire("E", "J3", "T", (B, "t", 55), GRY, note="output R (optional): tip lug")
+wire("E", "J3", "S", (B, "rt-"), BLK, note="output R (optional): sleeve lug to GND")
 for i, node in ((1, (Cb, "t", 25)), (2, (Cb, "t", 29)), (3, (Cb, "b", 25)), (4, (Cb, "b", 29))):
-    wire("F", f"RV{i}", "2", node, GRN)
-    wire("F", f"RV{i}", "3", (Cb, "rt+") if i <= 2 else (Cb, "rb+"), ORG)
-    wire("F", f"RV{i}", "1", (Cb, "rt-") if i <= 2 else (Cb, "rb-"), BLK)
-wire("F", "SW1", "1", (A, "b", 34), BLU); wire("F", "SW1", "2", (A, "rb-"), BLK)
-wire("F", "SW2", "1", (A, "b", 35), BLU); wire("F", "SW2", "2", (A, "rb-"), BLK)
-wire("F", "ENC1", "A", (A, "b", 38), GRN); wire("F", "ENC1", "B", (A, "b", 39), GRN); wire("F", "ENC1", "C", (A, "rb-"), BLK)
-wire("F", "ENC1", "S1", (A, "b", 40), BLU); wire("F", "ENC1", "S2", (A, "rb-"), BLK)
-wire("F", "D6", "2", (Cb, "b", 16), RED); wire("F", "D6", "1", (Cb, "rb-"), BLK)
-wire("F", "D7", "2", (Cb, "b", 22), BLU); wire("F", "D7", "1", (Cb, "rb-"), BLK)
-wire("F", "J5", "T", (Cb, "t", 36), YEL); wire("F", "J5", "R", (Cb, "b", 36), ORG); wire("F", "J5", "S", (Cb, "rt-"), BLK)
-wire("G", "J6", "1", (A, "t", 29), BLK); wire("G", "J6", "2", (A, "t", 28), ORG)
-wire("G", "J6", "3", (A, "b", 42), YEL); wire("G", "J6", "4", (A, "b", 44), BLU); wire("G", "J6", "5", (A, "b", 45), WHT)
-wire("G", "J6", "6", (A, "b", 43), GRN); wire("G", "J6", "7", (A, "b", 41), GRY)
+    wire("F", f"RV{i}", "2", node, GRN, note=f"knob {i} wiper (middle lug) to Seed3 ADC pin {21 + i} via the jumper from this column")
+    wire("F", f"RV{i}", "3", (Cb, "rt+") if i <= 2 else (Cb, "rb+"), ORG, note=f"knob {i} clockwise end (lug 3) to 3V3A: clockwise = more")
+    wire("F", f"RV{i}", "1", (Cb, "rt-") if i <= 2 else (Cb, "rb-"), BLK, note=f"knob {i} anticlockwise end (lug 1) to GND")
+wire("F", "SW1", "1", (A, "b", 34), BLU, note="footswitch 1 to Seed3 pin 1 (D0); internal pull-up, pressed = 0 V"); wire("F", "SW1", "2", (A, "rb-"), BLK, note="footswitch 1 other lug to GND")
+wire("F", "SW2", "1", (A, "b", 35), BLU, note="footswitch 2 to Seed3 pin 2 (D1)"); wire("F", "SW2", "2", (A, "rb-"), BLK, note="footswitch 2 other lug to GND")
+wire("F", "ENC1", "A", (A, "b", 38), GRN, note="encoder phase A to Seed3 pin 5 (D4)"); wire("F", "ENC1", "B", (A, "b", 39), GRN, note="encoder phase B to Seed3 pin 6 (D5)"); wire("F", "ENC1", "C", (A, "rb-"), BLK, note="encoder common (middle lug of the three) to GND")
+wire("F", "ENC1", "S1", (A, "b", 40), BLU, note="encoder push switch to Seed3 pin 7 (D6)"); wire("F", "ENC1", "S2", (A, "rb-"), BLK, note="encoder push switch other lug to GND")
+wire("F", "D6", "2", (Cb, "b", 16), RED, note="red LED anode (long leg) to R18"); wire("F", "D6", "1", (Cb, "rb-"), BLK, note="red LED cathode (short leg) to GND")
+wire("F", "D7", "2", (Cb, "b", 22), BLU, note="blue LED anode (long leg) to R19"); wire("F", "D7", "1", (Cb, "rb-"), BLK, note="blue LED cathode (short leg) to GND")
+wire("F", "J5", "T", (Cb, "t", 36), YEL, note="expression tip (pedal wiper) to R22"); wire("F", "J5", "R", (Cb, "b", 36), ORG, note="expression ring (pedal top end / plug detect) to the R24-R25 node"); wire("F", "J5", "S", (Cb, "rt-"), BLK, note="expression sleeve to GND")
+wire("G", "J6", "1", (A, "t", 29), BLK, note="OLED GND"); wire("G", "J6", "2", (A, "t", 28), ORG, note="OLED VCC from the Seed3 3V3D node (not 5 V)")
+wire("G", "J6", "3", (A, "b", 42), YEL, note="OLED clock to Seed3 pin 9 (D8, SPI1 SCK)"); wire("G", "J6", "4", (A, "b", 44), BLU, note="OLED data to Seed3 pin 11 (D10, SPI1 MOSI)"); wire("G", "J6", "5", (A, "b", 45), WHT, note="OLED reset to Seed3 pin 12 (D11)")
+wire("G", "J6", "6", (A, "b", 43), GRN, note="OLED data/command to Seed3 pin 10 (D9)"); wire("G", "J6", "7", (A, "b", 41), GRY, note="OLED chip select to Seed3 pin 8 (D7)")
 
 # --------------------------------------------------------------------------- part drawing kinds / lead-span rules (in 0.1 in columns)
 def kind_of(ref):

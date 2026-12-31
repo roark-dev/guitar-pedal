@@ -4,7 +4,7 @@
 A complete step-by-step guide for a first-time builder. Every placing/connecting step has a picture; every stage ends with multimeter readings and what to do if they are wrong. The engineering behind the numbers is in POWER.md, ANALOG.md, BREADBOARD.md and PERFBOARD.md; the circuit itself is `schematic/btpedal.pdf`. All diagrams are generated from the same netlist as the schematic and checked against it (`python3 hardware/assembly/layout_breadboard.py`, `layout_perfboard.py` → "MATCHES SCHEMATIC").
 
 
-Regenerate this file and its pictures: `cd hardware/assembly && python3 render_breadboard.py && python3 render_perfboard.py && python3 render_panel.py && python3 build_assembly_md.py`.
+Regenerate this file and its pictures: `cd hardware/assembly && python3 render_breadboard.py && python3 render_perfboard.py && python3 render_panel.py && python3 render_probes.py && python3 build_assembly_md.py && python3 build_breadboard_steps.py`.
 
 
 ## Contents
@@ -36,6 +36,9 @@ Regenerate this file and its pictures: `cd hardware/assembly && python3 render_b
 
 
 Follow the stages in order; each assumes the previous passed. Every parts list below is machine-generated from the layout file and matches the picture exactly.
+
+
+**Prefer one part at a time?** Open `hardware/assembly/breadboard-steps.html` on your phone or laptop: the same steps, same numbers, one placement per screen with the board auto-zoomed, a check screen after every stage, and tick-boxes that remember where you were. It is generated from the same layout file as the pictures below (`python3 hardware/assembly/build_breadboard_steps.py`).
 
 
 
@@ -130,6 +133,20 @@ Power **off** (adapter unplugged) while placing parts. Rail colours: top red = +
 | heatsink after 5 minutes | barely warm | hot: wrong 7805 pinout |
 
 
+Where the probes go, row by row (red = red probe, black = black probe; the badge is the meter mode and the power state; a probe drawn on a wire end means the flying lead to that panel part):
+
+| | |
+|---|---|
+| ![probe A1](assembly/img/probe_A_1.png) **A1** · DC V 20 · 9 V on — between the DC jack's red and black wire ends, adapter in | ![probe A2](assembly/img/probe_A_2.png) **A2** · Ω 2M · power off — +9V rail vs GND rail, power off, resistance |
+| ![probe A3](assembly/img/probe_A_3.png) **A3** · DC V 20 · 9 V on — A col 2 | ![probe A4](assembly/img/probe_A_4.png) **A4** · DC V 20 · 9 V on — top red rail (+9V), measured at col 5 AND at col 60 |
+| ![probe A5](assembly/img/probe_A_5.png) **A5** · DC V 20 · 9 V on — A col 11 (+5V) | ![probe A6](assembly/img/probe_A_6.png) **A6** · DC V 20 · 9 V on — A col 18 (ESP_5V) |
+| ![probe A7](assembly/img/probe_A_7.png) **A7** · DC V 20 · 9 V on — A col 24 (SEED_VIN) | ![probe A8](assembly/img/probe_A_8.png) **A8** · DC V 20 · 9 V on — board B top red rail, board C blue rails |
+
+No picture for: A9 (heatsink after 5 minutes) — nothing to probe, just look/touch.
+
+
+
+
 ### Stage B — Bias voltages — TL072s powered (Board B)
 
 
@@ -205,6 +222,17 @@ Both TL072s go in with the **notch pointing LEFT** (toward column 1). Then row f
 | 9 V current | 6–15 mA | > 40 mA: a chip is in backwards (hot) — unplug |
 
 
+Where the probes go, row by row (red = red probe, black = black probe; the badge is the meter mode and the power state; a probe drawn on a wire end means the flying lead to that panel part):
+
+| | |
+|---|---|
+| ![probe B1](assembly/img/probe_B_1.png) **B1** · DC V 20 · 9 V on — B col 10 row e (U1 pin 8) | ![probe B2](assembly/img/probe_B_2.png) **B2** · DC V 20 · 9 V on — B col 13 row f (U1 pin 4) |
+| ![probe B3](assembly/img/probe_B_3.png) **B3** · DC V 20 · 9 V on — B col 13 top (VDIV_IN) | ![probe B4](assembly/img/probe_B_4.png) **B4** · DC V 20 · 9 V on — B col 11 top (VBIAS_IN) |
+| ![probe B5](assembly/img/probe_B_5.png) **B5** · DC V 20 · 9 V on — B col 33 top (VBIAS_OUT) | ![probe B6](assembly/img/probe_B_6.png) **B6** · DC V 20 · 9 V on — B col 32 row f (U2 pin 3) |
+| ![probe B7](assembly/img/probe_B_7.png) **B7** · A 200 m — meter in series · 9 V on — 9 V current |  |
+
+
+
 ### Stage C — Input buffer and clamps (Board B)
 
 
@@ -275,6 +303,16 @@ This stage also wires the input jack: tip lug → white wire → B col 18 bottom
 | diode mode: red on GND rail, black col 5 bottom | 0.55–0.70 V (D5); swapped: OL | — |
 
 
+Where the probes go, row by row (red = red probe, black = black probe; the badge is the meter mode and the power state; a probe drawn on a wire end means the flying lead to that panel part):
+
+| | |
+|---|---|
+| ![probe C1](assembly/img/probe_C_1.png) **C1** · DC V 20 · 9 V on — B col 12 row f (U1 pin 3), DC | ![probe C2](assembly/img/probe_C_2.png) **C2** · DC V 20 · 9 V on — B col 10 row f (U1 pin 1), DC |
+| ![probe C3](assembly/img/probe_C_3.png) **C3** · AC V 2 · 9 V on — B col 10 row f, AC with the tone in | ![probe C4](assembly/img/probe_C_4.png) **C4** · AC V 2 · 9 V on — B col 5 bottom, AC |
+| ![probe C5](assembly/img/probe_C_5.png) **C5** · diode · power off — power off, diode mode: red probe col 5 bottom, black on the 3V3A rail | ![probe C6](assembly/img/probe_C_6.png) **C6** · diode · power off — diode mode: red on GND rail, black col 5 bottom |
+
+
+
 ### Stage D — Seed3 in — USB first, then 9 V (Boards A + B)
 
 
@@ -325,6 +363,17 @@ Adapter **unplugged**. Seat the Seed3 with its USB-C pointing **left**: pin 1 (t
 | 9 V current | 0.10–0.25 A | > 0.4 A: stop |
 | pass-through, tone in, **bypass** (tap A col 34 bottom = Seed pin 1 to GND for a moment with a jumper — that is footswitch 1; a tap under ½ s toggles bypass, a 1 s hold opens the tuner page instead): AC at A col 51 bottom (Seed pin 18) | **≈ 0.91 × V_in** (Seed datasheet levels); 1.16× or 1.10× = other codec full-scale cases, both fine — write down which | 0: codec not running (serial log `cpu 0%`), see bring-up 1.2; wobbling: not in bypass |
 | DC at A col 51 bottom, no tone | ≈ 0 V (< 0.1) | 1.6 V: Seed3 output not AC-coupled — harmless, C23 handles it |
+
+
+Where the probes go, row by row (red = red probe, black = black probe; the badge is the meter mode and the power state; a probe drawn on a wire end means the flying lead to that panel part):
+
+| | |
+|---|---|
+| ![probe D1](assembly/img/probe_D_1.png) **D1** · DC V 20 · USB only — USB only: A col 36 top (3V3D) | ![probe D2](assembly/img/probe_D_2.png) **D2** · DC V 20 · USB only — USB only: A col 53 top and every bottom red rail (3V3A) |
+| ![probe D3](assembly/img/probe_D_3.png) **D3** · DC V 20 · USB only — USB only: B col 5 bottom (SEED_IN node) and B col 4 top (VMID) | ![probe D4](assembly/img/probe_D_4.png) **D4** · DC V 20 · 9 V on — + 9 V plugged: A col 35 top (pin 39) |
+| ![probe D5](assembly/img/probe_D_5.png) **D5** · A 200 m — meter in series · 9 V on — 9 V current | ![probe D6](assembly/img/probe_D_6.png) **D6** · AC V 2 · 9 V on — pass-through, tone in, **bypass** (tap A col 34 bottom = Seed pin 1 to GND for a moment with a jumper — that is footswitch 1; a tap under ½ s toggles bypass, a 1 s hold opens the tuner page instead): AC at A col 51 bottom (Seed pin 18) |
+| ![probe D7](assembly/img/probe_D_7.png) **D7** · DC V 20 · 9 V on — DC at A col 51 bottom, no tone |  |
+
 
 
 ### Stage E — Output buffer(s) (Board B)
@@ -388,6 +437,18 @@ Output jack L: tip lug → white → B col 40 bottom; sleeve → black → botto
 | jack tip, AC, tone in, bypass | 0.98 × the pin-18 reading (≈ 0.89 × V_in) | 0: C23/R9; half: R12 in the wrong column |
 | B col 55 top (jack R tip), AC | ≈ same as L | — |
 | amp on OUT L | dry guitar in bypass, echoes with Delay | hum: jack sleeve wire |
+
+
+Where the probes go, row by row (red = red probe, black = black probe; the badge is the meter mode and the power state; a probe drawn on a wire end means the flying lead to that panel part):
+
+| | |
+|---|---|
+| ![probe E1](assembly/img/probe_E_1.png) **E1** · DC V 20 · 9 V on — B col 30 row f (U2 pin 1), DC | ![probe E2](assembly/img/probe_E_2.png) **E2** · DC V 20 · 9 V on — B col 40 bottom (jack tip), DC |
+| ![probe E3](assembly/img/probe_E_3.png) **E3** · AC V 2 · 9 V on — jack tip, AC, tone in, bypass | ![probe E4](assembly/img/probe_E_4.png) **E4** · AC V 2 · 9 V on — B col 55 top (jack R tip), AC |
+
+No picture for: E5 (amp on OUT L) — nothing to probe, just look/touch.
+
+
 
 
 ### Stage F — Pots, footswitches, encoder, LEDs, expression (Boards A + C)
@@ -529,6 +590,17 @@ All of this works on USB power alone. Pot lugs, looking at the back of the pot w
 | C col 32 bottom (EXP ring), nothing / TS plug / 10 k pedal | 3.30 / 0 / 3.00 V | 3.3 with a pedal: ring not wired |
 
 
+Where the probes go, row by row (red = red probe, black = black probe; the badge is the meter mode and the power state; a probe drawn on a wire end means the flying lead to that panel part):
+
+| | |
+|---|---|
+| ![probe F1](assembly/img/probe_F_1.png) **F1** · DC V 20 · USB only — knob column (C col 25 top / 29 top / 25 bottom / 29 bottom), knob anticlockwise → clockwise | ![probe F2](assembly/img/probe_F_2.png) **F2** · DC V 20 · USB only — A col 34 / 35 bottom (footswitch 1 / 2) |
+| ![probe F3](assembly/img/probe_F_3.png) **F3** · DC V 20 · USB only — A cols 38, 39 bottom (encoder A, B) | ![probe F4](assembly/img/probe_F_4.png) **F4** · DC V 20 · USB only — A col 40 bottom (encoder push) |
+| ![probe F5](assembly/img/probe_F_5.png) **F5** · DC V 20 · USB only — across R18 (C col 12 ↔ 16 bottom) with LED 1 lit | ![probe F6](assembly/img/probe_F_6.png) **F6** · DC V 20 · USB only — across R19 with LED 2 lit |
+| ![probe F7](assembly/img/probe_F_7.png) **F7** · DC V 20 · USB only — C col 40 top (EXP tip), nothing plugged | ![probe F8](assembly/img/probe_F_8.png) **F8** · DC V 20 · USB only — C col 32 bottom (EXP ring), nothing / TS plug / 10 k pedal |
+
+
+
 ### Stage G — OLED (Board A)
 
 
@@ -567,6 +639,17 @@ Wire the module **by the names printed on it** (GND, VCC, SCK or D0, SDA or D1, 
 |---|---|---|
 | OLED VCC pin | 3.30 V (3.20–3.40), also with the screen all-white | sagging: move VCC to the +5V rail (A col 11) and report it |
 | screen | home screen within 1 s of reset (`HARDWARE-BRINGUP.md` 4.1) | blank: RES must be on pin 12 (A col 45 bottom), DC on pin 10 (A col 43 bottom); module strapped to I²C — check its solder jumpers |
+
+
+Where the probes go, row by row (red = red probe, black = black probe; the badge is the meter mode and the power state; a probe drawn on a wire end means the flying lead to that panel part):
+
+| | |
+|---|---|
+| ![probe G1](assembly/img/probe_G_1.png) **G1** · DC V 20 · USB only — OLED VCC pin |  |
+
+No picture for: G2 (screen) — nothing to probe, just look/touch.
+
+
 
 
 ### Stage H — ESP32-C3 and the UART cross-wiring (Boards A + C)
@@ -611,6 +694,45 @@ The ESP32-C3 Super Mini straddles board C columns 2–9 with its USB-C pointing 
 | ESP 3V3 pin (C col 4 bottom) | 3.30 V | 0: module dead |
 | GPIO4 and GPIO5, both boards running, idle | ≈ 3.3 V each | 0 on one side: that firmware is not on UART1 pins 4/5 |
 | phone, nRF Connect | `BTPedal-xxxx`, `PING` → `PONG` (`HARDWARE-BRINGUP.md` 5.x) | — |
+
+
+Where the probes go, row by row (red = red probe, black = black probe; the badge is the meter mode and the power state; a probe drawn on a wire end means the flying lead to that panel part):
+
+| | |
+|---|---|
+| ![probe H1](assembly/img/probe_H_1.png) **H1** · Ω 2M · power off — power off: Seed pin 14 (A col 47 bottom) ↔ ESP GPIO4 (C col 5 bottom) | ![probe H2](assembly/img/probe_H_2.png) **H2** · Ω 2M · power off — power off: Seed pin 15 (A col 48 bottom) ↔ ESP GPIO5 (C col 2 top) |
+| ![probe H3](assembly/img/probe_H_3.png) **H3** · Ω 2M · power off — power off: Seed pin 14 ↔ ESP GPIO5 | ![probe H4](assembly/img/probe_H_4.png) **H4** · DC V 20 · 9 V on — power on: ESP 5V pin (C col 2 bottom) |
+| ![probe H5](assembly/img/probe_H_5.png) **H5** · DC V 20 · 9 V on — ESP 3V3 pin (C col 4 bottom) | ![probe H6](assembly/img/probe_H_6.png) **H6** · DC V 20 · 9 V on — GPIO4 and GPIO5, both boards running, idle |
+
+No picture for: H7 (phone, nRF Connect) — nothing to probe, just look/touch.
+
+
+
+
+### Play test — the breadboard is the whole pedal
+
+
+The three breadboards are the whole pedal: everything the boxed version does can be played and checked now, before any soldering. **Power-up order:** 9 V first (the first time on a bench supply at 9.0 V with the current limit at ~300 mA, then the wall adapter), wait for the OLED home screen, then switch the amp on with its volume low and bring it up. Guitar into J1, J2 into the amp, both jacks on **leads of 15 cm or less** to the breadboard. **Expect more hum and hiss than the finished pedal**: the breadboard has no metal box around it, the jumpers and the jack wires are unshielded antennas, and the ground is a chain of rail jumpers instead of a solid plane — the perfboard in the enclosure fixes all three. A steady low hum that drops when you touch the guitar strings is normal here; a loud buzz that changes when you move the jack leads means a sleeve wire is off.
+
+
+| Do | Expect | If not → where to look |
+|---|---|---|
+| Red LED off (bypass) — play | Dry guitar, unchanged, no echo. | Stage D (pass-through) and stages C / E (buffers); bring-up 1.1 |
+| Red LED on, slot A = Delay (factory default) — play a note | The note plus an echo about 350 ms later, fading over a few repeats. | Stage D / E; bring-up 1.2 (`cpu 0%` in the log = codec not running) |
+| Encoder: push, turn to **Tremolo**, push — strum a chord | The volume pulses about five times a second. | List does not move: stage F (encoder); nothing on screen: stage G (OLED) |
+| Same for **Reverb** — stop a chord dead | A room-sized tail hangs on for a second or two. | Stage D / E |
+| Same for **Overdrive** — dig in | Louder and crunchy, sustains; cleans up when you roll the guitar volume back. | Stage C (input level, R6); if it is harsh even when clean: STATUS.md note on omitting R6 |
+| Same for **Chorus** — hold a chord | A gentle shimmer / slight detune, like two guitars. | Stage D / E |
+| Back to **Delay**; sweep knobs 1–4 one at a time | Knob 1 Time, 2 Feedback, 3 Mix, 4 Tone each change the sound and the OLED bar follows the knob, with no flicker when you let go. | Stage F (pots, 100 nF caps); bring-up 3.1–3.3; reversed knob: swap its two end wires |
+| Left footswitch | Bypass toggles; the red LED is lit when the effect is in. | Stage F (SW1, D6, R18); bring-up 2.1 |
+| Right footswitch: tap four times at a steady beat (Delay or Tremolo loaded) | The blue LED blinks at your tempo and the echo spacing / tremolo speed follows it. | Stage F (SW2, D7, R19); bring-up 2.2 |
+| Hold the right footswitch for 1 s | Slot B toggles on/off (OLED B badge); nothing audible yet while B is empty. | bring-up 2.3 |
+| Phone: connect in the app over BLE, open **Console**, send `PING` | `PONG`, the OLED shows the Bluetooth icon, the ESP32's own LED is on. | Stage H (ESP32 power, UART 1 kΩ cross-wiring); bring-up 5.1–5.2 |
+| App: load **Reverb** into slot B; in Settings set the footswitch mode to **AB** | Delay into Reverb. Left switch now toggles A, right toggles B, each LED follows its slot. | `EV FX`/`EV SWMODE` missing in the Console: stage H link; protocol/PROTOCOL.md modes; bring-up 5.3 |
+| Expression pedal into the TRS jack (skip if you have none); or a TS lead with a momentary switch tip–sleeve | App/Console `KNOBS?` 5th value sweeps 0 → 1000; the TS switch acts as tap tempo. | Stage F (J5, R22–R25, C16/C17); bring-up 3.4–3.5 |
+| App Library: upload **WobbleVerb** to slot B (or the Console sequence in bring-up §6) | `OK COMMIT …`, B shows *WobbleVerb*, and you hear a slow-wobbling reverb. | bring-up §6; `ERR` lines = link or firmware, not wiring |
+| Unplug the 9 V for 5 s, plug it back in | The same effects, footswitch mode and knob maps come back by themselves. | bring-up 5.4 (settings save 2 s after a change); if not, report it to the firmware agent — it is not a wiring fault |
+
 
 
 ### Finished breadboards
@@ -738,7 +860,7 @@ Modules: Seed3 pins 40…21 in holes 6R…25R (rear row), pins 1…20 in 6X…25
 | GND | 30H | 30P | bare bus wire | 20 |
 | GND | 5S | 5X | bare bus wire | 13 |
 | GND | 26X | 30X | bare bus wire | 10 |
-| GND | 25A | 25G | insulated wire | 15 |
+| GND | 22A | 22G | insulated wire | 15 |
 | GND | 19G | 19H | solder bridge | 3 |
 | GND | 30G | 30H | solder bridge | 3 |
 | GND | 30P | 30X | insulated wire | 20 |
@@ -880,7 +1002,7 @@ Solder the wires to each panel part **before** mounting it (easier on the bench,
 | EC11 encoder | 7 mm | M7 × 0.75, **5 mm** on most EC11s (7 mm on some) | ≤ 2.5 mm with the 5 mm bushing | 2.0–2.5 mm pocket — **measure first** | nut, lid, encoder |
 | SPST footswitch ×2 | 12 mm | M12 × 1, 10–11 mm long | ≤ 6 mm | 4 mm ✓ | nut + flat washer, lid, lock washer/second nut, switch |
 | 5 mm LED bezel ×2 | 8 mm | ≈ M8 × 0.75, ≈ 6 mm long | ≤ 3.5 mm | 3 mm (lid pocket) ✓ | bezel from outside, nut inside, then the LED pushed into the bezel from inside with its clip |
-| 1/4" TS jack ×3, TRS ×1 | 9.5 mm (3/8") | 3/8"-32, 7–9.5 mm long depending on type | ≤ 4.5 mm (7 mm bushing) / ≤ 6 mm (Switchcraft 11) | 3 mm walls ✓ (≈ 4 mm of a 7 mm bushing left for the nut; a 1 mm inside pocket is modelled in the enclosure but switched off — MUST-MEASURE 10) | nut, (washer), wall, jack |
+| 1/4" TS jack ×3, TRS ×1 | 9.5 mm (3/8") | 3/8"-32, 7–9.5 mm long depending on type | ≤ 4.5 mm (7 mm bushing) / ≤ 6 mm (Switchcraft 11) | 3 mm walls ✓ for every common bushing (≈ 4 mm of a 7 mm thread left for the nut; the enclosure's optional 1 mm inside pocket stays off — MUST-MEASURE 10) | nut, (washer), wall, jack |
 | DC-099 | 12 mm (some are 11 mm — the gauge plate tells) | M12 × 0.75 or M11, ≈ 7.5 mm | ≤ 4.5 mm | 3 mm ✓ | nut, wall, jack |
 | OLED 2.42" | window + 4 pilot holes | M2.5 self-tappers into the lid's pilots | — | — | glass down into the recess, screws from inside |
 

@@ -6,7 +6,7 @@
 | GND | 30H | 30P | bare bus wire | 20 |
 | GND | 5S | 5X | bare bus wire | 13 |
 | GND | 26X | 30X | bare bus wire | 10 |
-| GND | 25A | 25G | insulated wire | 15 |
+| GND | 22A | 22G | insulated wire | 15 |
 | GND | 19G | 19H | solder bridge | 3 |
 | GND | 30G | 30H | solder bridge | 3 |
 | GND | 30P | 30X | insulated wire | 20 |

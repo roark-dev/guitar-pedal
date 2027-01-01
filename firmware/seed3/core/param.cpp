@@ -111,7 +111,8 @@ float Param::ToDisplay(float norm) const
     norm = Clamp01(norm);
     switch(curve)
     {
-        case Curve::Lin: return min + norm * (max - min);
+        case Curve::Lin:
+        case Curve::Db: return min + norm * (max - min); // Db: the display is in dB, linear
         case Curve::Log: return min * std::pow(max / min, norm);
         case Curve::Exp: return min + norm * norm * (max - min);
         case Curve::Enum:
@@ -125,7 +126,8 @@ float Param::FromDisplay(float d) const
 {
     switch(curve)
     {
-        case Curve::Lin: return (max == min) ? 0.f : Clamp01((d - min) / (max - min));
+        case Curve::Lin:
+        case Curve::Db: return (max == min) ? 0.f : Clamp01((d - min) / (max - min));
         case Curve::Log:
             if(d <= min || min <= 0.f || max <= min)
                 return 0.f;

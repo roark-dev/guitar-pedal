@@ -265,6 +265,13 @@ int main(int argc, char** argv)
         {"chorus.wav",         5, nullptr, {-1.f, 0.4f, 0.50f, 0.0f, -1, -1}, 0.f},
         {"chorus-deep.wav",    5, nullptr, {0.35f, 0.9f, 0.60f, 0.3f, -1, -1}, 0.f},
         {"wobbleverb.wav",     0, "protocol/examples/wobbleverb.json", {-1.f, -1.f, -1.f, -1, -1, -1}, 0.f},
+        // v1.1 built-ins: Phaser Rate/Depth/Regen/Stages, EQ Low/Mid/High/Level/MidFreq,
+        // Comp Threshold/Ratio/Release/Makeup/Attack, Boost Gain/Tilt/Level.
+        {"phaser.wav",         6, nullptr, {0.367f, 0.6f, 0.444f, 0.0f, -1, -1}, 0.f},   // 0.5 Hz, 60 %, regen 40 %, 4 stages
+        {"phaser-8stage.wav",  6, nullptr, {0.209f, 0.8f, 0.556f, 1.0f, -1, -1}, 0.f},   // 0.25 Hz, 80 %, regen 50 %, 8 stages
+        {"eq-scoop.wav",       7, nullptr, {0.7f, 0.2f, 0.7f, 0.4f, -1, -1}, 0.f},       // +6 / -9 / +6 dB, level 80 %
+        {"comp-squash.wav",    8, nullptr, {0.5f, 0.694f, 0.65f, 0.125f, 0.333f, -1}, 0.f}, // -30 dB, 8:1, 200 ms, +3 dB, 1 ms
+        {"boost-bright.wav",   9, nullptr, {0.15f, 0.75f, 0.7f, -1, -1, -1}, 0.f},       // +3 dB, tilt +50 %, level 70 %
     };
 
     bool ok = true;

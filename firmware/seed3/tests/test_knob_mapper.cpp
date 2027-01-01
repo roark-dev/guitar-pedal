@@ -170,4 +170,61 @@ TEST_CASE("Update reports a bitmask of changed knobs")
     CHECK(ts.a.GetParam(1) == doctest::Approx(0.8f));
 }
 
+TEST_CASE("expression pedal is knob 5: default map leaves it alone, plug state gates it")
+{
+    KnobMap m[kMaxKnobs];
+    KnobMapper::DefaultMap(4, 4, m);
+    CHECK_FALSE(m[kExpKnob].Assigned());
+    KnobMapper::DefaultMap(5, 0, m); // a 5-param effect: knob 4 = param 3, expression still free
+    CHECK((m[3].slot == 0 && m[3].param == 3));
+    CHECK_FALSE(m[kExpKnob].Assigned());
+
+    TwoSlots   ts(1, 3); // Delay in A, Reverb in B
+    KnobMapper km;
+    KnobMapper::DefaultMap(4, 4, m);
+    km.SetMap(m, ts.slots);
+    const float before = ts.b.GetParam(2); // Reverb Mix, default
+    // Map the expression to B Mix while nothing is plugged: nothing happens.
+    km.Map(kExpKnob, KnobMap{1, 2}, ts.slots);
+    CHECK(km.MapOf(kExpKnob).Assigned());
+    CHECK_FALSE(km.ExpressionPlugged());
+    CHECK(ts.b.GetParam(2) == before);
+    // Plug in at heel-down: seeds without a sweep, applies at once.
+    CHECK(km.UpdateExpression(0.f, true, ts.slots));
+    CHECK(km.ExpressionPlugged());
+    CHECK(km.Value(kExpKnob) == 0);
+    CHECK(ts.b.GetParam(2) == 0.f);
+    // Move to 0.8: smoothed, ends within hysteresis of 800.
+    for(int n = 0; n < 300; n++)
+        km.UpdateExpression(0.8f, true, ts.slots);
+    CHECK(km.Value(kExpKnob) >= 797);
+    CHECK(km.Value(kExpKnob) <= 803);
+    CHECK(ts.b.GetParam(2) == doctest::Approx(km.Value(kExpKnob) * 0.001f));
+    // Unplug: the parameter keeps its last value, the knob reports the change once.
+    CHECK(km.UpdateExpression(1.f, false, ts.slots));
+    CHECK_FALSE(km.ExpressionPlugged());
+    CHECK_FALSE(km.UpdateExpression(1.f, false, ts.slots));
+    CHECK(ts.b.GetParam(2) == doctest::Approx(0.8f).epsilon(0.01));
+    // While unplugged, re-applying the map must not touch the parameter.
+    km.Reapply(ts.slots);
+    km.Map(kExpKnob, KnobMap{1, 2}, ts.slots);
+    CHECK(ts.b.GetParam(2) == doctest::Approx(0.8f).epsilon(0.01));
+    // Plug back in at toe-down: seeds at 1.0 instead of gliding from 0.8.
+    CHECK(km.UpdateExpression(1.f, true, ts.slots));
+    CHECK(km.Value(kExpKnob) == 1000);
+    CHECK(ts.b.GetParam(2) == 1.f);
+    // Knob indices outside 0..3 and 4 are ignored.
+    km.Map(5, KnobMap{0, 0}, ts.slots);
+    CHECK_FALSE(km.MapOf(5).Assigned());
+    km.SetValue(5, 500, ts.slots);
+    CHECK(km.Value(5) == 0);
+    // SetValue on the expression knob counts as plugged (host library / tests).
+    KnobMapper km2;
+    km2.SetMap(m, ts.slots);
+    km2.Map(kExpKnob, KnobMap{0, 2}, ts.slots); // Delay Mix
+    km2.SetValue(kExpKnob, 250, ts.slots);
+    CHECK(km2.ExpressionPlugged());
+    CHECK(ts.a.GetParam(2) == doctest::Approx(0.25f));
+}
+
 TEST_SUITE_END();

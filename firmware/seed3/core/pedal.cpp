@@ -133,15 +133,22 @@ void Pedal::ApplyDefaultMap(bool emit)
 {
     KnobMap m[kMaxKnobs];
     KnobMapper::DefaultMap(Ctl(0)->NumParams(), Ctl(1)->NumParams(), m);
+    const bool exp_was_assigned = knobs_.MapOf(kExpKnob).Assigned();
     GraphInstance* ctl[kNumSlots] = {Ctl(0), Ctl(1)};
     knobs_.SetMap(m, ctl);
     if(emit)
+    {
         for(int k = 0; k < kKnobCount; k++)
         {
             char buf[8];
             FormatMap(k, buf, sizeof buf);
             Event("EV MAP %d %s", k + 1, buf);
         }
+        // The default map never assigns the expression pedal; report the
+        // reset only when it actually changed something.
+        if(exp_was_assigned)
+            Event("EV MAP %d -", kExpKnob + 1);
+    }
 }
 
 void Pedal::SetSlotOn(int slot, bool on, bool emit)
@@ -279,8 +286,38 @@ void Pedal::UpdateKnobs(const float* raw)
 void Pedal::SetKnobValue(int knob, int wire)
 {
     GraphInstance* ctl[kNumSlots] = {Ctl(0), Ctl(1)};
+    const bool     was_plugged    = knobs_.ExpressionPlugged();
     knobs_.SetValue(knob, wire, ctl);
     knobs_primed_ = true;
+    if(knob == kExpKnob && !was_plugged)
+        OnExpressionChanged(false, true);
+}
+
+void Pedal::UpdateExpression(float raw01, bool plugged)
+{
+    GraphInstance* ctl[kNumSlots] = {Ctl(0), Ctl(1)};
+    const bool     was_plugged    = knobs_.ExpressionPlugged();
+    const int      was_value      = knobs_.Value(kExpKnob);
+    if(!knobs_.UpdateExpression(raw01, plugged, ctl))
+        return;
+    OnExpressionChanged(knobs_.Value(kExpKnob) != was_value, plugged != was_plugged);
+}
+
+void Pedal::SetExpressionUnplugged()
+{
+    UpdateExpression(0.f, false);
+}
+
+void Pedal::OnExpressionChanged(bool value_changed, bool plug_changed)
+{
+    if(plug_changed)
+    {
+        Event("EV EXP %d", knobs_.ExpressionPlugged() ? 1 : 0);
+        if(!knobs_.ExpressionPlugged())
+            knob_dirty_ &= ~(1u << kExpKnob);
+    }
+    if(value_changed && knobs_.ExpressionPlugged())
+        knob_dirty_ |= 1u << kExpKnob;
 }
 
 void Pedal::FlushPendingSwaps()
@@ -301,13 +338,13 @@ void Pedal::Tick(uint32_t now_ms)
     // knobs that changed, always carrying the latest value.
     if(knob_dirty_ && link_ && now_ms - last_knob_event_ms_ >= kKnobEventIntervalMs)
     {
-        for(int i = 0; i < kKnobCount; i++)
+        for(int i = 0; i < kMaxKnobs; i++)
         {
-            const int k = (knob_rr_ + i) % kKnobCount;
+            const int k = (knob_rr_ + i) % kMaxKnobs;
             if(knob_dirty_ & (1u << k))
             {
                 knob_dirty_ &= ~(1u << k);
-                knob_rr_ = (k + 1) % kKnobCount;
+                knob_rr_ = (k + 1) % kMaxKnobs;
                 last_knob_event_ms_ = now_ms;
                 Event("EV KNOB %d %d", k + 1, knobs_.Value(k));
                 break;

@@ -9,8 +9,9 @@ namespace btp
 // ---------------------------------------------------------------------------
 // Catalogue
 static const char* const kLfoShapes[]    = {"sine", "tri", "square", "saw", "ramp", "random"};
-static const char* const kFilterTypes[]  = {"lp", "hp", "bp", "notch"};
+static const char* const kFilterTypes[]  = {"lp", "hp", "bp", "notch", "allpass"};
 static const char* const kShaperTypes[]  = {"soft", "hard", "tube", "fold"};
+static const char* const kShelfTypes[]   = {"low", "high"};
 
 #define A(name) {name, PortKind::Audio}
 #define C(name) {name, PortKind::Control}
@@ -23,7 +24,7 @@ static const char* const kShaperTypes[]  = {"soft", "hard", "tube", "fold"};
 // the OLED and UART at 480 MHz.
 static const PrimDef kPrims[static_cast<int>(PrimType::Count)] = {
     /* Gain */ {"gain", 2, {A("in"), C("mod")}, 2, A("out"),
-                {P("gain", "none", 0.f, 4.f, 1.f)}, 1},
+                {P("gain", "none", 0.f, 10.f, 1.f)}, 1},
     /* Mix2 */ {"mix2", 2, {A("a"), A("b"), C("mod")}, 3, A("out"),
                 {P("mix", "none", 0.f, 1.f, 0.5f)}, 1},
     /* Delay */ {"delay", 20, {A("in"), C("mod")}, 2, A("out"),
@@ -50,6 +51,24 @@ static const PrimDef kPrims[static_cast<int>(PrimType::Count)] = {
     /* Bitcrush */ {"bitcrush", 2, {A("in")}, 1, A("out"),
                     {P("bits", "none", 2.f, 16.f, 8.f), P("rate_div", "none", 1.f, 64.f, 1.f)}, 2},
     /* DcBlock */ {"dcblock", 1, {A("in")}, 1, A("out"), {}, 0},
+    // v1.1 additions
+    /* Phaser */ {"phaser", 16, {A("in"), C("mod")}, 2, A("out"),
+                  {P("stages", "none", 4.f, 8.f, 4.f), P("centre_hz", "Hz", 100.f, 5000.f, 800.f),
+                   P("depth_oct", "none", 0.f, 4.f, 1.5f), P("feedback", "none", -0.9f, 0.9f, 0.3f),
+                   P("mix", "none", 0.f, 1.f, 0.5f)}, 5},
+    /* Peq */ {"peq", 3, {A("in")}, 1, A("out"),
+               {P("freq_hz", "Hz", 20.f, 20000.f, 800.f), P("q", "none", 0.3f, 10.f, 1.f),
+                P("gain_db", "dB", -15.f, 15.f, 0.f)}, 3},
+    /* Shelf */ {"shelf", 3, {A("in")}, 1, A("out"),
+                 {E("type", kShelfTypes, 0.f), P("freq_hz", "Hz", 20.f, 20000.f, 200.f),
+                  P("gain_db", "dB", -15.f, 15.f, 0.f)}, 3},
+    /* Comp */ {"comp", 4, {A("in")}, 1, A("out"),
+                {P("threshold_db", "dB", -60.f, 0.f, -20.f), P("ratio", "none", 1.f, 20.f, 4.f),
+                 P("attack_ms", "ms", 0.1f, 100.f, 10.f), P("release_ms", "ms", 10.f, 1000.f, 100.f),
+                 P("makeup_db", "dB", 0.f, 24.f, 0.f)}, 5},
+    /* Gate */ {"gate", 3, {A("in")}, 1, A("out"),
+                {P("threshold_db", "dB", -80.f, -20.f, -50.f), P("attack_ms", "ms", 0.1f, 50.f, 1.f),
+                 P("release_ms", "ms", 10.f, 1000.f, 100.f), P("range_db", "dB", -80.f, 0.f, -60.f)}, 4},
 };
 #undef A
 #undef C
@@ -275,6 +294,131 @@ void BitcrushProcess(NodeState& s, const float* p, const float* in, float* out, 
         out[i] = s.bitcrush.hold;
     }
 }
+// phaser: N first-order allpass stages swept by `mod` (octaves around
+// centre_hz, like filter.mod_oct), regeneration from the wet output, dry/wet
+// mix. Coefficient computed at the block edges and ramped (tan once per block).
+void PhaserProcess(NodeState& s, const float* p, float sr, const float* in, float ctrl, float* out, size_t n)
+{
+    int stages = static_cast<int>(Clampf(p[0], 4.f, static_cast<float>(kPhaserMaxStages)) + 0.5f);
+    stages     = (stages / 2) * 2; // 4, 6 or 8
+    const float m1   = Clampf(ctrl, -1.f, 1.f);
+    const float fc   = Clampf(p[1], 100.f, 5000.f) * std::pow(2.f, m1 * Clampf(p[2], 0.f, 4.f));
+    const float fb   = Clampf(p[3], -0.9f, 0.9f);
+    const float mix  = Clampf(p[4], 0.f, 1.f);
+    const float c1   = Allpass1::Coef(fc, sr);
+    if(!s.phaser.started)
+    {
+        s.phaser.prev_coef = c1;
+        s.phaser.started   = true;
+    }
+    const float c0 = s.phaser.prev_coef;
+    float       z  = s.phaser.fb_z;
+    for(size_t i = 0; i < n; i++)
+    {
+        const float a = Ramp(c0, c1, i, n);
+        float       y = in[i] + fb * z;
+        for(int k = 0; k < stages; k++)
+            y = s.phaser.ap[k].Process(y, a);
+        z      = FlushDenormal(y);
+        out[i] = in[i] * (1.f - mix) + y * mix;
+    }
+    s.phaser.fb_z      = z;
+    s.phaser.prev_coef = c1;
+    s.phaser.prev_mod  = m1;
+}
+
+void PeqProcess(NodeState& s, const float* p, float sr, const float* in, float* out, size_t n)
+{
+    const float f = Clampf(p[0], 20.f, 20000.f), q = Clampf(p[1], 0.3f, 10.f), g = Clampf(p[2], -15.f, 15.f);
+    if(f != s.peq.last_f || q != s.peq.last_q || g != s.peq.last_g)
+    {
+        s.peq.bq.SetPeaking(f, q, g, sr);
+        s.peq.last_f = f;
+        s.peq.last_q = q;
+        s.peq.last_g = g;
+    }
+    for(size_t i = 0; i < n; i++)
+        out[i] = s.peq.bq.Process(in[i]);
+}
+
+void ShelfProcess(NodeState& s, const float* p, float sr, const float* in, float* out, size_t n)
+{
+    const int   type = static_cast<int>(p[0] + 0.5f);
+    const float f = Clampf(p[1], 20.f, 20000.f), g = Clampf(p[2], -15.f, 15.f);
+    if(f != s.shelf.last_f || g != s.shelf.last_g || type != s.shelf.last_type)
+    {
+        s.shelf.bq.SetShelf(type == 1, f, g, sr);
+        s.shelf.last_f    = f;
+        s.shelf.last_g    = g;
+        s.shelf.last_type = type;
+    }
+    for(size_t i = 0; i < n; i++)
+        out[i] = s.shelf.bq.Process(in[i]);
+}
+
+// comp: feed-forward peak compressor. The detector runs per sample
+// (attack/release one-pole on |x|); the gain computer (log/pow) runs once per
+// block on the detector's value and the gain is ramped across the block, so
+// the gain lags the detector by at most one block (1 ms). Fixed 6 dB soft knee.
+void CompProcess(NodeState& s, const float* p, float sr, const float* in, float* out, size_t n)
+{
+    constexpr float kKneeDb = 6.f;
+    const float thr   = Clampf(p[0], -60.f, 0.f);
+    const float ratio = Clampf(p[1], 1.f, 20.f);
+    const float a_att = 1.f - std::exp(-1.f / (Clampf(p[2], 0.1f, 100.f) * 0.001f * sr));
+    const float a_rel = 1.f - std::exp(-1.f / (Clampf(p[3], 10.f, 1000.f) * 0.001f * sr));
+    const float makeup = Clampf(p[4], 0.f, 24.f);
+    // gain for this block from the detector state at its start
+    const float level = GainToDb(s.comp.env);
+    const float over  = level - thr;
+    float       yd;
+    if(2.f * std::fabs(over) <= kKneeDb)
+        yd = level + (1.f / ratio - 1.f) * (over + 0.5f * kKneeDb) * (over + 0.5f * kKneeDb) / (2.f * kKneeDb);
+    else if(over > 0.5f * kKneeDb)
+        yd = thr + over / ratio;
+    else
+        yd = level;
+    const float g1 = DbToGain(yd - level + makeup);
+    const float g0 = s.comp.gain;
+    float       e  = s.comp.env;
+    for(size_t i = 0; i < n; i++)
+    {
+        const float a = std::fabs(in[i]);
+        e += (a > e ? a_att : a_rel) * (a - e);
+        out[i] = in[i] * Ramp(g0, g1, i, n);
+    }
+    s.comp.env  = FlushDenormal(e);
+    s.comp.gain = g1;
+}
+
+// gate: opens above threshold, closes 4 dB below it (hysteresis), attenuates
+// by range_db when closed. Detector 0.1 ms / 50 ms; the gain follows with
+// attack (opening) / release (closing) one-poles per sample.
+void GateProcess(NodeState& s, const float* p, float sr, const float* in, float* out, size_t n)
+{
+    const float thr_open  = DbToGain(Clampf(p[0], -80.f, -20.f));
+    const float thr_close = thr_open * 0.631f; // -4 dB
+    const float a_att     = 1.f - std::exp(-1.f / (Clampf(p[1], 0.1f, 50.f) * 0.001f * sr));
+    const float a_rel     = 1.f - std::exp(-1.f / (Clampf(p[2], 10.f, 1000.f) * 0.001f * sr));
+    const float floor_g   = DbToGain(Clampf(p[3], -80.f, 0.f));
+    const float d_att     = 1.f - std::exp(-1.f / (0.0001f * sr));
+    const float d_rel     = 1.f - std::exp(-1.f / (0.05f * sr));
+    float       e = s.gate.env, g = s.gate.gain;
+    bool        open = s.gate.open;
+    for(size_t i = 0; i < n; i++)
+    {
+        const float a = std::fabs(in[i]);
+        e += (a > e ? d_att : d_rel) * (a - e);
+        if(open ? e < thr_close : e > thr_open)
+            open = !open;
+        const float target = open ? 1.f : floor_g;
+        g += (target > g ? a_att : a_rel) * (target - g);
+        out[i] = in[i] * g;
+    }
+    s.gate.env  = FlushDenormal(e);
+    s.gate.gain = g;
+    s.gate.open = open;
+}
 } // namespace
 
 bool PrimInit(PrimType t, NodeState& s, const float* p, float sr, EnginePools& pools, int* cursor)
@@ -345,6 +489,23 @@ bool PrimInit(PrimType t, NodeState& s, const float* p, float sr, EnginePools& p
             s.dcblock.hp.SetCutoff(5.f, sr);
             s.dcblock.hp.Reset();
             break;
+        case PrimType::Phaser:
+            for(int k = 0; k < kPhaserMaxStages; k++)
+                s.phaser.ap[k].Reset();
+            break;
+        case PrimType::Peq:
+            s.peq.bq.Reset();
+            s.peq.last_f = -1.f; // force the first coefficient computation
+            break;
+        case PrimType::Shelf:
+            s.shelf.bq.Reset();
+            s.shelf.last_f = -1.f;
+            break;
+        case PrimType::Comp: s.comp.gain = DbToGain(Clampf(p[4], 0.f, 24.f)); break;
+        case PrimType::Gate:
+            s.gate.gain = DbToGain(Clampf(p[3], -80.f, 0.f));
+            s.gate.open = false;
+            break;
         default: return false;
     }
     return true;
@@ -357,7 +518,7 @@ void PrimProcess(PrimType t, NodeState& s, const float* p, float sr, const float
     {
         case PrimType::Gain:
         {
-            const float target = Clampf(p[0] * (1.f + ctrl[1]), 0.f, 8.f);
+            const float target = Clampf(p[0] * (1.f + ctrl[1]), 0.f, 20.f);
             const float g0     = s.gain.cur;
             for(size_t i = 0; i < n; i++)
                 out[i] = in[0][i] * Ramp(g0, target, i, n);
@@ -390,6 +551,11 @@ void PrimProcess(PrimType t, NodeState& s, const float* p, float sr, const float
             for(size_t i = 0; i < n; i++)
                 out[i] = s.dcblock.hp.Process(in[0][i]);
             break;
+        case PrimType::Phaser: PhaserProcess(s, p, sr, in[0], ctrl[1], out, n); break;
+        case PrimType::Peq: PeqProcess(s, p, sr, in[0], out, n); break;
+        case PrimType::Shelf: ShelfProcess(s, p, sr, in[0], out, n); break;
+        case PrimType::Comp: CompProcess(s, p, sr, in[0], out, n); break;
+        case PrimType::Gate: GateProcess(s, p, sr, in[0], out, n); break;
         default:
             for(size_t i = 0; i < n; i++)
                 out[i] = 0.f;

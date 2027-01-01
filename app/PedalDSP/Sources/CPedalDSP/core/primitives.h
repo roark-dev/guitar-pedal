@@ -10,6 +10,11 @@
 //   shaper includes a 3 Hz DC blocker (the spec's "dcblock inserted
 //   automatically"); the explicit dcblock node is still available.
 //   pitch is deferred (not in the catalogue).
+// v1.1 (chunk 10): filter type `allpass`; new primitives `phaser` (4/6/8
+//   first-order allpass stages, regen, mix, swept through `mod` like
+//   moddelay), `peq` (peaking biquad), `shelf` (low/high shelf), `comp`
+//   (feed-forward compressor, fixed 6 dB soft knee, gain computed per block),
+//   `gate` (noise gate with 4 dB hysteresis); gain.gain max 4 -> 10 (+20 dB).
 #include <cstddef>
 #include <cstdint>
 #include "dsp_util.h"
@@ -53,8 +58,15 @@ enum class PrimType : uint8_t
     Reverb,
     Bitcrush,
     DcBlock,
+    Phaser,
+    Peq,
+    Shelf,
+    Comp,
+    Gate,
     Count
 };
+
+constexpr int kPhaserMaxStages = 8;
 
 enum class PortKind : uint8_t
 {
@@ -164,6 +176,36 @@ union NodeState
     {
         OnePoleHp hp;
     } dcblock;
+    struct
+    {
+        Allpass1 ap[kPhaserMaxStages];
+        float    prev_mod;
+        float    prev_coef;
+        float    fb_z; // last wet sample, for regeneration
+        bool     started;
+    } phaser;
+    struct
+    {
+        Biquad bq;
+        float  last_f, last_q, last_g; // recompute coefficients only on change
+    } peq;
+    struct
+    {
+        Biquad bq;
+        float  last_f, last_g;
+        int    last_type;
+    } shelf;
+    struct
+    {
+        float env;  // detector, linear
+        float gain; // applied gain at the end of the last block (linear)
+    } comp;
+    struct
+    {
+        float env;
+        float gain;
+        bool  open;
+    } gate;
 };
 
 // Called once per node at compile time (main thread). Returns false if the

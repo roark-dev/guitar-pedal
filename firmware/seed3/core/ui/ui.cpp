@@ -220,11 +220,17 @@ void Ui::RenderHome(Framebuffer& fb, uint32_t now_ms)
     }
     fb.HLine(0, 21, 128);
 
-    // Four knob cells, 2 x 2: label row + bar/value row.
+    // Four knob cells, 2 x 2: label row + bar/value row. With an expression
+    // pedal plugged in the cells tighten by 4 px each and a fifth row "E"
+    // appears at the bottom (hidden otherwise: an empty jack is not a knob).
+    const bool exp    = pedal_.ExpressionPlugged();
+    const int  cell_h = exp ? 16 : 20;
+    const int  top    = exp ? 23 : 24;
+    const int  bar_dy = exp ? 8 : 10;
     for(int k = 0; k < kKnobCount && k < 4; k++)
     {
         const int     cx = (k % 2) * 64;
-        const int     cy = 24 + (k / 2) * 20;
+        const int     cy = top + (k / 2) * cell_h;
         const KnobMap m  = pedal_.Knobs().MapOf(k);
         char          num[2] = {static_cast<char>('1' + k), 0};
         fb.Text(cx, cy, num);
@@ -239,10 +245,32 @@ void Ui::RenderHome(Framebuffer& fb, uint32_t now_ms)
         std::snprintf(label, sizeof label, "%c %s", 'A' + m.slot, p.short_name); // <= 7 chars, fits the 64 px cell
         fb.Text(cx + 8, cy, label);
         const float norm = g->GetParam(m.param);
-        fb.Bar(cx + 1, cy + 10, 24, 7, norm);
+        fb.Bar(cx + 1, cy + bar_dy, 24, 7, norm);
         char val[12];
         p.Format(norm, val, sizeof val);
-        fb.TextRight(cx + 62, cy + 10, val);
+        fb.TextRight(cx + 62, cy + bar_dy, val);
+    }
+    if(exp)
+    {
+        const int     ey = 55;
+        const KnobMap m  = pedal_.Knobs().MapOf(kExpKnob);
+        fb.Text(0, ey, "E");
+        const float pos = pedal_.Expression() * 0.001f;
+        if(!m.Assigned() || m.slot >= kNumSlots || m.param >= pedal_.Ctl(m.slot)->NumParams())
+        {
+            fb.Text(8, ey, "-"); // plugged, not mapped: the app assigns knob 5
+            fb.Bar(60, ey, 30, 7, pos);
+            return;
+        }
+        const GraphInstance* g = pedal_.Ctl(m.slot);
+        const Param&         p = g->ParamAt(m.param);
+        char                 label[12];
+        std::snprintf(label, sizeof label, "%c %s", 'A' + m.slot, p.short_name);
+        fb.Text(8, ey, label);
+        fb.Bar(60, ey, 30, 7, pos);
+        char val[12];
+        p.Format(g->GetParam(m.param), val, sizeof val);
+        fb.TextRight(127, ey, val);
     }
 }
 

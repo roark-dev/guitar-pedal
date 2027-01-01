@@ -13,7 +13,7 @@ namespace btp
 {
 
 constexpr int kMaxParams     = 6;  // exposed params per effect (EFFECT_GRAPH.md)
-constexpr int kMaxKnobs      = 4;  // 3 fitted + optional 4th
+constexpr int kMaxKnobs      = 5;  // 4 pots (3 fitted minimum) + the expression pedal as knob 5
 constexpr int kNameLen       = 16; // protocol name token length
 constexpr int kShortNameLen  = 7;  // OLED knob label (64 px cell: "A " + 7 chars)
 constexpr int kMaxEnumValues = 6;
@@ -24,6 +24,8 @@ enum class Curve : uint8_t
     Log,  // display = min * (max/min)^x        (min > 0): time, frequency
     Exp,  // display = min + x^2 * (max - min)  : fine control near min
     Enum, // display = round(x * (count-1)), shown as values[i]
+    Db,   // display = min + x * (max - min) in dB; node targets receive 10^(dB/20)
+          // (linear amplitude) before scale/offset. v1.1 firmware extension.
 };
 
 struct Param

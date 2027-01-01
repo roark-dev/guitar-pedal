@@ -284,6 +284,8 @@ GraphError ParseExposed(Ctx& c, int params_tok)
                 p.curve = Curve::Log;
             else if(j.StrEq(ct, "exp"))
                 p.curve = Curve::Exp;
+            else if(j.StrEq(ct, "db"))
+                p.curve = Curve::Db;
             else
                 return c.Fail2(GraphError::BadParam, pdot, "curve");
         }
@@ -538,7 +540,9 @@ void GraphInstance::SetParam(int i, float norm)
     norm                  = Clamp01(norm);
     exposed_[i]           = norm;
     const ExposedDesc& ed = desc_.params[i];
-    const float        dv = ed.param.ToDisplay(norm);
+    float              dv = ed.param.ToDisplay(norm);
+    if(ed.param.curve == Curve::Db)
+        dv = DbToGain(dv); // "db" curve: shown in dB, delivered as linear amplitude
     for(int k = 0; k < ed.n_targets; k++)
     {
         const TargetDesc&   td  = ed.targets[k];

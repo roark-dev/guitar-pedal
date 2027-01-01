@@ -60,9 +60,9 @@ int main(int argc, char** argv)
     std::fprintf(f, "  \"budget\": %d,\n", kBudget);
     std::fprintf(f, "  \"limits\": {\"max_nodes\": %d, \"max_connections\": %d, \"max_params\": %d, \"max_targets_per_param\": %d, \"max_fan_in\": %d, \"max_json_bytes\": %u, \"custom_ids\": [100, 115], \"node_id_max_len\": %d, \"name_max_len\": %d},\n",
                  kMaxNodes, kMaxConns, kMaxParams, kMaxTargets, kMaxFanIn, (unsigned)kMaxGraphJson, kNodeIdLen, kNameLen);
-    std::fprintf(f, "  \"curves\": {\"lin\": \"min + x*(max-min)\", \"log\": \"min*(max/min)^x (min>0)\", \"exp\": \"min + x^2*(max-min)\", \"enum\": \"set by a 'values' list on the exposed param (firmware extension); value = index\"},\n");
+    std::fprintf(f, "  \"curves\": {\"lin\": \"min + x*(max-min)\", \"log\": \"min*(max/min)^x (min>0)\", \"exp\": \"min + x^2*(max-min)\", \"enum\": \"set by a 'values' list on the exposed param (firmware extension); value = index\", \"db\": \"display = min + x*(max-min) in dB; node targets receive 10^(dB/20) (linear amplitude) before scale/offset (v1.1 extension for linear-gain node params)\"},\n");
     std::fprintf(f, "  \"tempo\": \"optional {param, divisions[]}: the named exposed param must have unit ms (value = tempo*div) or Hz (value = 1000/(tempo*div)); the firmware uses divisions[0]\",\n");
-    std::fprintf(f, "  \"notes\": [\"pitch is deferred and not advertised\", \"shaper includes a 3 Hz DC blocker; dcblock stays available as a node\", \"control ports carry one value per block (1 ms) and receivers ramp across the block\", \"cost ~ Cortex-M7 cycles per sample / 10, host-measured, to be calibrated on hardware\"],\n");
+    std::fprintf(f, "  \"notes\": [\"pitch is deferred and not advertised\", \"shaper includes a 3 Hz DC blocker; dcblock stays available as a node\", \"control ports carry one value per block (1 ms) and receivers ramp across the block\", \"cost ~ Cortex-M7 cycles per sample / 10, host-measured; first hardware point 2026-12-31: Delay (22) = 4 %% CPU at 400 MHz incl. fixed overhead\", \"v1.1 (chunk 10): phaser, peq, shelf, comp, gate added; filter gained type allpass; gain.gain max 4 -> 10\"],\n");
     std::fprintf(f, "  \"primitives\": [\n");
     for(int t = 0; t < static_cast<int>(PrimType::Count); t++)
     {

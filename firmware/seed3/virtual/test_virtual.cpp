@@ -216,7 +216,7 @@ TEST_CASE("request vectors replay through the TCP path (bridge + UART framing + 
             continue;
         }
         rig.Factory(); // power cycle to factory; the link is lost like on hardware...
-        rig.vp->Command("exp 0"); // vectors assume expression 0 (an unplugged jack reads 1000: pull-up)
+        rig.vp->Command("exp unplug"); // vectors start with nothing in the jack (v1.1: reads 0, not toe-down)
         Client c;
         REQUIRE(c.Connect(rig.vp->Port())); // ...and comes back with the (re)connect
         c.Read(50);
@@ -249,16 +249,29 @@ TEST_CASE("request vectors replay through the TCP path (bridge + UART framing + 
             else
                 c.Ask(l, 70);
         }
+        // The pots are physical: a factory reset does not move them. Put them
+        // back to the vectors' 500 after a vector that turned them.
+        static bool knobs_moved = false;
         if(r.Has("knobs"))
         {
             for(int k = 0; k < 4; k++)
                 rig.vp->Command("knob " + std::to_string(k + 1) + " " + std::to_string(r["knobs"][k].Num() / 1000.0));
             SleepMs(400); // smoothing + settle-snap + EV KNOB flush
+            knobs_moved = true;
+        }
+        else if(knobs_moved)
+        {
+            for(int k = 0; k < 4; k++)
+                rig.vp->Command("knob " + std::to_string(k + 1) + " 0.5");
+            SleepMs(400);
+            knobs_moved = false;
         }
         if(r.Has("exp"))
         {
+            // 'exp' = a pedal plugged in at that value: the jack seeds knob 5
+            // at once and EV EXP 1 / EV KNOB 5 follow; drained below.
             rig.vp->Command("exp " + std::to_string(r["exp"].Num() / 1000.0));
-            SleepMs(30);
+            SleepMs(120);
         }
         c.Read(60);
         std::string in       = r["in"].Str();
@@ -296,7 +309,8 @@ TEST_CASE("bring-up scenario: effects, map, knobs, upload, slots, bypass, OLED, 
     std::string ev = c.Read(30);
     CHECK(ev.find("EV KNOB 1 ") != std::string::npos);
     CHECK(ev.find("EV KNOB 1 250\n") != std::string::npos); // final position delivered
-    CHECK(c.Ask("KNOBS?") == "KN 250 500 500 500 1000\n"); // nothing plugged: tip = ring = pull-up -> 1000
+    CHECK(c.Ask("KNOBS?") == "KN 250 500 500 500 0\n"); // nothing plugged: tip = ring = pull-up -> "no expression", 0
+    CHECK(c.Ask("EXP?") == "EXP 0 0 -\n");
 
     // Upload the spec example and load it into B
     mj::Value        v     = LoadVectors();
@@ -338,10 +352,25 @@ TEST_CASE("bring-up scenario: effects, map, knobs, upload, slots, bypass, OLED, 
     CHECK(rig.vp->CurrentScreen() == Screen::Home);
     std::string sel = c.Read(30);
     CHECK(sel.find("EV FX 0 3\n") != std::string::npos); // Delay(1) + 2 -> Reverb(3) in A
-    // Expression pedal and TS switch
+    // Expression pedal (v1.1: knob 5) and TS switch
+    CHECK(c.Ask("MAP 5 0 2") == "OK MAP 5 0:2\nEV MAP 5 0:2\n"); // Reverb Mix on the pedal
     rig.vp->Command("exp 0.5");
-    SleepMs(50);
+    SleepMs(120);
+    std::string plug = c.Read(30);
+    CHECK(plug.find("EV EXP 1\n") == 0);
+    CHECK(plug.find("EV KNOB 5 500\n") != std::string::npos);
     CHECK(c.Ask("KNOBS?") == "KN 250 500 500 500 500\n");
+    CHECK(c.Ask("EXP?") == "EXP 1 500 0:2\n");
+    CHECK(c.Ask("STATE?").find(" 0:2\n") != std::string::npos); // fifth map token while assigned
+    rig.vp->Command("exp 0.9");
+    SleepMs(400);
+    std::string sweep = c.Read(30);
+    CHECK(sweep.find("EV KNOB 5 900\n") != std::string::npos);
+    rig.vp->Command("exp unplug");
+    SleepMs(1300); // 1 s release before the jack counts as empty
+    CHECK(c.Read(30).find("EV EXP 0\n") != std::string::npos);
+    CHECK(c.Ask("KNOBS?") == "KN 250 500 500 500 0\n");
+    CHECK(c.Ask("MAP 5 -") == "OK MAP 5 -\nEV MAP 5 -\n");
     rig.vp->Command("ext press");
     SleepMs(50);
     rig.vp->Command("ext release");

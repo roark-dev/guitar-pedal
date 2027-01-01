@@ -25,8 +25,9 @@ namespace btp
 #ifndef BTP_KNOB_COUNT
 #define BTP_KNOB_COUNT 4
 #endif
-constexpr int kKnobCount = BTP_KNOB_COUNT;
-static_assert(kKnobCount >= 1 && kKnobCount <= kMaxKnobs, "knob count");
+constexpr int kKnobCount = BTP_KNOB_COUNT;       // physical pots, knobs 1..kKnobCount on the wire
+constexpr int kExpKnob   = kMaxKnobs - 1;       // the expression pedal is knob kMaxKnobs (5) on the wire
+static_assert(kKnobCount >= 1 && kKnobCount <= kMaxKnobs - 1, "knob count");
 
 constexpr int kNumSlots = 2; // A = 0, B = 1
 
@@ -61,6 +62,12 @@ class KnobMapper
     // published (0..1000) value changed; their parameters have been written
     // to the slots already. Call at ~1 kHz from the main loop.
     uint32_t Update(const float* raw, GraphInstance* const* slots);
+    // The expression pedal (knob kExpKnob): same smoothing/hysteresis as a
+    // pot while `plugged`; unplugged, the knob keeps its last value but is
+    // never applied to a parameter. Returns true when the published value or
+    // the plugged state changed. Call at ~1 kHz like Update().
+    bool UpdateExpression(float raw, bool plugged, GraphInstance* const* slots);
+    bool ExpressionPlugged() const { return exp_plugged_; }
     // Re-apply every published knob value to the slots (after a slot swap).
     void Reapply(GraphInstance* const* slots);
     // Set a knob directly from a clean source (host library, tests): no
@@ -72,6 +79,8 @@ class KnobMapper
 
   private:
     void ApplyKnob(int knob, GraphInstance* const* slots);
+    bool UpdateOne(int k, float r, GraphInstance* const* slots);
+    static bool IsKnob(int k) { return (k >= 0 && k < kKnobCount) || k == kExpKnob; }
 
     struct Knob
     {
@@ -83,6 +92,7 @@ class KnobMapper
         KnobMap map{-1, -1};
     };
     Knob knobs_[kMaxKnobs];
+    bool exp_plugged_ = false;
 };
 
 } // namespace btp

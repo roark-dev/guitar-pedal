@@ -80,11 +80,82 @@ struct Biquad
         a1                = -2.f * c / a0;
         a2                = (1.f - alpha) / a0;
     }
+    // RBJ cookbook peaking EQ: gain_db boost/cut at fc with bandwidth from q.
+    void SetPeaking(float fc, float q, float gain_db, float sr)
+    {
+        fc                = Clampf(fc, 10.f, 0.45f * sr);
+        q                 = Clampf(q, 0.1f, 20.f);
+        const float A     = std::pow(10.f, gain_db * 0.025f); // sqrt of the linear gain
+        const float w0    = 2.f * kPi * fc / sr;
+        const float alpha = std::sin(w0) / (2.f * q);
+        const float c     = std::cos(w0);
+        const float a0    = 1.f + alpha / A;
+        b0                = (1.f + alpha * A) / a0;
+        b1                = -2.f * c / a0;
+        b2                = (1.f - alpha * A) / a0;
+        a1                = -2.f * c / a0;
+        a2                = (1.f - alpha / A) / a0;
+    }
+    // RBJ low/high shelf, slope S = 1 (the gentlest monotonic shelf).
+    void SetShelf(bool high, float fc, float gain_db, float sr)
+    {
+        fc               = Clampf(fc, 10.f, 0.45f * sr);
+        const float A    = std::pow(10.f, gain_db * 0.025f);
+        const float w0   = 2.f * kPi * fc / sr;
+        const float c    = std::cos(w0);
+        const float beta = std::sin(w0) * std::sqrt(2.f * A); // 2*sqrt(A)*alpha with S = 1
+        const float Ap1 = A + 1.f, Am1 = A - 1.f;
+        float a0;
+        if(!high)
+        {
+            b0 = A * (Ap1 - Am1 * c + beta);
+            b1 = 2.f * A * (Am1 - Ap1 * c);
+            b2 = A * (Ap1 - Am1 * c - beta);
+            a0 = Ap1 + Am1 * c + beta;
+            a1 = -2.f * (Am1 + Ap1 * c);
+            a2 = Ap1 + Am1 * c - beta;
+        }
+        else
+        {
+            b0 = A * (Ap1 + Am1 * c + beta);
+            b1 = -2.f * A * (Am1 + Ap1 * c);
+            b2 = A * (Ap1 + Am1 * c - beta);
+            a0 = Ap1 - Am1 * c + beta;
+            a1 = 2.f * (Am1 - Ap1 * c);
+            a2 = Ap1 - Am1 * c - beta;
+        }
+        const float inv = 1.f / a0;
+        b0 *= inv;
+        b1 *= inv;
+        b2 *= inv;
+        a1 *= inv;
+        a2 *= inv;
+    }
     inline float Process(float x)
     {
         const float y = b0 * x + z1;
         z1            = FlushDenormal(b1 * x - a1 * y + z2);
         z2            = FlushDenormal(b2 * x - a2 * y);
+        return y;
+    }
+};
+
+// First-order allpass section (phaser stage): unity magnitude, 90 degrees of
+// phase shift at the corner. y = a*(x - y1) + x1, a = (t-1)/(t+1), t = tan(pi fc/fs).
+struct Allpass1
+{
+    float x1, y1;
+    void  Reset() { x1 = y1 = 0.f; }
+    static inline float Coef(float fc, float sr)
+    {
+        const float t = std::tan(kPi * Clampf(fc, 10.f, 0.45f * sr) / sr);
+        return (t - 1.f) / (t + 1.f);
+    }
+    inline float Process(float x, float a)
+    {
+        const float y = a * (x - y1) + x1;
+        x1            = x;
+        y1            = FlushDenormal(y);
         return y;
     }
 };
@@ -107,7 +178,8 @@ struct Svf
         a2 = g * a1;
         a3 = g * a2;
     }
-    // mode: 0 lp, 1 hp, 2 bp, 3 notch
+    // mode: 0 lp, 1 hp, 2 bp, 3 notch, 4 allpass (v0 - 2k v1: unity magnitude,
+    // 180 degrees of phase shift at fc; the second-order phaser stage)
     inline float Process(float v0, int mode)
     {
         const float v3 = v0 - ic2;
@@ -120,6 +192,7 @@ struct Svf
             case 0: return v2;
             case 1: return v0 - k * v1 - v2;
             case 2: return v1;
+            case 4: return v0 - 2.f * k * v1;
             default: return v0 - k * v1;
         }
     }
@@ -212,6 +285,10 @@ struct Lfo
 inline float DbToGain(float db)
 {
     return std::pow(10.f, db * 0.05f);
+}
+inline float GainToDb(float g)
+{
+    return 20.f * std::log10(g < 1e-9f ? 1e-9f : g);
 }
 
 } // namespace btp

@@ -256,15 +256,30 @@ void btp_engine_set_bypass(btp_engine* e, int bypass)
         e->pedal.SetBypassed(bypass != 0);
 }
 
+static bool IsKnobIndex(int knob)
+{
+    return (knob >= 0 && knob < btp::kKnobCount) || knob == btp::kExpKnob;
+}
+
 void btp_engine_set_knob(btp_engine* e, int knob, int value)
 {
-    if(e && knob >= 0 && knob < btp::kKnobCount)
+    if(e && IsKnobIndex(knob))
         e->pedal.SetKnobValue(knob, value);
+}
+
+void btp_engine_set_expression_plugged(btp_engine* e, int plugged)
+{
+    if(!e)
+        return;
+    if(plugged)
+        e->pedal.UpdateExpression(e->pedal.Knobs().Value(btp::kExpKnob) * 0.001f, true);
+    else
+        e->pedal.SetExpressionUnplugged();
 }
 
 int btp_engine_set_map(btp_engine* e, int knob, int slot, int param)
 {
-    if(!e || knob < 0 || knob >= btp::kKnobCount)
+    if(!e || !IsKnobIndex(knob))
         return BTP_ERR_ARG;
     btp::GraphInstance* ctl[btp::kNumSlots] = {e->pedal.Ctl(0), e->pedal.Ctl(1)};
     if(slot < 0)
@@ -340,7 +355,7 @@ int btp_engine_slot_name(btp_engine* e, int slot, char* out, size_t out_len)
 
 int btp_engine_get_map(btp_engine* e, int knob, int* slot, int* param)
 {
-    if(!e || knob < 0 || knob >= btp::kKnobCount)
+    if(!e || !IsKnobIndex(knob))
         return BTP_ERR_ARG;
     const btp::KnobMap m = e->pedal.Knobs().MapOf(knob);
     if(slot)

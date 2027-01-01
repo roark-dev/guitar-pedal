@@ -46,7 +46,11 @@ TEST_CASE("the header compiles and links as C99")
     char n[16];
     CHECK(btp_dsp_builtin_name(3, n, sizeof n) == 6);
     CHECK(std::string(n) == "Reverb");
-    CHECK(btp_dsp_builtin_name(6, n, sizeof n) == -1);
+    CHECK(btp_dsp_builtin_name(6, n, sizeof n) == 6); // v1.1: Phaser
+    CHECK(std::string(n) == "Phaser");
+    CHECK(btp_dsp_builtin_name(9, n, sizeof n) == 5);
+    CHECK(std::string(n) == "Boost");
+    CHECK(btp_dsp_builtin_name(10, n, sizeof n) == -1);
 }
 
 TEST_CASE("WobbleVerb: loads, processes a second of sine, no NaN, output differs")
@@ -131,7 +135,7 @@ TEST_CASE("errors: bad graph text, bad ids, bad maps")
     CHECK(btp_engine_load_graph(e, 1, bad, std::strlen(bad), err, sizeof err) == BTP_ERR_GRAPH);
     CHECK(std::string(err) == "GRAPH UNKNOWN_NODE warp");
     CHECK(btp_engine_load_builtin(e, 2, 1) == BTP_ERR_ARG);
-    CHECK(btp_engine_load_builtin(e, 0, 9) == BTP_ERR_ARG);
+    CHECK(btp_engine_load_builtin(e, 0, 10) == BTP_ERR_ARG); // 9 = Boost since v1.1
     CHECK(btp_engine_load_builtin(e, 0, 1) == BTP_OK);
     CHECK(btp_engine_load_builtin(e, 1, 3) == BTP_OK); // back-to-back loads: swap flushed on this thread
     int s, p;
@@ -140,7 +144,8 @@ TEST_CASE("errors: bad graph text, bad ids, bad maps")
     CHECK(btp_engine_set_map(e, 0, 1, 2) == BTP_OK);
     CHECK(btp_engine_set_map(e, 0, 1, 7) == BTP_ERR_ARG);
     CHECK(btp_engine_set_map(e, 0, 2, 0) == BTP_ERR_ARG);
-    CHECK(btp_engine_set_map(e, 4, 0, 0) == BTP_ERR_ARG);
+    CHECK(btp_engine_set_map(e, 5, 0, 0) == BTP_ERR_ARG); // 4 = the expression pedal since v1.1
+    CHECK(btp_engine_set_map(e, 4, 0, 0) == BTP_OK);
     CHECK(btp_engine_set_map(e, 0, -1, 0) == BTP_OK);
     CHECK(btp_engine_param_count(e, 1) == 4);
     CHECK(btp_engine_param_name(e, 1, 9, nullptr, 0) == -1);
@@ -223,5 +228,34 @@ TEST_CASE("concurrent loads while a render thread runs: no crash, no NaN, fades 
     CHECK(bad.load() == 0);
     CHECK(ok > 0);
     MESSAGE("loads ok " << ok << ", busy " << busy);
+    btp_engine_destroy(e);
+}
+
+TEST_CASE("v1.1: the expression pedal is knob 4 of the library, gated by the plugged flag")
+{
+    btp_engine* e = btp_engine_create(48000.f, 256);
+    REQUIRE(e);
+    CHECK(btp_engine_load_builtin(e, 0, 7) == BTP_OK); // EQ: Low Mid High Level MidFreq
+    CHECK(btp_engine_param_count(e, 0) == 5);
+    int s, p;
+    CHECK(btp_engine_get_map(e, 4, &s, &p) == BTP_OK);
+    CHECK(s == -1); // never assigned by the default map
+    CHECK(btp_engine_set_map(e, 4, 0, 4) == BTP_OK);
+    const float before = btp_engine_param_value(e, 0, 4);
+    btp_engine_set_expression_plugged(e, 0);
+    btp_engine_set_knob(e, 4, 1000); // a clean value counts as plugged
+    CHECK(btp_engine_param_value(e, 0, 4) == doctest::Approx(1.f));
+    btp_engine_set_expression_plugged(e, 0);
+    btp_engine_set_map(e, 4, 0, 4); // re-mapping while unplugged must not touch the param
+    CHECK(btp_engine_param_value(e, 0, 4) == doctest::Approx(1.f));
+    char disp[16];
+    CHECK(btp_engine_param_display(e, 0, 4, disp, sizeof disp) > 0);
+    CHECK(std::string(disp) == "3.0kHz");
+    (void)before;
+    // Boost: gain param shows dB, drives linear gain (+20 dB at the top)
+    CHECK(btp_engine_load_builtin(e, 1, 9) == BTP_OK);
+    char unit[8];
+    CHECK(btp_engine_param_unit(e, 1, 0, unit, sizeof unit) == 2);
+    CHECK(std::string(unit) == "dB");
     btp_engine_destroy(e);
 }

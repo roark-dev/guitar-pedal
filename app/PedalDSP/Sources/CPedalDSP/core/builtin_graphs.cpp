@@ -1,7 +1,8 @@
-// The six built-in effects, expressed as effect graphs (EFFECT_GRAPH.md) so
+// The built-in effects, expressed as effect graphs (EFFECT_GRAPH.md) so
 // that built-ins and user graphs share one DSP path. Parsed once at boot.
 // IDs are protocol-visible: 0 None, 1 Delay, 2 Tremolo, 3 Reverb, 4 Overdrive,
-// 5 Chorus. New built-ins go at the end (ids 6..99).
+// 5 Chorus, and since v1.1 (chunk 10) 6 Phaser, 7 EQ, 8 Comp, 9 Boost. New
+// built-ins go at the end (ids 10..99); existing ids never change meaning.
 #include "effect_bank.h"
 
 namespace btp
@@ -106,11 +107,97 @@ R"({"schema":1,"name":"Chorus",
  {"name":"Feedback","unit":"%","min":0,"max":80,"default":0,
   "targets":[{"node":"md","param":"feedback","scale":0.01}]}],
 "tempo":{"param":"Rate","divisions":[1,2,4]}})";
+// 4/6/8 first-order allpass stages swept +-Depth octaves around 800 Hz by a
+// tempo-syncable LFO; Regen feeds the wet signal back for the vocal peaks.
+// Stages is an enum whose index maps to 4/6/8 through scale 2 + offset 4.
+static const char kPhaserJson[] =
+R"({"schema":1,"name":"Phaser",
+"nodes":[
+ {"id":"lfo","type":"lfo","params":{"rate_hz":0.5,"shape":"sine"}},
+ {"id":"ph","type":"phaser","params":{"stages":4,"centre_hz":800,"depth_oct":1.5,"feedback":0.3,"mix":0.5}}],
+"connections":[
+ {"from":"in","to":"ph.in"},{"from":"lfo.out","to":"ph.mod"},{"from":"ph.out","to":"out"}],
+"params":[
+ {"name":"Rate","unit":"Hz","min":0.1,"max":8,"curve":"log","default":0.5,
+  "targets":[{"node":"lfo","param":"rate_hz"}]},
+ {"name":"Depth","unit":"%","min":0,"max":100,"default":50,
+  "targets":[{"node":"ph","param":"depth_oct","scale":0.03}]},
+ {"name":"Regen","unit":"%","min":0,"max":90,"default":30,
+  "targets":[{"node":"ph","param":"feedback","scale":0.01}]},
+ {"name":"Stages","min":0,"max":2,"default":0,"values":["4","6","8"],
+  "targets":[{"node":"ph","param":"stages","scale":2,"offset":4}]}],
+"tempo":{"param":"Rate","divisions":[1,2,4]}})";
+
+// Three bands: low shelf 120 Hz, peaking mid (frequency on the fifth param,
+// reachable through MAP / the expression pedal), high shelf 3 kHz, then level.
+static const char kEqJson[] =
+R"({"schema":1,"name":"EQ",
+"nodes":[
+ {"id":"lo","type":"shelf","params":{"type":"low","freq_hz":120,"gain_db":0}},
+ {"id":"mid","type":"peq","params":{"freq_hz":800,"q":1,"gain_db":0}},
+ {"id":"hi","type":"shelf","params":{"type":"high","freq_hz":3000,"gain_db":0}},
+ {"id":"lv","type":"gain","params":{"gain":1}}],
+"connections":[
+ {"from":"in","to":"lo.in"},{"from":"lo.out","to":"mid.in"},{"from":"mid.out","to":"hi.in"},
+ {"from":"hi.out","to":"lv.in"},{"from":"lv.out","to":"out"}],
+"params":[
+ {"name":"Low","unit":"dB","min":-15,"max":15,"default":0,
+  "targets":[{"node":"lo","param":"gain_db"}]},
+ {"name":"Mid","unit":"dB","min":-15,"max":15,"default":0,
+  "targets":[{"node":"mid","param":"gain_db"}]},
+ {"name":"High","unit":"dB","min":-15,"max":15,"default":0,
+  "targets":[{"node":"hi","param":"gain_db"}]},
+ {"name":"Level","unit":"%","min":0,"max":200,"default":100,
+  "targets":[{"node":"lv","param":"gain","scale":0.01}]},
+ {"name":"MidFreq","unit":"Hz","min":200,"max":3000,"curve":"log","default":800,
+  "targets":[{"node":"mid","param":"freq_hz"}]}]})";
+
+// Feed-forward compressor with a fixed 6 dB soft knee. Attack is the fifth
+// param (default 10 ms) so the four knobs stay Thresh / Ratio / Release / Makeup.
+static const char kCompJson[] =
+R"({"schema":1,"name":"Comp",
+"nodes":[
+ {"id":"cp","type":"comp","params":{"threshold_db":-20,"ratio":4,"attack_ms":10,"release_ms":100,"makeup_db":0}}],
+"connections":[
+ {"from":"in","to":"cp.in"},{"from":"cp.out","to":"out"}],
+"params":[
+ {"name":"Threshold","unit":"dB","min":-60,"max":0,"default":-20,
+  "targets":[{"node":"cp","param":"threshold_db"}]},
+ {"name":"Ratio","min":1,"max":20,"curve":"log","default":4,
+  "targets":[{"node":"cp","param":"ratio"}]},
+ {"name":"Release","unit":"ms","min":10,"max":1000,"curve":"log","default":100,
+  "targets":[{"node":"cp","param":"release_ms"}]},
+ {"name":"Makeup","unit":"dB","min":0,"max":24,"default":0,
+  "targets":[{"node":"cp","param":"makeup_db"}]},
+ {"name":"Attack","unit":"ms","min":0.1,"max":100,"curve":"log","default":10,
+  "targets":[{"node":"cp","param":"attack_ms"}]}]})";
+
+// Clean boost: up to +20 dB (the "db" curve turns the dB knob into the gain
+// node's linear value), a tilt control on the two-band tone (bass down /
+// treble up for positive values), and an output level. Note the analog
+// output ceiling (STATUS.md): +20 dB of digital boost clips the DAC well
+// before it clips an amp.
+static const char kBoostJson[] =
+R"({"schema":1,"name":"Boost",
+"nodes":[
+ {"id":"g","type":"gain","params":{"gain":1}},
+ {"id":"tn","type":"tone","params":{"bass":0,"treble":0}},
+ {"id":"lv","type":"gain","params":{"gain":1}}],
+"connections":[
+ {"from":"in","to":"g.in"},{"from":"g.out","to":"tn.in"},{"from":"tn.out","to":"lv.in"},{"from":"lv.out","to":"out"}],
+"params":[
+ {"name":"Gain","unit":"dB","min":0,"max":20,"curve":"db","default":6,
+  "targets":[{"node":"g","param":"gain"}]},
+ {"name":"Tilt","unit":"%","min":-100,"max":100,"default":0,
+  "targets":[{"node":"tn","param":"bass","scale":-0.06},{"node":"tn","param":"treble","scale":0.06}]},
+ {"name":"Level","unit":"%","min":0,"max":100,"default":100,
+  "targets":[{"node":"lv","param":"gain","scale":0.01}]}]})";
 // clang-format on
 
 const char* const kBuiltinGraphJson[EffectBank::kBuiltinCount] = {
     nullptr, // 0 = None
     kDelayJson, kTremoloJson, kReverbJson, kOverdriveJson, kChorusJson,
+    kPhaserJson, kEqJson, kCompJson, kBoostJson,
 };
 
 } // namespace btp

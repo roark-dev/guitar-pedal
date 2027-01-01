@@ -37,15 +37,26 @@ void ControlsLogic::Tick(const Inputs& in, uint32_t now_ms, Pedal& pedal, Ui& ui
 
     // Expression jack (PINMAP.md detection table): ring ~3.3 V and tip below
     // it = expression pedal (ratiometric); ring ~0 V = TS plug with a
-    // momentary switch on the tip (tap tempo).
+    // momentary switch on the tip (tap tempo). An empty jack reads
+    // tip = ring = rail, which used to pass as "toe-down"; now it is "nothing
+    // plugged" (rule in controls_logic.h) and knob 5 is left alone.
     if(in.exp_ring > 0.5f)
     {
         const float e = in.exp_tip / in.exp_ring;
-        exp_wire_     = NormToWire(e > 1.f ? 1.f : e);
+        const bool  pedal_seen = in.exp_ring < kExpRingPluggedMax || in.exp_tip < in.exp_ring - kExpTipBelowRing;
+        if(pedal_seen)
+        {
+            exp_plugged_      = true;
+            exp_last_seen_ms_ = now_ms;
+        }
+        else if(exp_plugged_ && now_ms - exp_last_seen_ms_ >= kExpUnplugMs)
+            exp_plugged_ = false;
+        exp_wire_        = NormToWire(e > 1.f ? 1.f : e);
         ext_sw_debounce_ = 0;
     }
     else
     {
+        exp_plugged_ = false;
         const bool pressed = in.exp_tip < 0.3f;
         ext_sw_debounce_   = static_cast<uint8_t>((ext_sw_debounce_ << 1) | (pressed ? 1 : 0));
         if(ext_sw_debounce_ == 0xFF && !ext_sw_pressed_)
@@ -56,7 +67,7 @@ void ControlsLogic::Tick(const Inputs& in, uint32_t now_ms, Pedal& pedal, Ui& ui
         else if(ext_sw_debounce_ == 0x00)
             ext_sw_pressed_ = false;
     }
-    pedal.SetExpression(exp_wire_);
+    pedal.UpdateExpression(exp_wire_ * 0.001f, exp_plugged_);
 }
 
 } // namespace btp

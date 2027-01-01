@@ -54,7 +54,7 @@ extern const char* const kBuiltinGraphJson[]; // builtin_graphs.cpp
 class EffectBank
 {
   public:
-    static constexpr int kBuiltinCount = 6; // ids 0..5 (0 = None)
+    static constexpr int kBuiltinCount = 10; // ids 0..9 (0 = None); v1.1 added 6 Phaser, 7 EQ, 8 Comp, 9 Boost
     static constexpr int kCustomBase   = 100;
     static constexpr int kCustomCount  = 16;
 

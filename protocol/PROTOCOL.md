@@ -1,4 +1,4 @@
-# Pedal control protocol v1
+# Pedal control protocol v1.1
 
 One text protocol is used end to end: phone ⇄ BLE ⇄ ESP32-C3 ⇄ UART ⇄ Seed3.
 The ESP32-C3 is a transparent bridge: every byte received on BLE is written to
@@ -28,6 +28,14 @@ knob 3 → slot B param 2. The phone sets the mapping; the knobs set the values.
 When an effect is loaded into a slot, the firmware applies a default map
 (documented in the firmware) and reports it with `EV MAP`.
 
+**Expression pedal = knob 5** (v1.1). A TRS expression pedal in the jack is a
+fifth knob: `MAP 5 <slot> <param>` assigns it like any other, it sends
+`EV KNOB 5`, and its position is the last value of `KNOBS?`. Differences from
+the pots: the default map never assigns it (the phone decides what the pedal
+does), it only drives its parameter while a pedal is plugged in (`EV EXP 1/0`,
+`EXP?`), and when the pedal is pulled out the parameter keeps its last value.
+An empty jack is "nothing plugged", not toe-down.
+
 ## Framing
 
 - ASCII, one message per line, terminated by `\n` (`\r` before it is ignored).
@@ -56,10 +64,11 @@ When an effect is loaded into a slot, the firmware applies a default map
 | `SWMODE <BYPASS_TAP|AB>` | `OK SWMODE <mode>` | Footswitch mode; persisted |
 | `SWMODE?` | `SWMODE <mode>` | |
 | `TEMPO <ms>` | `OK TEMPO <ms>` | Set tap tempo from the app, 100–2000 ms |
-| `MAP <knob> <slot> <paramidx>` | `OK MAP <knob> <slot>:<paramidx>` | Assign physical knob 1–4 to a parameter of a slot |
-| `MAP?` | `MAPS <m1> <m2> <m3> [<m4>]` | Current assignments as `slot:param` or `-` |
-| `STATE?` | `ST <fxA> <onA> <fxB> <onB> <byp> <swmode> <tempo_ms> <m1> <m2> <m3> [<m4>]` | Full snapshot |
-| `KNOBS?` | `KN <v1> <v2> <v3> [<v4>] [<exp>]` | Knob positions 0–1000, display only |
+| `MAP <knob> <slot> <paramidx>` | `OK MAP <knob> <slot>:<paramidx>` | Assign knob 1–4 (pots) or 5 (expression pedal, v1.1) to a parameter of a slot; `MAP <knob> -` unassigns |
+| `MAP?` | `MAPS <m1> <m2> <m3> [<m4>] [<m5>]` | Current assignments as `slot:param` or `-`; one token per fitted pot, plus the expression pedal's **only while it is assigned** (v1.1) |
+| `STATE?` | `ST <fxA> <onA> <fxB> <onB> <byp> <swmode> <tempo_ms> <m1> <m2> <m3> [<m4>] [<m5>]` | Full snapshot (same map rule as `MAP?`) |
+| `KNOBS?` | `KN <v1> <v2> <v3> [<v4>] <exp>` | Pot positions 0–1000, then the expression pedal's position while one is plugged in, `0` otherwise |
+| `EXP?` | `EXP <plugged 0/1> <value> <map>` | v1.1: the expression pedal on its own: plugged state, position 0–1000 (0 when unplugged), its map (`slot:param` or `-`) |
 | `ESP?` | `ESP <semver> <rssi>` | Answered by the ESP32 itself, not forwarded |
 
 Errors: `ERR <code> <text>` where code is `BADCMD`, `BADARG`, `NOFX`, `NOPARAM`, `NOSLOT`, `BUSY`.
@@ -75,9 +84,10 @@ knobs. This is deliberate (no soft-takeover logic).
 | `EV ON <slot> <0/1>` | A slot was switched on or off (footswitch, hold gesture, or app) |
 | `EV BYP <0/1>` | Global bypass toggled |
 | `EV SWMODE <mode>` | Footswitch mode changed |
-| `EV MAP <knob> <slot>:<paramidx>` | Mapping changed, including defaults applied after `FX` |
+| `EV MAP <knob> <slot>:<paramidx>` | Mapping changed, including defaults applied after `FX` (`-` when unassigned). Knob 5 (expression) is reported after `FX` only if it was assigned, since the default map clears it |
+| `EV EXP <0/1>` | v1.1: an expression pedal was plugged in (1) or pulled out (0) |
 | `EV TAP <tempo_ms>` | New tempo from the footswitch, encoder or `TEMPO` |
-| `EV KNOB <knob> <value>` | Knob moved; throttled to ≤ 20 events/s total, only while a phone is connected |
+| `EV KNOB <knob> <value>` | Knob moved (1–4 pots, 5 = expression pedal while plugged in); throttled to ≤ 20 events/s total, only while a phone is connected |
 | `EV LINK <0/1>` | ESP32 tells the Seed3 a phone connected/disconnected (UART only) |
 
 ## Transport details
@@ -112,3 +122,16 @@ tested against the same bytes.
   per-slot on/off, footswitch modes `BYPASS_TAP` and `AB`, `TEMPO`, mappings
   carry the slot. Replaces the single-effect `FX <id>`, `MAP <knob> <param>`,
   `EV BYPASS` forms.
+- **v1.1, Dec 31 (chunk 10, backward compatible):** the expression pedal is
+  **knob 5** — `MAP 5 …`, `EV KNOB 5`, `EV MAP 5`, new `EXP?` and `EV EXP`;
+  `MAP?`/`STATE?` gain a fifth map token only while knob 5 is assigned, so every
+  v1 reply is unchanged; `KNOBS?`'s last value is `0` with nothing plugged (an
+  empty jack no longer reads as toe-down). `MAP 5` used to be `ERR BADARG`; the
+  error text is now `knob-must-be-1-to-5`. Built-ins **6 Phaser, 7 EQ, 8 Comp,
+  9 Boost** (EQ and Comp expose a fifth parameter reachable only through `MAP`);
+  `PRM` may carry the curve `db` (see EFFECT_GRAPH.md v1.1). A v1 app keeps
+  working: it sees four more effects and ignores the extra lines/tokens.
+  Conformance vectors: the 94 v1 request vectors are byte-identical except the
+  two `FXLIST` and the `PRIMS` replies (the catalogue grew) and the two
+  "knob out of range" cases (knob 5 became legal); 22 new request vectors and
+  3 new event vectors were appended.

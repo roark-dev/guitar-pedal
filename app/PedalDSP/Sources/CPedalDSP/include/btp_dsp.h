@@ -64,9 +64,10 @@ int btp_engine_graph_cost(const char* json, size_t len, int* cost, int* budget, 
 
 void btp_engine_set_on(btp_engine*, int slot, int on);
 void btp_engine_set_bypass(btp_engine*, int bypass);
-/* knob 0..3, value 0..1000: applied at once to the mapped parameter (no
+/* knob 0..4, value 0..1000: applied at once to the mapped parameter (no
  * smoothing: the app sends clean values). Knobs that were never set leave
- * their parameters at the graph's defaults. */
+ * their parameters at the graph's defaults. knob 4 is the expression pedal
+ * (protocol knob 5, v1.1); setting it counts as "plugged in". */
 void btp_engine_set_knob(btp_engine*, int knob, int value);
 /* Map a knob to (slot, param); slot -1 unassigns. Returns 0 ok, BTP_ERR_ARG
  * if the slot or param index does not exist. Loading an effect re-applies the
@@ -93,9 +94,12 @@ float btp_engine_param_value(btp_engine*, int slot, int idx);
 int btp_engine_param_display(btp_engine*, int slot, int idx, char* out, size_t out_len);
 /* Name of the effect in a slot ("Delay", "None", custom graph name). */
 int btp_engine_slot_name(btp_engine*, int slot, char* out, size_t out_len);
-/* Current map of a knob: returns 0 and fills slot/param (-1 = unassigned). */
+/* Current map of a knob (0..4): returns 0 and fills slot/param (-1 = unassigned). */
 int btp_engine_get_map(btp_engine*, int knob, int* slot, int* param);
-/* Name of a built-in id (0..5); returns length or -1 if no such id. */
+/* v1.1: the expression pedal (knob 4) as the jack would see it: 1 = plugged.
+ * Unplugged, knob 4 is never applied to its parameter. */
+void btp_engine_set_expression_plugged(btp_engine*, int plugged);
+/* Name of a built-in id (0..9 since v1.1); returns length or -1 if no such id. */
 int btp_dsp_builtin_name(int fx_id, char* out, size_t out_len);
 /* The per-slot cost budget PRIMS reports. */
 int btp_dsp_budget(void);

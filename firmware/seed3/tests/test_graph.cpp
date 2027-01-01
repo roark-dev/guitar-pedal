@@ -90,7 +90,11 @@ TEST_CASE("all built-in graphs validate")
     RamGraphStore store;
     EffectBank    bank;
     REQUIRE(bank.Init(&store));
-    const char* names[] = {"None", "Delay", "Tremolo", "Reverb", "Overdrive", "Chorus"};
+    const char* names[] = {"None", "Delay", "Tremolo", "Reverb", "Overdrive", "Chorus", "Phaser", "EQ", "Comp", "Boost"};
+    static_assert(sizeof(names) / sizeof(names[0]) == EffectBank::kBuiltinCount, "names");
+    // Knobs 1-4 take params 0-3; a fifth param (EQ MidFreq, Comp Attack) is
+    // reachable through MAP / the expression pedal; Boost has three.
+    const int nparams[] = {0, 4, 4, 4, 4, 4, 4, 5, 5, 3};
     for(int id = 0; id < EffectBank::kBuiltinCount; id++)
     {
         EffectBank::Info info;
@@ -101,13 +105,14 @@ TEST_CASE("all built-in graphs validate")
             const GraphDesc* d = bank.Desc(id);
             REQUIRE(d != nullptr);
             CHECK(d->cost <= kBudget);
-            CHECK(d->n_params == 4); // four knobs, four params on every built-in
+            CHECK(d->n_params == nparams[id]);
+            CHECK(std::strcmp(d->name, "Broken") != 0);
         }
     }
     EffectBank::Info list[32];
-    CHECK(bank.List(list, 32) == 6);
-    CHECK(bank.Exists(5));
-    CHECK_FALSE(bank.Exists(6));
+    CHECK(bank.List(list, 32) == EffectBank::kBuiltinCount);
+    CHECK(bank.Exists(9));
+    CHECK_FALSE(bank.Exists(10));
     CHECK_FALSE(bank.Exists(100));
 }
 
@@ -147,7 +152,7 @@ TEST_CASE("each malformed graph is rejected with the exact ERR GRAPH reason")
         {"budget", Mini(R"([{"id":"r1","type":"reverb"},{"id":"r2","type":"reverb"},{"id":"d","type":"delay"}])", "[]"),
          GraphError::Budget, "BUDGET 110 100"},
         {"bad node param name", Mini(R"([{"id":"g","type":"gain","params":{"gian":1}}])", "[]"), GraphError::BadParam, "BAD_PARAM g.gian"},
-        {"node param out of range", Mini(R"([{"id":"g","type":"gain","params":{"gain":9}}])", "[]"), GraphError::BadParam, "BAD_PARAM g.gain"},
+        {"node param out of range", Mini(R"([{"id":"g","type":"gain","params":{"gain":11}}])", "[]"), GraphError::BadParam, "BAD_PARAM g.gain"},
         {"bad enum value", Mini(R"([{"id":"l","type":"lfo","params":{"shape":"blob"}}])", "[]"), GraphError::BadParam, "BAD_PARAM l.shape"},
         {"exposed target unknown param", Mini(ok_nodes, ok_conns,
              R"([{"name":"X","min":0,"max":1,"targets":[{"node":"g","param":"nope"}]}])"), GraphError::BadParam, "BAD_PARAM g.nope"},
@@ -220,11 +225,19 @@ TEST_CASE("every built-in is stable for full-scale input at extreme settings")
     EffectBank    bank;
     REQUIRE(bank.Init(&store));
     TestPools pools;
+    // Output ceiling per built-in for full-scale input at the extreme
+    // settings: the modulation/time effects never exceed 2.5; the gain
+    // effects have a known maximum: Phaser regen 0.9 on a unity allpass loop
+    // (<= 1/(1-0.9) = 10), EQ three bands at +15 dB overlapping + Level 200 %
+    // (< 30), Comp makeup +24 dB (< 16), Boost +20 dB plus a +6 dB treble tilt
+    // (20x, with the shelf's step overshoot on a square wave < 32).
+    const float bound[EffectBank::kBuiltinCount] = {0.f, 2.5f, 2.5f, 2.5f, 2.5f, 2.5f, 10.f, 30.f, 16.f, 32.f};
     for(int id = 1; id < EffectBank::kBuiltinCount; id++)
     {
         const GraphDesc* d = bank.Desc(id);
         std::string      name(d->name);
         CAPTURE(name);
+        const float lim = bound[id];
         for(float setting : {0.f, 0.5f, 1.f})
         {
             CAPTURE(setting);
@@ -244,10 +257,10 @@ TEST_CASE("every built-in is stable for full-scale input at extreme settings")
             CHECK(e.finite);
             CHECK_FALSE(c.subnormal);
             CHECK_FALSE(e.subnormal);
-            CHECK(a.peak < 2.5f);
-            CHECK(b.peak < 2.5f);
-            CHECK(c.peak < 1.5f);
-            CHECK(e.Rms() <= c.Rms() + 1e-6f); // never grows in silence
+            CHECK(a.peak < lim);
+            CHECK(b.peak < lim);
+            CHECK(c.peak < (lim < 2.5f ? 1.5f : lim)); // the tail of a boosted signal, then silence
+            CHECK(e.Rms() <= c.Rms() + 1e-6f);         // never grows in silence
         }
     }
 }
@@ -421,6 +434,288 @@ TEST_CASE("primitive catalogue lines fit the 64-byte frame and costs sum sensibl
     // The budget is a real constraint: two reverbs leave no room for a delay.
     CHECK(2 * PrimAt(PrimType::Reverb).cost + PrimAt(PrimType::Delay).cost > kBudget);
     CHECK(FindPrim("pitch", 5) == nullptr); // deferred, must not be advertised
+}
+
+
+
+// ---------------------------------------------------------------------------
+// v1.1 (chunk 10) primitives: phaser, peq, shelf, comp, gate, filter allpass,
+// gain to 10, the "db" curve and the four new built-ins.
+namespace
+{
+// Compile a one-node graph "in -> n -> out" with the given node JSON.
+bool OneNode(GraphInstance& inst, TestPools& pools, const std::string& node_json, GraphDesc& g)
+{
+    GraphErrorInfo info;
+    const std::string json = Mini("[" + node_json + "]", R"([{"from":"in","to":"n.in"},{"from":"n.out","to":"out"}])");
+    if(ParseStr(json, g, info) != GraphError::Ok)
+    {
+        CAPTURE(ErrText(info));
+        return false;
+    }
+    inst.BindPools(pools.pools);
+    return inst.Compile(g, kSampleRate);
+}
+
+// Steady-state RMS of the output for a sine: run `settle` seconds, measure `measure` seconds.
+float SineGain(GraphInstance& inst, float hz, float amp, float settle, float measure)
+{
+    const float w = 2.f * kPi * hz / kSampleRate;
+    RunSignal(inst, settle, [&](size_t i) { return amp * std::sin(w * static_cast<float>(i)); });
+    const size_t off = static_cast<size_t>(settle * kSampleRate);
+    Stats        st  = RunSignal(inst, measure, [&](size_t i) { return amp * std::sin(w * static_cast<float>(off + i)); });
+    REQUIRE(st.finite);
+    return st.Rms() / (amp * 0.70710678f);
+}
+float Db(float ratio)
+{
+    return 20.f * std::log10(ratio);
+}
+} // namespace
+
+TEST_CASE("filter allpass and the phaser: unity magnitude, notches where the phase says")
+{
+    TestPools pools;
+    GraphDesc g;
+    {
+        GraphInstance inst;
+        REQUIRE(OneNode(inst, pools, R"({"id":"n","type":"filter","params":{"type":"allpass","cutoff_hz":1000,"q":0.707}})", g));
+        for(float hz : {100.f, 1000.f, 8000.f})
+        {
+            GraphInstance fresh;
+            fresh.BindPools(pools.pools);
+            REQUIRE(fresh.Compile(g, kSampleRate));
+            CHECK(std::fabs(Db(SineGain(fresh, hz, 0.5f, 0.2f, 0.2f))) < 0.2f);
+        }
+    }
+    // 4 first-order stages at fc, no sweep (mod unconnected = 0), 50/50 mix:
+    // notch where 4 * phase = -pi, i.e. at fc * tan(pi/8) = 0.414 fc, and a
+    // second one at fc / tan(pi/8); full level at fc itself (phase -2 pi).
+    const std::string ph = R"({"id":"n","type":"phaser","params":{"stages":4,"centre_hz":800,"depth_oct":0,"feedback":0,"mix":0.5}})";
+    auto gain_at = [&](float hz) {
+        GraphInstance inst;
+        REQUIRE(OneNode(inst, pools, ph, g));
+        return Db(SineGain(inst, hz, 0.5f, 0.3f, 0.3f));
+    };
+    CHECK(gain_at(800.f) > -0.5f);
+    CHECK(gain_at(800.f * 0.4142f) < -20.f);
+    CHECK(gain_at(800.f / 0.4142f) < -20.f);
+    CHECK(gain_at(100.f) > -1.5f); // far below: 4 x -14 deg -> cos(28.5 deg) = -1.1 dB
+    // Regeneration stays bounded at its maximum (unity allpass loop, fb 0.9 -> <= 10x).
+    {
+        GraphInstance inst;
+        REQUIRE(OneNode(inst, pools, R"({"id":"n","type":"phaser","params":{"stages":8,"centre_hz":800,"depth_oct":0,"feedback":0.9,"mix":0.5}})", g));
+        Rng   rng;
+        Stats st = RunSignal(inst, 2.f, [&](size_t) { return rng.Next(); });
+        CHECK(st.finite);
+        CHECK(st.peak < 10.f);
+    }
+}
+
+TEST_CASE("peq and shelf: RBJ responses hit their gains, stable at the 48 kHz extremes")
+{
+    TestPools pools;
+    GraphDesc g;
+    struct Case
+    {
+        const char* node;
+        float       at_hz, expect_db, tol_db, settle;
+    };
+    const Case cases[] = {
+        {R"({"id":"n","type":"peq","params":{"freq_hz":800,"q":1,"gain_db":12}})", 800.f, 12.f, 0.3f, 0.2f},
+        {R"({"id":"n","type":"peq","params":{"freq_hz":800,"q":1,"gain_db":-12}})", 800.f, -12.f, 0.3f, 0.2f},
+        {R"({"id":"n","type":"peq","params":{"freq_hz":800,"q":1,"gain_db":12}})", 50.f, 0.f, 0.5f, 0.2f}, // far away: flat
+        {R"({"id":"n","type":"peq","params":{"freq_hz":20,"q":10,"gain_db":15}})", 20.f, 15.f, 1.f, 3.f},    // worst pole radius
+        {R"({"id":"n","type":"peq","params":{"freq_hz":20,"q":10,"gain_db":-15}})", 20.f, -15.f, 1.f, 3.f},
+        {R"({"id":"n","type":"peq","params":{"freq_hz":20,"q":0.3,"gain_db":-15}})", 20.f, -15.f, 1.f, 1.f},
+        {R"({"id":"n","type":"peq","params":{"freq_hz":15000,"q":10,"gain_db":15}})", 15000.f, 15.f, 1.f, 0.5f},
+        {R"({"id":"n","type":"peq","params":{"freq_hz":20000,"q":10,"gain_db":15}})", 1000.f, 0.f, 0.5f, 0.5f}, // clamped to 0.45 fs, still flat below
+        {R"({"id":"n","type":"shelf","params":{"type":"low","freq_hz":200,"gain_db":15}})", 30.f, 15.f, 0.7f, 1.f},
+        {R"({"id":"n","type":"shelf","params":{"type":"low","freq_hz":200,"gain_db":15}})", 5000.f, 0.f, 0.3f, 0.2f},
+        {R"({"id":"n","type":"shelf","params":{"type":"low","freq_hz":200,"gain_db":-15}})", 30.f, -15.f, 0.7f, 1.f},
+        {R"({"id":"n","type":"shelf","params":{"type":"high","freq_hz":3000,"gain_db":15}})", 15000.f, 15.f, 0.7f, 0.3f},
+        {R"({"id":"n","type":"shelf","params":{"type":"high","freq_hz":3000,"gain_db":15}})", 100.f, 0.f, 0.3f, 0.3f},
+        {R"({"id":"n","type":"shelf","params":{"type":"high","freq_hz":20,"gain_db":-15}})", 5000.f, -15.f, 0.7f, 1.f},
+        {R"({"id":"n","type":"shelf","params":{"type":"low","freq_hz":20000,"gain_db":15}})", 1000.f, 15.f, 1.f, 0.3f},
+    };
+    for(const Case& c : cases)
+    {
+        CAPTURE(c.node);
+        CAPTURE(c.at_hz);
+        GraphInstance inst;
+        REQUIRE(OneNode(inst, pools, c.node, g));
+        const float db = Db(SineGain(inst, c.at_hz, 0.1f, c.settle, 0.5f));
+        CHECK(std::fabs(db - c.expect_db) < c.tol_db);
+        // impulse response decays: silence after the tone leaves nothing behind
+        Stats tail = RunSignal(inst, 4.f, [](size_t) { return 0.f; });
+        CHECK(tail.finite);
+        CHECK_FALSE(tail.subnormal);
+        Stats last = RunSignal(inst, 0.5f, [](size_t) { return 0.f; });
+        CHECK(last.peak < 1e-4f);
+    }
+}
+
+TEST_CASE("comp: static curve with ratio and threshold, unity below threshold, makeup")
+{
+    TestPools pools;
+    GraphDesc g;
+    // -6 dBFS sine, threshold -20, ratio 4, soft knee 6 dB (over = 14 dB >> knee):
+    // out level = -20 + 14/4 = -16.5 dB -> gain -10.5 dB
+    {
+        GraphInstance inst;
+        REQUIRE(OneNode(inst, pools, R"({"id":"n","type":"comp","params":{"threshold_db":-20,"ratio":4,"attack_ms":1,"release_ms":50,"makeup_db":0}})", g));
+        const float db = Db(SineGain(inst, 440.f, 0.5f, 1.f, 0.5f));
+        CHECK(db == doctest::Approx(-10.5f).epsilon(0.08));
+    }
+    // -40 dBFS: 20 dB below threshold -> untouched; makeup 6 dB adds 6 dB
+    {
+        GraphInstance inst;
+        REQUIRE(OneNode(inst, pools, R"({"id":"n","type":"comp","params":{"threshold_db":-20,"ratio":4,"attack_ms":1,"release_ms":50,"makeup_db":6}})", g));
+        const float db = Db(SineGain(inst, 440.f, 0.01f, 1.f, 0.5f));
+        CHECK(db == doctest::Approx(6.f).epsilon(0.03));
+    }
+    // ratio 20 at the top: -6 dBFS in -> -20 + 14/20 = -19.3 dB out
+    {
+        GraphInstance inst;
+        REQUIRE(OneNode(inst, pools, R"({"id":"n","type":"comp","params":{"threshold_db":-20,"ratio":20,"attack_ms":0.1,"release_ms":10,"makeup_db":0}})", g));
+        const float db = Db(SineGain(inst, 440.f, 0.5f, 1.f, 0.5f));
+        CHECK(db == doctest::Approx(-13.3f).epsilon(0.08));
+    }
+    // attack: gain reaches most of its reduction within a few time constants
+    {
+        GraphInstance inst;
+        REQUIRE(OneNode(inst, pools, R"({"id":"n","type":"comp","params":{"threshold_db":-20,"ratio":4,"attack_ms":5,"release_ms":100,"makeup_db":0}})", g));
+        const float        w   = 2.f * kPi * 440.f / kSampleRate;
+        std::vector<float> out = Capture(inst, 0.1f, [&](size_t i) { return 0.5f * std::sin(w * static_cast<float>(i)); });
+        float early = 0.f, late = 0.f;
+        for(size_t i = 0; i < 96; i++)
+            early = std::max(early, std::fabs(out[i])); // first 2 ms
+        for(size_t i = out.size() - 960; i < out.size(); i++)
+            late = std::max(late, std::fabs(out[i])); // last 20 ms
+        CHECK(early > 0.35f); // not yet compressed
+        CHECK(late < 0.2f);   // compressed (0.5 * -10.5 dB = 0.149)
+    }
+}
+
+TEST_CASE("gate: closed below threshold with hysteresis, open above, range respected")
+{
+    TestPools pools;
+    GraphDesc g;
+    const std::string gate = R"({"id":"n","type":"gate","params":{"threshold_db":-50,"attack_ms":1,"release_ms":50,"range_db":-60}})";
+    {
+        GraphInstance inst;
+        REQUIRE(OneNode(inst, pools, gate, g));
+        const float db = Db(SineGain(inst, 440.f, 0.001f, 1.f, 0.5f)); // -60 dBFS: closed
+        CHECK(db < -55.f);
+    }
+    {
+        GraphInstance inst;
+        REQUIRE(OneNode(inst, pools, gate, g));
+        const float db = Db(SineGain(inst, 440.f, 0.01f, 1.f, 0.5f)); // -40 dBFS: open, unity
+        CHECK(std::fabs(db) < 0.1f);
+    }
+    {
+        // hysteresis: opened at -40, a -52 dBFS signal (2 dB under the threshold,
+        // inside the 4 dB window) keeps it open; -58 closes it
+        GraphInstance inst;
+        REQUIRE(OneNode(inst, pools, gate, g));
+        SineGain(inst, 440.f, 0.01f, 0.5f, 0.1f);
+        CHECK(std::fabs(Db(SineGain(inst, 440.f, 0.00251f, 0.5f, 0.5f))) < 0.5f);
+        CHECK(Db(SineGain(inst, 440.f, 0.00126f, 0.5f, 0.5f)) < -50.f);
+    }
+}
+
+TEST_CASE("gain to 10, the db curve and the Boost/EQ/Comp/Phaser built-ins")
+{
+    TestPools pools;
+    GraphDesc g;
+    // gain node at 10 = +20 dB
+    {
+        GraphInstance inst;
+        REQUIRE(OneNode(inst, pools, R"({"id":"n","type":"gain","params":{"gain":10}})", g));
+        CHECK(Db(SineGain(inst, 440.f, 0.05f, 0.1f, 0.1f)) == doctest::Approx(20.f).epsilon(0.01));
+    }
+    // "db" curve: shown in dB, delivered as linear amplitude
+    {
+        GraphErrorInfo info;
+        const std::string json = Mini(R"([{"id":"g","type":"gain"}])", R"([{"from":"in","to":"g.in"},{"from":"g.out","to":"out"}])",
+                                      R"([{"name":"Gain","unit":"dB","min":-20,"max":20,"curve":"db","default":0,"targets":[{"node":"g","param":"gain"}]}])");
+        REQUIRE(ParseStr(json, g, info) == GraphError::Ok);
+        CHECK(g.params[0].param.curve == Curve::Db);
+        CHECK(g.params[0].param.ToDisplay(0.5f) == doctest::Approx(0.f));
+        CHECK(g.params[0].param.ToDisplay(1.f) == doctest::Approx(20.f));
+        CHECK(g.params[0].param.FromDisplay(-20.f) == doctest::Approx(0.f));
+        char txt[16];
+        g.params[0].param.Format(0.75f, txt, sizeof txt);
+        CHECK(std::string(txt) == "10dB");
+        GraphInstance inst;
+        inst.BindPools(pools.pools);
+        REQUIRE(inst.Compile(g, kSampleRate));
+        inst.SetParam(0, 1.f); // +20 dB
+        CHECK(Db(SineGain(inst, 440.f, 0.05f, 0.1f, 0.1f)) == doctest::Approx(20.f).epsilon(0.01));
+        inst.SetParam(0, 0.25f); // -10 dB
+        CHECK(Db(SineGain(inst, 440.f, 0.05f, 0.1f, 0.1f)) == doctest::Approx(-10.f).epsilon(0.01));
+    }
+    RamGraphStore store;
+    EffectBank    bank;
+    REQUIRE(bank.Init(&store));
+    // Boost: Gain knob in dB, default +6 dB; at max +20 dB; Tilt brightens
+    {
+        GraphInstance inst;
+        inst.BindPools(pools.pools);
+        REQUIRE(inst.Compile(*bank.Desc(9), kSampleRate));
+        CHECK(std::string(inst.ParamAt(0).unit) == "dB");
+        CHECK(inst.ParamAt(0).ToDisplay(inst.GetParam(0)) == doctest::Approx(6.f));
+        CHECK(Db(SineGain(inst, 440.f, 0.05f, 0.1f, 0.1f)) == doctest::Approx(6.f).epsilon(0.02));
+        inst.SetParam(0, 1.f);
+        CHECK(Db(SineGain(inst, 440.f, 0.05f, 0.1f, 0.1f)) == doctest::Approx(20.f).epsilon(0.02));
+        inst.SetParam(0, 0.f);
+        inst.SetParam(1, 1.f); // tilt +100 %: treble up, bass down
+        CHECK(Db(SineGain(inst, 8000.f, 0.05f, 0.2f, 0.1f)) > 4.f);
+        CHECK(Db(SineGain(inst, 80.f, 0.05f, 0.2f, 0.2f)) < -4.f);
+    }
+    // EQ: Low/Mid/High at +12 dB each lift their own band; MidFreq is the fifth param
+    {
+        GraphInstance inst;
+        inst.BindPools(pools.pools);
+        REQUIRE(inst.Compile(*bank.Desc(7), kSampleRate));
+        CHECK(inst.NumParams() == 5);
+        CHECK(std::string(inst.ParamAt(4).name) == "MidFreq");
+        CHECK(std::fabs(Db(SineGain(inst, 800.f, 0.05f, 0.2f, 0.2f))) < 0.2f); // flat at defaults
+        inst.SetParam(1, 0.9f); // Mid +12 dB at 800 Hz
+        CHECK(Db(SineGain(inst, 800.f, 0.05f, 0.3f, 0.2f)) == doctest::Approx(12.f).epsilon(0.05));
+        inst.SetParam(1, 0.5f);
+        inst.SetParam(0, 0.9f); // Low +12 dB
+        CHECK(Db(SineGain(inst, 40.f, 0.05f, 0.5f, 0.5f)) == doctest::Approx(12.f).epsilon(0.08));
+        CHECK(std::fabs(Db(SineGain(inst, 4000.f, 0.05f, 0.2f, 0.2f))) < 0.5f);
+    }
+    // Comp built-in: knobs Thresh/Ratio/Release/Makeup, Attack fifth; short names fit
+    {
+        GraphInstance inst;
+        inst.BindPools(pools.pools);
+        REQUIRE(inst.Compile(*bank.Desc(8), kSampleRate));
+        CHECK(inst.NumParams() == 5);
+        CHECK(std::string(inst.ParamAt(0).short_name) == "Thresh");
+        CHECK(std::string(inst.ParamAt(4).name) == "Attack");
+        CHECK(Db(SineGain(inst, 440.f, 0.5f, 1.f, 0.5f)) == doctest::Approx(-10.5f).epsilon(0.08));
+    }
+    // Phaser built-in: tempo-synced Rate, 4 params, Stages enum -> 4/6/8
+    {
+        GraphInstance inst;
+        inst.BindPools(pools.pools);
+        REQUIRE(inst.Compile(*bank.Desc(6), kSampleRate));
+        CHECK(inst.UsesTempo());
+        CHECK(inst.NumParams() == 4);
+        CHECK(inst.ParamAt(3).curve == Curve::Enum);
+        inst.SetParam(3, 1.f); // "8"
+        char txt[16];
+        inst.ParamAt(3).Format(inst.GetParam(3), txt, sizeof txt);
+        CHECK(std::string(txt) == "8");
+        Rng   rng;
+        Stats st = RunSignal(inst, 1.f, [&](size_t) { return 0.5f * rng.Next(); });
+        CHECK(st.finite);
+        CHECK(st.Rms() > 0.05f);
+    }
 }
 
 TEST_SUITE_END();

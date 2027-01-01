@@ -7,6 +7,10 @@
 //  * MAP?/STATE?/KNOBS? always carry kKnobCount map tokens; KNOBS? appends
 //    the expression value last (kKnobCount + 1 values).
 //  * `MAP <knob> -` unassigns a knob.
+//  * v1.1: the expression pedal is knob 5 (MAP 5 ..., EV KNOB 5, EXP?).
+//    MAP?/STATE? append its map token only while it is assigned, so v1
+//    replies stay byte-identical; KNOBS?'s last value is 0 when nothing is
+//    plugged in.
 //  * PRM lines are `PRM <idx> <name> <unit> <min> <max> <curve>` with
 //    `PRV <idx> <i> <label>` lines for enum params (extra tokens are optional
 //    for a parser that only wants the spec's first three).
@@ -117,6 +121,7 @@ const char* CurveName(Curve c)
         case Curve::Log: return "log";
         case Curve::Exp: return "exp";
         case Curve::Enum: return "enum";
+        case Curve::Db: return "db";
         default: return "lin";
     }
 }
@@ -288,8 +293,8 @@ void Pedal::HandleLine(const char* line, size_t len)
     if(std::strcmp(cmd, "MAP") == 0)
     {
         int knob;
-        if(argc < 2 || !arg_int(1, &knob) || knob < 1 || knob > kKnobCount)
-            return Error("BADARG", "knob-must-be-1-to-4");
+        if(argc < 2 || !arg_int(1, &knob) || knob < 1 || knob > kMaxKnobs || (knob > kKnobCount && knob != kExpKnob + 1))
+            return Error("BADARG", "knob-must-be-1-to-5");
         GraphInstance* ctl[kNumSlots] = {Ctl(0), Ctl(1)};
         if(argc == 3 && std::strcmp(argv[2], "-") == 0)
         {
@@ -314,6 +319,8 @@ void Pedal::HandleLine(const char* line, size_t len)
     }
     if(std::strcmp(cmd, "MAP?") == 0)
         return CmdMapQuery();
+    if(std::strcmp(cmd, "EXP?") == 0)
+        return CmdExpQuery();
     if(std::strcmp(cmd, "STATE?") == 0)
         return CmdState();
     if(std::strcmp(cmd, "KNOBS?") == 0)
@@ -419,29 +426,31 @@ void Pedal::CmdPrims()
     Reply("END");
 }
 
-void Pedal::CmdMapQuery()
+void Pedal::FormatMaps(char* out, size_t n) const
 {
-    char line[kMaxLine] = "MAPS";
-    for(int k = 0; k < kKnobCount; k++)
+    out[0] = 0;
+    for(int k = 0; k < kMaxKnobs; k++)
     {
+        if(k >= kKnobCount && !(k == kExpKnob && knobs_.MapOf(k).Assigned()))
+            continue;
         char m[8];
         FormatMap(k, m, sizeof m);
-        std::strncat(line, " ", sizeof line - std::strlen(line) - 1);
-        std::strncat(line, m, sizeof line - std::strlen(line) - 1);
+        std::strncat(out, " ", n - std::strlen(out) - 1);
+        std::strncat(out, m, n - std::strlen(out) - 1);
     }
-    Reply("%s", line);
+}
+
+void Pedal::CmdMapQuery()
+{
+    char maps[kMaxLine];
+    FormatMaps(maps, sizeof maps);
+    Reply("MAPS%s", maps);
 }
 
 void Pedal::CmdState()
 {
-    char maps[kMaxLine] = "";
-    for(int k = 0; k < kKnobCount; k++)
-    {
-        char m[8];
-        FormatMap(k, m, sizeof m);
-        std::strncat(maps, " ", sizeof maps - std::strlen(maps) - 1);
-        std::strncat(maps, m, sizeof maps - std::strlen(maps) - 1);
-    }
+    char maps[kMaxLine];
+    FormatMaps(maps, sizeof maps);
     Reply("ST %d %d %d %d %d %s %d%s", slots_[0].fx_id, SlotOn(0) ? 1 : 0, slots_[1].fx_id, SlotOn(1) ? 1 : 0,
           bypass_ ? 1 : 0, SwModeName(mode_), static_cast<int>(tempo_ms_ + 0.5f), maps);
 }
@@ -456,9 +465,17 @@ void Pedal::CmdKnobs()
         std::strncat(line, v, sizeof line - std::strlen(line) - 1);
     }
     char e[8];
-    std::snprintf(e, sizeof e, " %d", exp_);
+    std::snprintf(e, sizeof e, " %d", Expression());
     std::strncat(line, e, sizeof line - std::strlen(line) - 1);
     Reply("%s", line);
+}
+
+// EXP <plugged 0/1> <value 0..1000> <map>: the expression pedal (knob 5) on its own.
+void Pedal::CmdExpQuery()
+{
+    char m[8];
+    FormatMap(kExpKnob, m, sizeof m);
+    Reply("EXP %d %d %s", ExpressionPlugged() ? 1 : 0, Expression(), m);
 }
 
 // ---------------------------------------------------------------------------

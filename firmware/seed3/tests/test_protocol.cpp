@@ -2,6 +2,7 @@
 // behaviours vectors cannot express (throttling, click-free swaps, modes,
 // tap averaging, persistence round trip).
 #include "doctest.h"
+#include "controls_logic.h"
 #include "pedal.h"
 #include "line_buffer.h"
 #include "mini_json.h"
@@ -483,6 +484,141 @@ TEST_CASE("Reverb + Delay in the chain at once run within one block budget on th
     Stats s = rig.Audio(2000, [](size_t i) { return 0.3f * std::sin(i * 0.07f); });
     CHECK(s.finite);
     CHECK(s.peak < 1.5f);
+}
+
+TEST_CASE("expression pedal over the protocol: MAP 5, EV KNOB 5, EV EXP, EXP?, KNOBS?, STATE?")
+{
+    Rig rig;
+    // Nothing plugged: KNOBS? ends with 0, EXP? says unplugged, MAP?/STATE? have four tokens.
+    rig.Line("KNOBS?");
+    CHECK(rig.Take() == "KN 500 500 500 500 0\n");
+    rig.Line("EXP?");
+    CHECK(rig.Take() == "EXP 0 0 -\n");
+    rig.Line("MAP?");
+    CHECK(rig.Take() == "MAPS 0:0 0:1 0:2 0:3\n");
+    // Map knob 5 to A Mix: accepted, reported; the fifth token now appears.
+    rig.Line("MAP 5 0 2");
+    CHECK(rig.Take() == "OK MAP 5 0:2\nEV MAP 5 0:2\n");
+    rig.Line("MAP?");
+    CHECK(rig.Take() == "MAPS 0:0 0:1 0:2 0:3 0:2\n");
+    rig.Line("STATE?");
+    CHECK(rig.Take() == "ST 1 1 0 1 0 BYPASS_TAP 0 0:0 0:1 0:2 0:3 0:2\n");
+    const float mix_before = rig.pedal.Ctl(0)->GetParam(2);
+    // Plug in (jack logic feeds raw ratio + plugged): EV EXP 1, then values.
+    rig.pedal.UpdateExpression(0.3f, true);
+    rig.Audio(60);
+    std::string out = rig.Take();
+    CHECK(out.find("EV EXP 1\n") == 0);
+    CHECK(out.find("EV KNOB 5 300\n") != std::string::npos);
+    CHECK(rig.pedal.Ctl(0)->GetParam(2) == doctest::Approx(0.3f));
+    rig.Line("KNOBS?");
+    CHECK(rig.Take() == "KN 500 500 500 500 300\n");
+    rig.Line("EXP?");
+    CHECK(rig.Take() == "EXP 1 300 0:2\n");
+    // Sweep: throttled like the other knobs, latest value wins.
+    int events = 0;
+    for(int ms = 0; ms < 500; ms++)
+    {
+        rig.pedal.UpdateExpression(0.3f + 0.7f * ms / 500.f, true);
+        rig.Audio(1);
+        std::string o = rig.Take();
+        if(!o.empty())
+        {
+            CHECK(o.rfind("EV KNOB 5 ", 0) == 0);
+            events++;
+        }
+    }
+    CHECK(events <= 11);
+    CHECK(events >= 5);
+    // Unplug: EV EXP 0, the parameter stays where the pedal left it, KNOBS? shows 0.
+    rig.pedal.UpdateExpression(1.f, false);
+    rig.Audio(60);
+    out = rig.Take();
+    CHECK(out.find("EV EXP 0\n") != std::string::npos);
+    CHECK(rig.pedal.Ctl(0)->GetParam(2) > 0.9f);
+    rig.Line("KNOBS?");
+    CHECK(rig.Take() == "KN 500 500 500 500 0\n");
+    rig.Line("EXP?");
+    CHECK(rig.Take() == "EXP 0 0 0:2\n");
+    // FX resets the default map and, because knob 5 was assigned, reports EV MAP 5 -.
+    rig.Line("FX 1 3");
+    out = rig.Take();
+    CHECK(out == "OK FX 1 3\nEV FX 1 3\nEV MAP 1 0:0\nEV MAP 2 0:1\nEV MAP 3 0:2\nEV MAP 4 1:0\nEV MAP 5 -\n");
+    rig.Audio(30);
+    rig.Take();
+    rig.Line("FX 1 0"); // knob 5 unassigned already: no EV MAP 5 line
+    out = rig.Take();
+    CHECK(out.find("EV MAP 5") == std::string::npos);
+    // Unassign / bad knob numbers
+    rig.Line("MAP 5 -");
+    CHECK(rig.Take() == "OK MAP 5 -\nEV MAP 5 -\n");
+    rig.Line("MAP 6 0 0");
+    CHECK(rig.Take() == "ERR BADARG knob-must-be-1-to-5\n");
+    (void)mix_before;
+}
+
+TEST_CASE("expression map survives a power cycle and a 5-param effect exposes its fifth param to it")
+{
+    Rig rig;
+    rig.Line("FX 0 7"); // EQ: Low Mid High Level MidFreq
+    rig.Audio(30);
+    rig.Line("MAP 5 0 4");
+    rig.Take();
+    PedalSettings s = rig.pedal.Settings();
+    CHECK((s.map[kExpKnob].slot == 0 && s.map[kExpKnob].param == 4));
+    Rig again;
+    again.pedal.Init(again.pools.pools, kSampleRate, s);
+    CHECK(again.pedal.Knobs().MapOf(kExpKnob).param == 4);
+    again.pedal.SetExpression(1000);
+    CHECK(again.pedal.Ctl(0)->GetParam(4) == 1.f);
+    CHECK(again.pedal.Ctl(0)->ParamAt(4).ToDisplay(1.f) == doctest::Approx(3000.f));
+}
+
+TEST_CASE("jack plug detection (ControlsLogic): empty jack is not toe-down, pedals are, TS plug is a switch")
+{
+    Rig rig;
+    Ui  ui(rig.pedal);
+    ControlsLogic cl;
+    ControlsLogic::Inputs in{};
+    auto tick = [&](float tip, float ring, int ms) {
+        in.exp_tip  = tip;
+        in.exp_ring = ring;
+        for(int i = 0; i < ms; i++)
+        {
+            rig.now_ms++;
+            cl.Tick(in, rig.now_ms, rig.pedal, ui);
+        }
+    };
+    rig.Line("MAP 5 0 2");
+    rig.Take();
+    const float mix0 = rig.pedal.Ctl(0)->GetParam(2);
+    tick(1.f, 1.f, 200); // empty jack: both at the rail
+    CHECK_FALSE(rig.pedal.ExpressionPlugged());
+    CHECK(rig.pedal.Expression() == 0);
+    CHECK(rig.pedal.Ctl(0)->GetParam(2) == mix0); // not driven to toe-down
+    tick(0.909f * 0.5f, 0.909f, 300); // 10 k pedal at half travel
+    CHECK(rig.pedal.ExpressionPlugged());
+    CHECK(rig.pedal.Expression() >= 497);
+    CHECK(rig.pedal.Expression() <= 503);
+    tick(0.909f, 0.909f, 1500); // toe-down on a 10 k pedal: ring still loaded -> stays plugged
+    CHECK(rig.pedal.ExpressionPlugged());
+    CHECK(rig.pedal.Expression() == 1000);
+    tick(1.f, 1.f, 500); // pulled out: after 1 s it is gone
+    CHECK(rig.pedal.ExpressionPlugged());
+    tick(1.f, 1.f, 600);
+    CHECK_FALSE(rig.pedal.ExpressionPlugged());
+    CHECK(rig.pedal.Ctl(0)->GetParam(2) == 1.f); // last value stays
+    tick(0.99f * 0.2f, 0.99f, 300); // 100 k pedal: ring barely loaded, but the wiper is off the toe stop
+    CHECK(rig.pedal.ExpressionPlugged());
+    CHECK(rig.pedal.Expression() >= 197);
+    CHECK(rig.pedal.Expression() <= 203);
+    rig.Take();
+    tick(0.f, 0.f, 50); // TS plug, switch pressed: tap, not expression
+    CHECK_FALSE(rig.pedal.ExpressionPlugged());
+    tick(1.f, 0.f, 50);
+    tick(0.f, 0.f, 50);
+    tick(1.f, 0.f, 50);
+    CHECK(rig.Take().find("EV TAP ") != std::string::npos);
 }
 
 TEST_SUITE_END();

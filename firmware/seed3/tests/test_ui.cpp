@@ -152,6 +152,19 @@ TEST_CASE("renders every screen to PNG")
     rig.Line("MAP 4 0 3");
     rig.Save("home-ab-mode");
 
+    // Home with an expression pedal plugged in (v1.1): the cells tighten and a
+    // fifth row "E" shows what knob 5 drives; it disappears when unplugged.
+    CHECK_FALSE(rig.fb.Get(0, 55)); // nothing at the "E" position yet (cell 3's bar starts at x = 1)
+    rig.Line("MAP 5 0 2");           // Overdrive Level on the pedal
+    rig.pedal.SetExpression(700);
+    rig.Save("home-expression");
+    CHECK(rig.fb.Get(0, 55));         // the "E" glyph
+    CHECK(rig.fb.Get(62, 58));        // the bar, 70 % filled (x 61..81)
+    CHECK(rig.pedal.Ctl(0)->GetParam(2) == doctest::Approx(0.7f));
+    rig.pedal.SetExpressionUnplugged();
+    rig.Save("home-expression-unplugged");
+    CHECK_FALSE(rig.fb.Get(0, 55));
+
     // Effect list for slot A
     rig.Line("SWMODE BYPASS_TAP");
     rig.ui.OnPush(rig.now);
@@ -217,8 +230,8 @@ TEST_CASE("encoder navigation: select an effect, page cycle, idle timeout")
 
     // wrap-around scrolling
     rig.ui.OnPush(rig.now);
-    rig.ui.OnEncoder(-4, rig.now); // 3 - 4 = -1 -> wraps to last (5)
-    CHECK(rig.ui.Cursor() == 5);
+    rig.ui.OnEncoder(-4, rig.now); // 3 - 4 = -1 -> wraps to last built-in (9: Boost)
+    CHECK(rig.ui.Cursor() == EffectBank::kBuiltinCount - 1);
     rig.ui.OnEncoder(1, rig.now);
     CHECK(rig.ui.Cursor() == 0);
     // idle timeout returns Home without selecting

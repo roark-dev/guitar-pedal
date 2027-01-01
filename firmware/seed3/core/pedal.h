@@ -71,8 +71,13 @@ class Pedal
     void HandleLineTooLong();
     void Tick(uint32_t now_ms);                       // throttled events
     void UpdateKnobs(const float* raw);               // kKnobCount values 0..1, ~1 kHz
-    void SetKnobValue(int knob, int wire);            // clean value (host library / tests)
-    void SetExpression(int wire_value) { exp_ = wire_value; }
+    void SetKnobValue(int knob, int wire);            // clean value (host library / tests); knob 4 = expression
+    // Expression pedal = knob 5 (kExpKnob). From the jack (ControlsLogic) at
+    // ~1 kHz with plug detection; SetExpression() is the clean-value form for
+    // the host library and tests (implies plugged).
+    void UpdateExpression(float raw01, bool plugged);
+    void SetExpression(int wire_value) { SetKnobValue(kExpKnob, wire_value); }
+    void SetExpressionUnplugged();
     // Host library support: a slot switch is normally completed by the audio
     // thread; when no audio thread is running, the control thread can do it.
     bool HasPendingSwap() const
@@ -115,7 +120,9 @@ class Pedal
     const GraphInstance* Ctl(int s) const { return &slots_[s].inst[CtlSide(slots_[s])]; }
     KnobMapper&          Knobs() { return knobs_; }
     const KnobMapper&    Knobs() const { return knobs_; }
-    int                  Expression() const { return exp_; }
+    // 0..1000 while a pedal is plugged, 0 otherwise (what KNOBS? reports).
+    int                  Expression() const { return knobs_.ExpressionPlugged() ? knobs_.Value(kExpKnob) : 0; }
+    bool                 ExpressionPlugged() const { return knobs_.ExpressionPlugged(); }
     EffectBank&          Bank() { return bank_; }
 
     // ---- persistence ----------------------------------------------------
@@ -159,12 +166,17 @@ class Pedal
     void CmdState();
     void CmdKnobs();
     void CmdMapQuery();
+    void CmdExpQuery();
     void CmdUpload(int argc, char** argv);
     void CmdData(const char* b64);
     void CmdCommit(const char* crc_hex);
     void CmdDelete(int id);
     void CmdGraphQuery(int id);
     void FormatMap(int knob, char* out, size_t n) const;
+    // " m1 m2 m3 m4[ m5]": one token per pot, plus the expression knob only
+    // while it is assigned (keeps v1 replies byte-identical when it is not).
+    void FormatMaps(char* out, size_t n) const;
+    void OnExpressionChanged(bool value_changed, bool plug_changed);
 
     // Which side the control plane writes to: staging while a swap is pending.
     static int CtlSide(const Slot& s)
@@ -197,7 +209,6 @@ class Pedal
     float       tempo_ms_ = 0.f;
     bool        link_     = false;
     bool        tuner_    = false;
-    int         exp_      = 0;
     uint32_t    now_ms_   = 0;
     bool        knobs_primed_ = false;
     uint32_t    knob_dirty_ = 0;

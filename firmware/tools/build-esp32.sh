@@ -5,6 +5,9 @@
 #   bash tools/build-esp32.sh example  -> esp32c3/build-example/NimBLE_Server.ino.merged.bin
 #                                         (NimBLE-Arduino's own server example, same core,
 #                                         same library, same board flags: the bisect image)
+#   bash tools/build-esp32.sh maxpower -> esp32c3/build-maxpower/btpedal_bridge.ino.merged.bin
+#                                         (diagnostic variant: +20 dBm (TX_DBM=n to change),
+#                                         explicit ADV/SCAN_RSP payloads hex-dumped in the banner)
 #   bash tools/build-esp32.sh all
 # Runs tools/setup-esp32-core.sh first if the esp32 core is not installed.
 # The *.merged.bin files are full 4 MB flash images (bootloader + partition
@@ -47,6 +50,13 @@ build_bridge() {
     --output-dir "$ESP/build" "$ESP/btpedal_bridge" 2>&1 | filter
   ls -la "$ESP"/build/*.bin
 }
+build_maxpower() {
+  local dbm="${TX_DBM:-20}"
+  arduino-cli compile --clean --fqbn "$FQBN" --libraries "$LIBDIR" --warnings default \
+    --build-property "compiler.cpp.extra_flags=-DBTPEDAL_ESP_VERSION=\"0.1.0\" -DBTPEDAL_MAXPOWER=1 -DBTPEDAL_TX_DBM=$dbm" \
+    --output-dir "$ESP/build-maxpower" "$ESP/btpedal_bridge" 2>&1 | filter
+  ls -la "$ESP"/build-maxpower/*.bin
+}
 build_blink() {
   arduino-cli compile --fqbn esp32:esp32:esp32c3 --output-dir "$ESP/build-blink" "$ESP/blink_c3" 2>&1 | filter
   ls -la "$ESP"/build-blink/*.bin
@@ -63,6 +73,7 @@ build_example() {
 case "${1:-}" in
   blink)   build_blink ;;
   example) build_example ;;
-  all)     build_bridge; build_blink; build_example ;;
+  maxpower) build_maxpower ;;
+  all)     build_bridge; build_blink; build_example; build_maxpower ;;
   *)       build_bridge ;;
 esac

@@ -25,6 +25,17 @@
 #ifndef BTPEDAL_ESP_VERSION
 #define BTPEDAL_ESP_VERSION "0.1.0"
 #endif
+// Diagnostic variant (tools/build-esp32.sh maxpower → esp32c3/build-maxpower/):
+// radio at BTPEDAL_TX_DBM (default +20 dBm, the C3's maximum), advertisement and
+// scan-response payloads built explicitly and hex-dumped in the banner, adv
+// interval pinned to 20–40 ms, "adv active" in every status line. The normal
+// image has none of this compiled in.
+#ifndef BTPEDAL_MAXPOWER
+#define BTPEDAL_MAXPOWER 0
+#endif
+#ifndef BTPEDAL_TX_DBM
+#define BTPEDAL_TX_DBM 20
+#endif
 
 #define STR_(x) #x
 #define STR(x) STR_(x)
@@ -128,12 +139,40 @@ void MakeDeviceName()
 void PrintStatus(uint32_t now)
 {
     const btp::BridgeCore::Stats& st = g_core.GetStats();
-    Console.printf("[%lu s] %s | rssi %d | mtu %u | lines phone->pedal %lu, pedal->phone %lu, notifications %lu | heap %lu free\n",
+    Console.printf("[%lu s] %s | rssi %d | mtu %u | lines phone->pedal %lu, pedal->phone %lu, notifications %lu | heap %lu free",
                    (unsigned long)(now / 1000),
                    g_connected ? "connected" : (g_advertising ? "advertising" : "IDLE (not advertising!)"),
                    g_connected ? g_core.Rssi() : 0, (unsigned)g_core.Mtu(),
                    (unsigned long)st.lines_from_phone, (unsigned long)st.lines_from_pedal,
                    (unsigned long)st.notifications, (unsigned long)ESP.getFreeHeap());
+    // ble_gap_adv_active(): what the host believes the controller is doing right now.
+    Console.printf(" | adv active %d | tx adv %d dBm\n", NimBLEDevice::getAdvertising()->isAdvertising() ? 1 : 0,
+                   NimBLEDevice::getPower(NimBLETxPowerType::Advertise));
+}
+
+void DumpPayload(const char* label, const std::vector<uint8_t>& p)
+{
+    Console.printf("%s (%u bytes):", label, (unsigned)p.size());
+    for(uint8_t b : p)
+        Console.printf(" %02X", b);
+    Console.print("  =");
+    // Decode the AD structures: len, type, data
+    for(size_t i = 0; i + 1 < p.size();)
+    {
+        const uint8_t len = p[i], type = p[i + 1];
+        if(len == 0 || i + 1 + len > p.size())
+            break;
+        switch(type)
+        {
+            case 0x01: Console.printf(" [flags 0x%02X]", p[i + 2]); break;
+            case 0x07: Console.printf(" [128-bit UUID x%u]", (unsigned)((len - 1) / 16)); break;
+            case 0x09: Console.printf(" [name \"%.*s\"]", (int)(len - 1), reinterpret_cast<const char*>(&p[i + 2])); break;
+            case 0x08: Console.printf(" [short name \"%.*s\"]", (int)(len - 1), reinterpret_cast<const char*>(&p[i + 2])); break;
+            default: Console.printf(" [type 0x%02X len %u]", type, (unsigned)(len - 1)); break;
+        }
+        i += 1 + len;
+    }
+    Console.print("\n");
 }
 } // namespace
 
@@ -163,7 +202,16 @@ void setup()
         Console.println("NimBLEDevice::init FAILED");
     }
     NimBLEDevice::setMTU(kMtuRequest);
-    NimBLEDevice::setPower(3); // dBm; the pedal sits next to the phone, no need for +9
+#if BTPEDAL_MAXPOWER
+    // ESP_PWR_LVL_N24..P20 on the C3 in 3 dB steps; setPower() rounds 20 -> P20 (esp_bt.h).
+    if(!NimBLEDevice::setPower(BTPEDAL_TX_DBM))
+        Console.printf("setPower(%d) FAILED\n", (int)BTPEDAL_TX_DBM);
+#endif
+    // Otherwise the radio stays at the core's default, +9 dBm
+    // (CONFIG_BT_CTRL_DFT_TX_POWER_LEVEL_P9) — the setting NimBLE's own server
+    // example runs with and the one Ben's phone saw immediately. The first
+    // bridge image set +3 dBm here and was never seen; on a Super Mini's
+    // antenna 6 dB is not a luxury.
 
     g_server = NimBLEDevice::createServer();
     g_server->setCallbacks(&g_server_cb);
@@ -172,21 +220,53 @@ void setup()
     NimBLECharacteristic* tx  = svc->createCharacteristic(kNusTx, NIMBLE_PROPERTY::NOTIFY);
     rx->setCallbacks(&g_rx_cb);
     g_io.tx = tx;
-    g_server->start(); // registers the GATT table (NimBLE >= 2.5: services start with the server)
+    // No explicit g_server->start(): NimBLEAdvertising::start() starts the GATT
+    // server first (NimBLEAdvertising.cpp:201), exactly as in the library example.
 
     MakeDeviceName();
     NimBLEDevice::setDeviceName(g_name);
     NimBLEAdvertising* adv = NimBLEDevice::getAdvertising();
-    // Scan response first, so the name lands there and the 128-bit NUS UUID
-    // fits in the 31-byte advertisement itself (flags 3 + UUID 18); iOS
-    // filters by service UUID in the advertisement, by name in either.
+#if BTPEDAL_MAXPOWER
+    // Explicit payloads. Flags + 128-bit UUID cannot share the 31-byte ADV
+    // packet with a 12-char name (3 + 18 + 14 = 35), so: ADV = flags (LE General
+    // Discoverable | BR/EDR not supported) + complete 128-bit UUID list,
+    // SCAN_RSP = complete local name. Same layout NimBLE builds implicitly.
+    NimBLEAdvertisementData adv_data, rsp_data;
+    bool ok = adv_data.setFlags(BLE_HS_ADV_F_DISC_GEN | BLE_HS_ADV_F_BREDR_UNSUP);
+    ok &= adv_data.addServiceUUID(svc->getUUID());
+    ok &= rsp_data.setName(g_name, true);
     adv->enableScanResponse(true);
+    ok &= adv->setAdvertisementData(adv_data); // ble_gap_adv_set_data now, checked
+    ok &= adv->setScanResponseData(rsp_data);  // ble_gap_adv_rsp_set_data now, checked
+    adv->setMinInterval(32);                   // 20 ms (0.625 ms units)
+    adv->setMaxInterval(64);                   // 40 ms
+    if(!ok)
+        Console.println("advertisement payload build FAILED");
+    g_advertising = adv->start();
+#else
+    // Same call order as NimBLE-Arduino's NimBLE_Server example (proven on
+    // Ben's board) and the same packet layout as Nordic's own ble_app_uart:
+    // setName() before enableScanResponse() puts the complete local name in
+    // the ADV packet (flags 3 + name 14 = 17 bytes), addServiceUUID() then
+    // finds no room for the 18-byte 128-bit NUS UUID in ADV and places it in
+    // the scan response (NimBLEAdvertising.cpp:410-418). Every scanner shows
+    // the name from the first packet; iOS merges the UUID from the scan
+    // response for service filtering. (The previous image had name-only-in-
+    // SCAN_RSP + UUID-in-ADV, +3 dBm, and was not seen by any scanner.)
     adv->setName(g_name);
     adv->addServiceUUID(svc->getUUID());
+    adv->enableScanResponse(true);
     g_advertising = adv->start();
+#endif
 
     Console.printf("name %s | address %s | %s\n", g_name, NimBLEDevice::getAddress().toString().c_str(),
                    g_advertising ? "advertising" : "advertising FAILED (see NimBLE log)");
+    Console.printf("tx power: adv %d dBm, scan %d dBm, conn %d dBm | legacy ADV_IND, public address%s\n",
+                   NimBLEDevice::getPower(NimBLETxPowerType::Advertise), NimBLEDevice::getPower(NimBLETxPowerType::Scan),
+                   NimBLEDevice::getPower(NimBLETxPowerType::Connection),
+                   BTPEDAL_MAXPOWER ? ", interval 20-40 ms (maxpower variant)" : ", default interval 30-60 ms");
+    DumpPayload("ADV     ", adv->getAdvertisementData().getPayload());
+    DumpPayload("SCAN_RSP", adv->getScanData().getPayload());
     g_last_status = millis();
 }
 

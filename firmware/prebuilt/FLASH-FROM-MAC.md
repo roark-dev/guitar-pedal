@@ -79,7 +79,10 @@ file (they are complete 4 MB images: bootloader + partition table + app):
    ```
    btpedal bridge 0.1.0 | arduino-esp32 3.3.13 | NimBLE-Arduino 2.6.1 | ESP-IDF v5.5.6-… | ESP32-C3 rev 4, 4096 KB flash
    name BTPedal-431A | address 38:44:be:46:43:1a | advertising
-   [5 s] advertising | rssi 0 | mtu 23 | lines phone->pedal 0, pedal->phone 0, notifications 0 | heap … free
+   tx power: adv 9 dBm, scan 9 dBm, conn 9 dBm | legacy ADV_IND, public address, default interval 30-60 ms
+   ADV      (17 bytes): 02 01 06 0D 09 42 54 50 65 64 61 6C 2D 34 33 31 41  = [flags 0x06] [name "BTPedal-431A"]
+   SCAN_RSP (18 bytes): 11 07 9E CA DC 24 0E E5 A9 E0 93 F3 A3 B5 01 00 40 6E  = [128-bit UUID x1]
+   [5 s] advertising | rssi 0 | mtu 23 | lines phone->pedal 0, pedal->phone 0, notifications 0 | heap … free | adv active 1 | tx adv 9 dBm
    ```
    (`431A` = last four hex digits of the Bluetooth address, which is the chip's MAC + 2.)
    Now follow `firmware/esp32c3/TEST-WITH-NRF-CONNECT.md` on the iPhone: the pedal

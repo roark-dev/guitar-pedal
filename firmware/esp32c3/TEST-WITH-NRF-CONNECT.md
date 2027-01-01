@@ -40,7 +40,10 @@ What a healthy bridge prints:
 ```
 btpedal bridge 0.1.0 | arduino-esp32 3.3.13 | NimBLE-Arduino 2.6.1 | ESP-IDF v5.5.6-436-ga45de8ccca1 | ESP32-C3 rev 4, 4096 KB flash
 name BTPedal-431A | address 38:44:be:46:43:1a | advertising
-[5 s] advertising | rssi 0 | mtu 23 | lines phone->pedal 0, pedal->phone 0, notifications 0 | heap 2xxxxx free
+tx power: adv 9 dBm, scan 9 dBm, conn 9 dBm | legacy ADV_IND, public address, default interval 30-60 ms
+ADV      (17 bytes): 02 01 06 0D 09 42 54 50 65 64 61 6C 2D 34 33 31 41  = [flags 0x06] [name "BTPedal-431A"]
+SCAN_RSP (18 bytes): 11 07 9E CA DC 24 0E E5 A9 E0 93 F3 A3 B5 01 00 40 6E  = [128-bit UUID x1]
+[5 s] advertising | rssi 0 | mtu 23 | lines phone->pedal 0, pedal->phone 0, notifications 0 | heap 17xxxx free | adv active 1 | tx adv 9 dBm
 [10 s] advertising | ...
 connected: 5c:xx:xx:xx:xx:xx        <- nRF Connect tapped Connect
 mtu 128                              <- or whatever the phone negotiated
@@ -52,9 +55,19 @@ The advertised name is **`BTPedal-` + the last four hex digits of the Bluetooth 
 (the address the banner prints, which is the Wi-Fi MAC + 2: MAC `…:43:18` → BLE
 `…:43:1a` → `BTPedal-431A`). The banner tells you the exact string to look for.
 
-`IDLE (not advertising!)` in a status line, or `advertising FAILED` in the banner, means
-NimBLE refused to start advertising — copy the lines and report; the phone cannot see the
-board in that state.
+`IDLE (not advertising!)` in a status line, `adv active 0`, or `advertising FAILED` in the
+banner, means NimBLE refused to start (or the controller stopped) advertising — copy the lines
+and report; the phone cannot see the board in that state. The two payload lines are the exact
+bytes on air: flags 0x06 (LE General Discoverable + BR/EDR not supported) and the complete
+name in the advertisement, the Nordic UART Service UUID in the scan response — the same layout
+as Nordic's reference `ble_app_uart`, and the same call order as NimBLE's own server example.
+
+History: the image of 2026-12-31 20:05 (merged SHA `8db9701c…`) booted and said `advertising`
+but no scanner saw it, while NimBLE's example on the same board appeared at once. Differences
+removed since: it ran the radio at +3 dBm (`setPower(3)`; the example and the current image use
+the core default +9 dBm, `CONFIG_BT_CTRL_DFT_TX_POWER_LEVEL_P9`) and it put the name only in the
+scan response with the 128-bit UUID in the advertisement. `tools/build-esp32.sh maxpower`
+builds a +20 dBm variant with the same dump if range is ever in question.
 
 ### 1b. Crash-loop signature (fixed 2026-12-31; here so nobody chases it again)
 

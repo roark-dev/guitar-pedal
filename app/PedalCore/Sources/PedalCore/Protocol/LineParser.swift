@@ -111,13 +111,15 @@ public enum LineParser {
             return .reply(.currentEffects(a: a, b: b))
 
         case "MAPS":
-            guard (3...4).contains(args.count) else { return bad("MAPS needs 3 or 4 entries") }
+            // One token per pot (3 or 4) plus, since v1.1, the expression pedal's token
+            // while it is assigned.
+            guard (3...5).contains(args.count) else { return bad("MAPS needs 3 to 5 entries") }
             guard let map = parseMap(args) else { return bad("MAPS entries must be slot:param or -") }
             return .reply(.maps(map))
 
         case "ST":
-            guard args.count == 10 || args.count == 11 else {
-                return bad("ST needs <fxA> <onA> <fxB> <onB> <byp> <swmode> <tempo_ms> <m1> <m2> <m3> [<m4>]")
+            guard (10...12).contains(args.count) else {
+                return bad("ST needs <fxA> <onA> <fxB> <onB> <byp> <swmode> <tempo_ms> <m1> <m2> <m3> [<m4>] [<m5>]")
             }
             guard let fxA = Int(args[0]), fxA >= 0, let fxB = Int(args[2]), fxB >= 0 else {
                 return bad("ST effect ids must be non-negative integers")
@@ -149,6 +151,14 @@ public enum LineParser {
             guard args.count == 2 else { return bad("ESP needs <semver> <rssi>") }
             guard let rssi = Int(args[1]) else { return bad("ESP rssi must be an integer") }
             return .reply(.esp(version: String(args[0]), rssi: rssi))
+
+        case "EXP":
+            // v1.1: `EXP <plugged 0/1> <value 0..1000> <slot:param|->`
+            guard args.count == 3 else { return bad("EXP needs <plugged> <value> <map>") }
+            guard let plugged = parseFlag(args[0]) else { return bad("EXP plugged must be 0 or 1") }
+            guard let value = Int(args[1]), value >= 0 else { return bad("EXP value must be a non-negative integer") }
+            guard let mapping = KnobMapping.parse(args[2]) else { return bad("EXP map must be slot:param or -") }
+            return .reply(.expression(plugged: plugged, value: value, mapping: mapping))
 
         case "PRIM":
             guard args.count == 4, PedalProtocol.isValidName(args[0]),
@@ -244,7 +254,7 @@ public enum LineParser {
 
         case "MAP":
             guard rest.count == 2, let knob = Int(rest[0]) else { return bad("EV MAP needs <knob> <slot>:<paramidx>") }
-            guard PedalProtocol.knobRange.contains(knob) else { return bad("EV MAP knob must be 1-4") }
+            guard PedalProtocol.knobRange.contains(knob) else { return bad("EV MAP knob must be 1-5") }
             guard let mapping = KnobMapping.parse(rest[1]) else { return bad("EV MAP mapping must be slot:param or -") }
             return .event(.mapChanged(knob: knob, mapping: mapping))
 
@@ -256,13 +266,18 @@ public enum LineParser {
             guard rest.count == 2, let knob = Int(rest[0]), let value = Int(rest[1]) else {
                 return bad("EV KNOB needs <knob> <value>")
             }
-            guard PedalProtocol.knobRange.contains(knob) else { return bad("EV KNOB knob must be 1-4") }
+            guard PedalProtocol.knobRange.contains(knob) else { return bad("EV KNOB knob must be 1-5") }
             guard value >= 0 else { return bad("EV KNOB value must be non-negative") }
             return .event(.knob(knob: knob, value: value))
 
         case "LINK":
             guard rest.count == 1, let up = parseFlag(rest[0]) else { return bad("EV LINK needs 0 or 1") }
             return .event(.link(up))
+
+        case "EXP":
+            // v1.1: an expression pedal was plugged in (1) or pulled out (0).
+            guard rest.count == 1, let plugged = parseFlag(rest[0]) else { return bad("EV EXP needs 0 or 1") }
+            return .event(.expressionPlugged(plugged))
 
         default:
             return .event(.unknown(kind: String(kind), args: rest.map { String($0) }))

@@ -3,17 +3,90 @@
 _Owner: iOS engineer agent. Updated at the end of every chunk; the coordinator builds and
 tests on Ben's Mac and returns exact failures._
 
-## ⚠️ `project.yml` changed — Ben runs `cd app && make xcode` once more
+## `make xcode`: NOT needed for the v1.1 round
 
-One batched change for ask C: the macOS sandbox entitlement
-**`com.apple.security.network.client`** (outgoing TCP to the virtual pedal) and
-`NSLocalNetworkUsageDescription` in **both** Info.plists (only used when the host is not
-localhost — a Mac on the LAN later; iOS 14+/macOS 15+ local-network privacy). Nothing else.
-The iOS-on-Mac ("Designed for iPad") build needs no entitlement: iOS apps on Apple silicon
-get outgoing network access by default (iOS has no network-client entitlement to set).
-Then `make test`, BTPedal-macOS ⌘R.
+`project.yml`, both Info.plists and the entitlements are untouched this round and no new
+source file was added (synced folders pick up edits anyway). If the ask-C `make xcode`
+(network-client entitlement) has not been run yet, it is still owed once — that is the
+only reason to run it.
 
-## Latest round (2026-12-30): ask C — `TCPTransport` for the virtual pedal + silent launch — DONE, awaiting Mac build
+## Latest round (2026-12-31): firmware v1.1 — expression pedal, built-ins 6–9, new primitives — DONE, awaiting Mac build
+
+Everything below is written and lint-clean (`tools/swiftlint_lite.py`, 59 files) but
+**uncompiled Swift** — no toolchain here. The protocol rules were verified instead with
+the Python mirror (`tools/refcodec.py`: **1093/1093** checks against the official v1.1
+`protocol/vectors.json`, 116 requests / 12 events, incl. the five changed v1 entries) and
+the hostdsp v1.1 behaviour with a clang harness before the Swift/DSP tests were written.
+
+**1 · Protocol / model** (`ProtocolConstants`, `LineParser`, `Message`, `Command`,
+`ReplyCollector`, `PedalModel`)
+- `knobRange = 1...5`, `expressionKnob = 5`, curves + `db`. `MAPS` 3…5 tokens, `ST`
+  10…12 tokens, new `EXP <plugged> <value> <slot:param|->` reply (`Command.expression`
+  = `EXP?`), `EV EXP 0/1` → `Event.expressionPlugged`, `EV KNOB 5` / `EV MAP 5`.
+  Error text `knob-must-be-1-to-5` (mock + friendly text). `ParamInfo.displayValue`:
+  `db` is linear in dB ("10dB"), unknown curves → lin.
+- Model: `expressionMap`, `expressionPlugged`, `expression` (0 while unplugged),
+  `expressionKnob` readout (`KnobReadout.isExpression/.title`), `knobsWithExpression`.
+  `applyMaps`: tokens == pots+1 → last is the expression map; == pots → none.
+  `applyKnobs` learns the **pot count** from `KNOBS?` (values − 1) — the one place a
+  3-pot build is detected (shrinking 4→3 moves the 4th map into the expression slot).
+  `EV KNOB 5` also marks the pedal plugged (firmware only sends it while plugged).
+- `PedalSession`: handshake runs `EXP?` after `KNOBS?` (failure ignored — v1.0 firmware
+  answers `ERR`), post-FX refresh re-reads `EXP?` when plugged/mapped, `refresh()` too.
+  Saved maps are now pots + knob 5 (old 4-token presets still load); re-send after FX
+  includes `MAP 5 …` / `MAP 5 -` like the others.
+
+**2 · Knob-map UI** — `MappingView`: a fifth section **Expression pedal** appears only
+while plugged (or while knob 5 is still assigned after an unplug, so it can be cleared);
+same picker (slot + param, incl. 5th params EQ MidFreq / Comp Attack), same `MAP 5 …` /
+`MAP 5 -`; map summary shows "Exp". Home: an **EXP** tile while plugged (`Components`
+capsule, VoiceOver "Expression pedal"). Console tags unchanged.
+
+**3 · Effects list / Audition** — built-ins 6–9 come from `FXLIST` + `PRM` (nothing
+hard-codes 6; `V1Effects.all` has 10 entries for the mock, verbatim from the vectors).
+`DSPEngine.builtinIDs` probes `btp_dsp_builtin_name` (0…9 now), `expressionKnobIndex = 4`,
+`setExpressionPlugged`. `AuditionEngine`: `expressionPlugged/Value/Param`,
+`availableParams` (all params of the loaded effect, incl. the 5th), `setExpression` (plugs
+in), `setExpressionParam` (`set_map` knob 4 → slot 0 param), re-applied after each load.
+`AuditionCard`: toggle *Expression pedal* → *Drives* picker → heel→toe slider — the wah
+sweep on the Mac. `AppModel.auditionTarget` accepts any id hostdsp names.
+
+**4 · Composer** — `PrimitiveCatalogue.compiledIn` = v1.1 (gain max 10, filter allpass,
+phaser/peq/shelf/comp/gate); bundled `primitives.json` re-copied; `EffectGraph.Curve.db`,
+unknown curve kept raw and reported as `BAD_PARAM <name> curve` by `GraphValidator`
+(decoder no longer throws on it); FoundationModels schema + prompt rules + recipes
+(tremolo **depth = D/2, offset = −D/2, two targets from one Depth knob**, wah → expression
+pedal, phaser, 3-band EQ, compressor, boost, gate); `FakeBackend` answers for those words.
+`GraphExamples`: tremolo fixed per firmware doc v1.1; new phaser, eq3, compressor, boost
+(db curve), wah (Sweep first, notes say "map to knob 5"); 9 examples.
+
+**5 · TCP / virtual pedal** — `FakePedalServer.act(_:)` mutates the fake's `MockPedal`
+and pushes its events through the bridge; `testExpressionPedalOverTCP` covers
+`EV EXP 1` → `MAP 5 0 2` → sweep `EV KNOB 5 900` → `MAP 5 -` → `EV EXP 0`.
+
+**Demo** — `DemoScript` gained one step (plug → map knob 5 → A Mix → sweep → unmap →
+unplug); `DEMO.md` table updated (10 effects, step 8). `tools/refcodec.py` mirrored to
+v1.1. `make sync-dsp` re-run (only `dry.wav` had drifted; `make check-dsp` = 26 in sync).
+
+**Tests** (by `func test` count): PedalCore **110** (Codec 49, Session 26, Vector 8,
+Composer 13, TCP 14) · PedalDSP **29** (Smoke 10, Audition 19). New this round:
+`testModelExpressionPedalV11`, `testDbCurveDisplaysInDecibels`,
+`testTremoloExampleModulatesBelowUnity`, `testDbCurveAndUnknownCurveInGraphs`,
+`testExpressionPedalMapAndPreset`, `testBuiltins6To9AndFifthParams`,
+`testExpressionPedalOverTCP`, `testV11BuiltinsLoadAndProcess`,
+`testExpressionKnobDrivesOnlyWhilePlugged`, `testLocalExpressionPedalSweepsAParameter`;
+the vector replay extended with `@plug` / `@exp` steps and `EXP?`.
+
+**Assumptions recorded**
+- hostdsp's `set_knob(4, …)` applies even before `set_expression_plugged(1)` (verified
+  in C; the header says a knob-4 write counts as plugged) — the DSP test asserts that,
+  and `AuditionEngine.setExpression` plugs in explicitly anyway.
+- Unplugging does **not** clear knob 5's map on the pedal (no rule says so); the app keeps
+  showing the Expression row while a map remains, so Ben can unassign it.
+- `EXP?` on a v1.0 pedal returns `ERR`; the handshake ignores that and the app behaves as
+  before (no row, no tile).
+
+## Previous round (2026-12-30): ask C — `TCPTransport` for the virtual pedal + silent launch — DONE, awaiting Mac build
 
 **Transport** — `PedalCore/Sources/PedalCore/Transport/TCPTransport.swift`
 - `TCPTransport` (`@MainActor`, `Transport`): `Endpoint(host, port)` default
@@ -285,7 +358,7 @@ uncompiled; everything else in this round is UI wiring over existing APIs.
 
 ## Where we are
 
-All seven chunks plus asks A and B are **written**. Everything up to and including ask A
+All seven chunks plus asks A, B, C and the firmware v1.1 round are **written**. Everything up to and including ask A
 builds clean and runs on Ben's Mac (BTPedal-iOS as "My Mac, Designed for iPad") against
 the simulator. Ask B (PedalDSP + audition) is uncompiled Swift over a C/C++ core that was
 compiled and sanitizer-tested here. Next step: `make xcode`, `make test`, run.
@@ -302,6 +375,7 @@ compiled and sanitizer-tested here. Next step: `make xcode`, `make test`, run.
 | 6 AI composer | written; A-round changes await Mac build | `ComposerBackend` protocol; **FoundationModels on-device backend preferred whenever available, regardless of transport**; Auto / On-device / Canned preference; availability reason never hidden (Settings + Compose header); dynamic schema from the catalogue, few-shot, validate + retry up to 2 more attempts with friendly notes; `FakeBackend` ("Canned answers (offline)") for fallback/tests; no cloud backend, no API key anywhere. Try on pedal (115) / Save / Keep on pedal; edits pass the current graph and show a parameter diff. 12 composer tests. |
 | B Audition (PedalDSP + AuditionEngine + cards) | built clean on the Mac, works, incl. Dry/Effect, Play once, A/B, loop gap | Firmware DSP engine in the app. C side verified here under ASan/UBSan/TSan. |
 | C Virtual pedal link (`TCPTransport`) | written; awaiting Mac build | Network.framework transport + link picker + console tags; tested against an in-process fake virtual pedal. |
+| v1.1 Expression pedal, built-ins 6–9, new primitives | written; awaiting Mac build | Knob 5 end-to-end (protocol → model → Mapping row / Home tile → saved maps → audition slider); 10 built-ins from FXLIST; catalogue/validator/composer recipes on v1.1 primitives; tremolo example fixed. |
 | 4 Polish | written | Reconnect back-off policy (Settings), toasts for every session error with plain-language texts for all firmware `ERR` reasons, VoiceOver labels/values on every control and tile, original app icon (`tools/make_icon.py` → `PedalApp/Resources/Assets.xcassets`). |
 
 ## What was executed WHERE
@@ -346,6 +420,12 @@ test action (if XcodeGen rejects the scheme `package:` form, delete the two `tes
 in `project.yml`; `make test` is unaffected).
 
 ## Decisions / assumptions (running log, newest first)
+
+- **2026-12-31 (v1.1)** Pot count is learned from `KNOBS?` (values − 1), not from `MAPS`
+  (whose 5th token is the expression map only while assigned). Expression row/tile shown
+  only while plugged or still mapped. Presets store pots + knob 5; an unmapped knob 5 is
+  re-sent as `MAP 5 -` after FX only when the preset says so. Unknown `curve` words are
+  kept and rejected by the validator (`BAD_PARAM <name> curve`) rather than failing decode.
 
 - **Knob-map presets are keyed by the pair `fxA-fxB`** (e.g. `1-3`), stored in
   `settings.json` as four `slot:param`/`-` tokens. After every `FX` the session fetches

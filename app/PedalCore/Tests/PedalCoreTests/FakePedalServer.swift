@@ -92,6 +92,24 @@ final class FakePedalServer: @unchecked Sendable {
         for l in targets { l.deliver(.data(Data((line + "\n").utf8))) }
     }
 
+    /// Something happens on the pedal itself (footswitch, knob, expression jack…): mutate
+    /// the simulated Seed3 and send the events it produces, through the bridge.
+    func act(_ action: (inout MockPedal) -> [String]) {
+        lock.lock()
+        let lines = action(&pedal)
+        var out: [String] = []
+        if _options.bridge {
+            for l in lines { out += bridgeState.fromUART(l) }
+        } else {
+            out = lines
+        }
+        let targets = links
+        lock.unlock()
+        guard !out.isEmpty else { return }
+        let data = Data(out.map { $0 + "\n" }.joined().utf8)
+        for l in targets { l.deliver(.data(data)) }
+    }
+
     // MARK: Link side
 
     enum Admission { case accepted, refused, busy }

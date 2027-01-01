@@ -288,15 +288,39 @@ public final class PedalSession {
     /// The saved map for the effects currently loaded, if any.
     public var currentPreset: [KnobMapping?]? { knobMapPresets[currentPresetKey] }
 
+    /// The pedal's current map in preset layout: the pots, then the expression pedal
+    /// (v1.1) as a fifth entry.
+    private var currentMapAsPreset: [KnobMapping?] {
+        model.knobMap + [model.expressionMap]
+    }
+
+    /// Preset entry for a knob number (pots 1…n, then the expression pedal), or nil when
+    /// the preset predates the expression pedal and says nothing about it.
+    private func presetEntry(_ preset: [KnobMapping?], forKnob knob: Int) -> KnobMapping?? {
+        if knob == PedalProtocol.expressionKnob {
+            return preset.count > model.knobCount ? .some(preset[model.knobCount]) : nil
+        }
+        return knob - 1 < preset.count ? .some(preset[knob - 1]) : nil
+    }
+
     /// True when the pedal's map differs from the saved preset (or no preset exists).
     public var currentMapIsSaved: Bool {
         guard let preset = currentPreset else { return false }
-        return preset.map { KnobMapping.token(for: $0) } == model.knobMap.map { KnobMapping.token(for: $0) }
+        let knobs = Array(1...model.knobCount) + [PedalProtocol.expressionKnob]
+        for knob in knobs {
+            guard let wanted = presetEntry(preset, forKnob: knob) else {
+                // Old four-token preset: the expression pedal is not part of it.
+                if knob == PedalProtocol.expressionKnob { continue }
+                return false
+            }
+            if KnobMapping.token(for: wanted) != KnobMapping.token(for: model.mapping(forKnob: knob)) { return false }
+        }
+        return true
     }
 
-    /// Remember the pedal's current map for this pair of effects.
+    /// Remember the pedal's current map (pots + expression pedal) for this pair of effects.
     public func saveCurrentMapAsPreset() {
-        knobMapPresets[currentPresetKey] = model.knobMap
+        knobMapPresets[currentPresetKey] = currentMapAsPreset
     }
 
     public func forgetCurrentPreset() {
@@ -304,11 +328,13 @@ public final class PedalSession {
     }
 
     /// Send the saved map for the current pair, knob by knob, where it differs from
-    /// what the pedal reports. Called after every effect change and from the UI.
+    /// what the pedal reports — the expression pedal included, since `FX` clears it too.
+    /// Called after every effect change and from the UI.
     public func applyCurrentPreset() async {
         guard let preset = currentPreset else { return }
-        for (i, wanted) in preset.enumerated() where i < model.knobCount {
-            let knob = i + 1
+        let knobs = Array(1...model.knobCount) + [PedalProtocol.expressionKnob]
+        for knob in knobs {
+            guard let wanted = presetEntry(preset, forKnob: knob) else { continue }
             if KnobMapping.token(for: wanted) == KnobMapping.token(for: model.mapping(forKnob: knob)) { continue }
             if Task.isCancelled { return }
             if let m = wanted {
@@ -323,7 +349,7 @@ public final class PedalSession {
 
     /// Re-read the live state (pull-to-refresh on Home).
     public func refresh() async {
-        for command in [Command.currentEffects, .state, .knobs] {
+        for command in [Command.currentEffects, .state, .knobs, .expression] {
             _ = await run(command)
         }
         await loadMissingParams()
@@ -543,6 +569,9 @@ public final class PedalSession {
             let ok = await run(command)
             if !ok { failed.append(name) }
         }
+        // v1.1: the expression pedal. A v1 firmware answers ERR BADCMD — not a failure.
+        handshake = .running(step: "EXP?")
+        _ = await run(.expression)
         handshake = .running(step: "PARAMS")
         let paramsOK = await loadMissingParams()
         if !paramsOK { failed.append("PARAMS") }
@@ -602,6 +631,10 @@ public final class PedalSession {
         if Task.isCancelled { return }
         _ = await run(.mapQuery)
         if Task.isCancelled { return }
+        if model.expressionPlugged || model.expressionMap != nil {
+            _ = await run(.expression)   // v1.1: FX cleared knob 5's map; re-read it
+            if Task.isCancelled { return }
+        }
         await applyCurrentPreset()
         if Task.isCancelled { return }
         _ = await run(.knobs)

@@ -86,8 +86,9 @@ public struct EffectGraph: Codable, Hashable, Sendable, Identifiable {
     }
 
     /// `enum` is the firmware extension: the exposed param selects one of `values`.
+    /// `db` (v1.1): displayed linearly in dB; node targets receive 10^(dB/20).
     public enum Curve: String, Codable, Hashable, Sendable, CaseIterable {
-        case lin, log, exp
+        case lin, log, exp, db
         case `enum`
     }
 
@@ -116,6 +117,9 @@ public struct EffectGraph: Codable, Hashable, Sendable, Identifiable {
         public var targets: [Target]
         /// Labels for `curve == .enum` (value = index).
         public var values: [String]?
+        /// A curve word this app does not know (kept so the file round-trips and the
+        /// validator can report it as the firmware would: `BAD_PARAM <name> curve`).
+        public var unknownCurve: String?
 
         public var id: String { name }
 
@@ -142,10 +146,38 @@ public struct EffectGraph: Codable, Hashable, Sendable, Identifiable {
             unit = try c.decodeIfPresent(String.self, forKey: .unit) ?? "none"
             min = try c.decode(Double.self, forKey: .min)
             max = try c.decode(Double.self, forKey: .max)
-            curve = try c.decodeIfPresent(Curve.self, forKey: .curve) ?? .lin
             defaultValue = try c.decodeIfPresent(Double.self, forKey: .defaultValue) ?? min
             targets = try c.decodeIfPresent([Target].self, forKey: .targets) ?? []
             values = try c.decodeIfPresent([String].self, forKey: .values)
+            // A `values` list makes an enum (EFFECT_GRAPH.md); an unknown curve word is
+            // kept aside for the validator instead of failing the whole file.
+            if let raw = try c.decodeIfPresent(String.self, forKey: .curve) {
+                if let known = Curve(rawValue: raw) {
+                    curve = known
+                } else {
+                    curve = .lin
+                    unknownCurve = raw
+                }
+            } else {
+                curve = (values?.isEmpty == false) ? .enum : .lin
+            }
+        }
+
+        public func encode(to encoder: Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(name, forKey: .name)
+            try c.encode(unit, forKey: .unit)
+            try c.encode(min, forKey: .min)
+            try c.encode(max, forKey: .max)
+            // `enum` is implied by `values` on the wire; unknown words round-trip as found.
+            if let raw = unknownCurve {
+                try c.encode(raw, forKey: .curve)
+            } else if curve != .enum {
+                try c.encode(curve, forKey: .curve)
+            }
+            try c.encode(defaultValue, forKey: .defaultValue)
+            try c.encode(targets, forKey: .targets)
+            try c.encodeIfPresent(values, forKey: .values)
         }
     }
 

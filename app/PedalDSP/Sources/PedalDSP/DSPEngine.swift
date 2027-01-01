@@ -41,9 +41,16 @@ public enum DSPError: Error, Equatable, LocalizedError, Sendable {
 public final class DSPEngine: @unchecked Sendable {
 
     public static let slotCount = Int(BTP_NUM_SLOTS)
+    /// Pots (4). The expression pedal is knob index `knobCount` (protocol knob 5, v1.1).
     public static let knobCount = Int(BTP_NUM_KNOBS)
-    /// Built-in effect ids as the firmware numbers them (`FXLIST`): 0 = None … 5 = Chorus.
-    public static let builtinIDs = 0...5
+    public static let expressionKnobIndex = Int(BTP_NUM_KNOBS)
+    /// Built-in effect ids as the firmware numbers them (`FXLIST`), asked from the
+    /// library itself (0 = None … 9 = Boost since v1.1) so nothing here hard-codes a count.
+    public static let builtinIDs: ClosedRange<Int> = {
+        var last = -1
+        for id in 0..<64 where DSPEngine.builtinName(id) != nil { last = id }
+        return 0...max(last, 0)
+    }()
 
     public let sampleRate: Double
     public let maxBlock: Int
@@ -128,9 +135,16 @@ public final class DSPEngine: @unchecked Sendable {
         btp_engine_set_bypass(handle, bypassed ? 1 : 0)
     }
 
-    /// `knob` 0-based, `value` 0…1000 — applied at once to the mapped parameter.
+    /// `knob` 0-based (4 = expression pedal), `value` 0…1000 — applied at once to the
+    /// mapped parameter. Setting the expression knob counts as "plugged in".
     public func setKnob(_ knob: Int, value: Int) {
         btp_engine_set_knob(handle, Int32(knob), Int32(min(max(value, 0), 1000)))
+    }
+
+    /// v1.1: the expression jack as the hardware would see it. Unplugged, the expression
+    /// knob is never applied to its parameter.
+    public func setExpressionPlugged(_ plugged: Bool) {
+        btp_engine_set_expression_plugged(handle, plugged ? 1 : 0)
     }
 
     /// Map a knob to a slot's parameter; `slot == nil` unassigns.
@@ -181,9 +195,14 @@ public final class DSPEngine: @unchecked Sendable {
         return (Int(s), Int(p))
     }
 
-    /// What each knob drives right now, as `"Rate"`-style names (unassigned → nil).
+    /// What each pot drives right now, as `"Rate"`-style names (unassigned → nil).
     public var knobParamNames: [String?] {
         (0..<Self.knobCount).map { k in map(knob: k).flatMap { paramName(slot: $0.slot, index: $0.param) } }
+    }
+
+    /// Name of the parameter the expression pedal drives, if mapped.
+    public var expressionParamName: String? {
+        map(knob: Self.expressionKnobIndex).flatMap { paramName(slot: $0.slot, index: $0.param) }
     }
 
     // MARK: Audio

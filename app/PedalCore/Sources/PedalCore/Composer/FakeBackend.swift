@@ -49,7 +49,22 @@ public struct FakeBackend: ComposerBackend {
 
     static func pick(for text: String) -> (EffectGraph, String) {
         if text.contains("trem") {
-            return (GraphExamples.tremolo, "A classic tremolo: an LFO modulates a gain stage. Rate follows tap tempo.")
+            return (GraphExamples.tremolo, "A classic tremolo: an LFO kept below unity (depth = D/2, offset = -D/2) modulates a gain stage. Rate follows tap tempo.")
+        }
+        if text.contains("phas") {
+            return (GraphExamples.phaser, "A phaser: an LFO sweeps 4-8 allpass stages; Rate follows tap tempo, Regen adds feedback.")
+        }
+        if text.contains(" eq") || text.hasPrefix("eq") || text.contains("equal") || text.contains("tone control") || text.contains("3-band") || text.contains("three band") {
+            return (GraphExamples.eq3, "A 3-band EQ: low shelf, mid peak, high shelf and a level. MidFreq is the fifth knob — map it to the expression pedal or knob 4.")
+        }
+        if text.contains("comp") || text.contains("squash") || text.contains("sustain") {
+            return (GraphExamples.compressor, "A compressor: threshold, ratio, release and makeup on the knobs; Attack is the fifth knob, reachable through the map.")
+        }
+        if text.contains("boost") || text.contains("louder") || text.contains("clean gain") {
+            return (GraphExamples.boost, "A clean boost: Gain in dB (the db curve feeds the gain node a linear amplitude) with a tilt tone control.")
+        }
+        if text.contains("expression") || (text.contains("wah") && !text.contains("auto")) {
+            return (GraphExamples.wah, "A wah for your expression pedal: a resonant band-pass blended with the dry signal. On the Knobs screen map Sweep to the expression pedal (knob 5).")
         }
         if text.contains("wah") || text.contains("envelope") || text.contains("funk") {
             return (GraphExamples.autoWah, "An auto-wah: an envelope follower sweeps a band-pass filter as you pick harder.")

@@ -166,7 +166,11 @@ final class VectorTests: XCTestCase {
             var pedal = freshPedal(v, catalogue: catalogue)
             runSetup(r.setup ?? [], on: &pedal, vectors: v)
             if let knobs = r.knobs { pedal.state.knobs = knobs }
-            if let exp = r.exp { pedal.state.expression = exp }
+            if let exp = r.exp {
+                // 'exp' in a vector = an expression pedal plugged in at that value (v1.1).
+                pedal.state.expression = exp
+                pedal.state.expressionPlugged = true
+            }
             let got = pedal.handle(line: r.in)
             let expected = lines(r.out) + (r.events ?? []).map { String($0.dropLast()) }
             XCTAssertEqual(got, expected, "request '\(r.name)'")
@@ -215,6 +219,7 @@ final class VectorTests: XCTestCase {
             case ("TAP", .tap): break
             case ("KNOB", .knob(let knob, _)): XCTAssertEqual(knob, e.fields.knob)
             case ("LINK", .link): break
+            case ("EXP", .expressionPlugged): break
             default: XCTFail("\(e.line.debugDescription): parsed as \(event), vectors say \(e.fields.type)")
             }
         }
@@ -347,8 +352,22 @@ final class VectorTests: XCTestCase {
         var model = PedalModel()
         let script = ["FXLIST", "VER?", "STATE?", "KNOBS?", "PARAMS 1", "FX 1 3", "PARAMS 3", "MAP 2 0 3", "MAP 3 -",
                       "ON 1 0", "BYP 1", "SWMODE AB", "SWMODE BYPASS_TAP", "TEMPO 500", "FX 0 2", "PARAMS 2", "PRIMS",
-                      "MAP?", "FX?", "SWMODE?"]
+                      "MAP?", "FX?", "SWMODE?",
+                      // v1.1: plug an expression pedal in, map it, move it, read everything back
+                      "@plug 350", "MAP 5 1 2", "@exp 640", "EXP?", "KNOBS?", "STATE?", "MAP?"]
         for text in script {
+            if text.hasPrefix("@plug ") {
+                for raw in pedal.plugExpression(true, value: Int(text.dropFirst(6))) {
+                    if case .event(let e) = LineParser.parse(raw) { model.apply(e) }
+                }
+                continue
+            }
+            if text.hasPrefix("@exp ") {
+                for raw in pedal.turnKnob(PedalProtocol.expressionKnob, to: Int(text.dropFirst(5)) ?? 0) {
+                    if case .event(let e) = LineParser.parse(raw) { model.apply(e) }
+                }
+                continue
+            }
             let command = Command(parsing: text)
             var collector = ReplyCollector(command: command)
             for raw in pedal.handle(line: text) {
@@ -365,10 +384,15 @@ final class VectorTests: XCTestCase {
         XCTAssertEqual(model.knobCount, 4)
         XCTAssertEqual(model.knobValues, pedal.state.knobs)
         XCTAssertEqual(model.expression, pedal.state.expression)
+        XCTAssertEqual(model.expression, 640)
+        XCTAssertTrue(model.expressionPlugged)
+        XCTAssertEqual(model.expressionMap, KnobMapping(slot: .b, paramIndex: 2))
+        XCTAssertEqual(model.expressionKnob.label, "B Mix")
+        XCTAssertEqual(model.knobsWithExpression.count, 5)
         XCTAssertEqual(model.bypass, pedal.state.bypass)
         XCTAssertEqual(model.switchMode, pedal.state.switchMode)
         XCTAssertEqual(model.tempoMS, pedal.state.tempoMS)
-        XCTAssertEqual(model.effects.map(\.id), [0, 1, 2, 3, 4, 5])
+        XCTAssertEqual(model.effects.map(\.id), Array(0...9))
         XCTAssertEqual(model.seed3Version?.raw, pedal.seed3Version)
         XCTAssertEqual(model.isProtocolCompatible, true)
         XCTAssertEqual(model.effectName(in: .a), "Tremolo")

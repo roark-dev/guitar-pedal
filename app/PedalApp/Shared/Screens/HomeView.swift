@@ -51,6 +51,11 @@ struct HomeView: View {
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel("Knobs")
 
+                // v1.1: the expression pedal, only while one is plugged in.
+                if model.expressionPlugged {
+                    KnobTile(knob: model.expressionKnob, dimmed: !model.hasSnapshot)
+                }
+
                 modeFootnote
             }
             .padding(16)

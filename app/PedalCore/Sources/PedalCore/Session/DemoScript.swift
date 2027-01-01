@@ -101,6 +101,26 @@ public enum DemoScript {
         try await waitUntil("knob 2 = 800", stepTimeout) { session.model.value(forKnob: 2) == 800 }
         try await waitUntil("knob 1 = 120", stepTimeout) { session.model.value(forKnob: 1) == 120 }
 
+        // v1.1: expression pedal = knob 5. Plug in → map it in the app → sweep → unplug.
+        narrate("Plugging in an expression pedal (EV EXP 1)…")
+        await mock.simulate(.plugExpression(true, value: 0))
+        try await waitUntil("expression plugged", stepTimeout) { session.model.expressionPlugged }
+        if let mix = session.model.params(in: .a).first(where: { $0.name == "Mix" }) {
+            narrate("Mapping the expression pedal → A Mix (MAP 5 0 …)…")
+            await session.mapKnob(PedalProtocol.expressionKnob, to: .a, param: mix.index)
+            try await waitUntil("knob 5 → A Mix", stepTimeout) {
+                session.model.expressionMap == KnobMapping(slot: .a, paramIndex: mix.index)
+            }
+            narrate("Heel → toe (EV KNOB 5 900)…")
+            await mock.simulate(.moveExpression(to: 900))
+            try await waitUntil("expression = 900", stepTimeout) { session.model.expression == 900 }
+            await session.unmapKnob(PedalProtocol.expressionKnob)
+            try await waitUntil("knob 5 unassigned", stepTimeout) { session.model.expressionMap == nil }
+        }
+        narrate("Unplugging the expression pedal (EV EXP 0)…")
+        await mock.simulate(.plugExpression(false, value: nil))
+        try await waitUntil("expression unplugged", stepTimeout) { !session.model.expressionPlugged }
+
         narrate("Left footswitch: bypass (EV BYP)…")
         let bypassBefore = session.model.bypass
         await mock.simulate(.toggleBypass)

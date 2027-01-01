@@ -298,7 +298,7 @@ final class AppModel {
     /// A built-in effect from the pedal's list as a local audition target (ids 1–5 exist
     /// in the local engine; custom ids on the pedal cannot be auditioned by id).
     func auditionTarget(forBuiltin fx: EffectSummary) -> AuditionTarget? {
-        guard !fx.isCustom, DSPEngine.builtinIDs.contains(fx.id), fx.id != PedalProtocol.noEffectID else { return nil }
+        guard !fx.isCustom, fx.id != PedalProtocol.noEffectID, DSPEngine.builtinName(fx.id) != nil else { return nil }
         return .builtin(fx.id, name: fx.name)
     }
 

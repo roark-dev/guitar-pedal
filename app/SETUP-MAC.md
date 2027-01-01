@@ -123,6 +123,9 @@ in the composer.
   output device's sample rate and resamples the input if the interface runs at another.
 - **Knobs** on the card drive only the local engine (label says so). The pedal's own
   knobs are never set by the app — Ben's rule.
+- **Expression pedal (local)**: below the four knobs, switch *Expression pedal* on, pick
+  the parameter it drives (any of the effect's params — the wah's *Sweep*, EQ's
+  *MidFreq*, Comp's *Attack*) and drag heel→toe. Same code path as the firmware's knob 5.
 - The engine's *cost / budget* line comes from the firmware's own parser
   (`btp_engine_graph_cost`); the app's validator estimate is shown next to it and should
   match — if not, that is a bug worth reporting.

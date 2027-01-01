@@ -22,10 +22,13 @@ public enum ComposerPrompt {
         - Node params must use the names and ranges below ("none" = unitless). Enum params take one of the listed words.
         - Only the primitives listed below exist. There is no pitch shifter.
         - Knobs (params) have name (1-16 chars, letters digits _ -), unit (ms, Hz, %, dB or none), min < max, \
-        curve lin/log/exp (log needs min > 0), a default inside the range, and one or more targets naming a node and a \
-        numeric node param. Use scale when the knob range differs from the node param range (percent → 0-1 uses scale 0.01). \
+        curve lin/log/exp/db (log needs min > 0; db shows dB and feeds the node 10^(dB/20) — use it for a dB knob \
+        driving gain.gain; node params already in dB such as peq.gain_db use lin), a default inside the range, and \
+        one or more targets naming a node and a numeric node param. Use scale when the knob range differs from the \
+        node param range (percent → 0-1 uses scale 0.01). One knob may drive several targets. \
         A tempo section may only name a knob whose unit is ms or Hz.
-        - The first knobs are the most musically important; the pedal has 4 physical knobs.
+        - The first knobs are the most musically important; the pedal has 4 physical knobs plus an expression pedal \
+        (knob 5) the player can map to any knob of the graph, including a fifth or sixth one.
         - Name: 1-16 chars, letters digits _ -, no spaces. Keep graphs small: 2-5 nodes is typical.
         - When asked to change an existing graph, return the complete revised graph, keeping ids and knobs that still make sense.
 
@@ -44,9 +47,19 @@ public enum ComposerPrompt {
         s += """
 
         RECIPES
-        - tremolo: gain with lfo.out → gain.mod
+        - tremolo: gain with lfo.out → gain.mod; gain computes gain × (1 + mod), so keep the LFO at or below zero: \
+        lfo depth = D/2 and offset = -D/2 from ONE Depth knob with two targets (scale 0.005 and -0.005 for a 0-100 % knob). \
+        Never let the LFO swing above zero (it would modulate above unity and clip).
         - chorus/flanger/vibrato: moddelay with lfo.out → moddelay.mod, mix2 to blend with dry
         - auto-wah: env (follower) with env.out → filter.mod, filter type bp
+        - wah for the expression pedal: filter type bp (q 3-6) blended with mix2; expose the cutoff as the FIRST knob \
+        ("Sweep", Hz, log) — the player maps it to knob 5 (the expression pedal) in the app
+        - phaser: lfo.out → phaser.mod; knobs Rate (Hz, log, tempo), Depth (% → depth_oct scale 0.03), Regen (% → feedback scale 0.01)
+        - 3-band EQ: shelf (type low, ~120 Hz) → peq (~800 Hz) → shelf (type high, ~3 kHz) → gain; knobs Low/Mid/High in dB (lin), Level in %
+        - compressor: one comp node; knobs Threshold (dB), Ratio (log), Release (ms, log), Makeup (dB), Attack (ms, log)
+        - boost: gain with a Gain knob in dB using curve db (0-20 dB → gain 1-10), optional tone with a Tilt knob \
+        driving bass and treble with opposite scale signs
+        - noise gate: gate before the rest of the chain
         - slapback/echo: delay into mix2.b, dry into mix2.a
         - overdrive/fuzz: shaper, then tone
         - reverb tail: reverb into mix2.b with dry into mix2.a
@@ -59,12 +72,13 @@ public enum ComposerPrompt {
         return s
     }
 
-    /// Four small worked examples (the spec's WobbleVerb plus three classics).
+    /// Small worked examples (the spec's WobbleVerb, the v1.1 tremolo done right, and
+    /// two v1.1 graphs). Kept short: the on-device model has a small context window.
     public static let fewShot: [(String, EffectGraph)] = [
         ("a chorus into a dark hall reverb with rate, depth and mix knobs", GraphExamples.wobbleVerb),
         ("a simple tremolo", GraphExamples.tremolo),
-        ("an auto-wah that follows my picking", GraphExamples.autoWah),
-        ("a rockabilly slapback echo", GraphExamples.slapback),
+        ("a phaser with tap tempo", GraphExamples.phaser),
+        ("a clean boost with a dB gain knob", GraphExamples.boost),
     ]
 
     /// The per-turn prompt.

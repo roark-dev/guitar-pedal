@@ -61,6 +61,8 @@ Then try, in this order, watching Home update only when the pedal confirms:
 | Effects → slot B → Reverb | `FX 1 3` → `OK FX 1 3`, `EV FX 1 3`, `EV MAP ×4` | B card shows Reverb; knob 4 now "B Size" |
 | Mapping → knob 2 → B Decay | `MAP 2 1 1` → `OK MAP 2 1:1`, `EV MAP 2 1:1` | row and tile update |
 | Mapping → knob 3 → Unassigned | `MAP 3 -` → `OK MAP 3 -` | tile says Unassigned |
+| Plug an expression pedal into the jack (v1.1) | `EV EXP 1`, then `EV KNOB 5 <v>` as you rock it | Mapping grows an *Expression pedal* row (unassigned); Home shows an EXP tile |
+| Mapping → Expression pedal → A Mix | `MAP 5 0 2` → `OK MAP 5 0:2`, `EV MAP 5 0:2`; `MAP?` now has a 5th token | EXP tile says A Mix and follows the pedal |
 | Mapping → *Save this map* | nothing (stored in the app) | bookmark filled |
 | Effects → slot A → Tremolo | `FX 0 2` … `EV MAP ×4` (default), then the app re-sends `MAP …` for the saved map | knobs return to what you saved |
 | Settings → footswitch mode AB | `SWMODE AB` → `OK SWMODE AB`, `EV SWMODE AB` (+ `EV BYP 0` if bypassed) | Bypass pill disabled, switches toggle slots |
@@ -91,7 +93,10 @@ nRF Connect first.
 - **Loading an effect resets the knob map** to the firmware's default; that is why
   Mapping has *Save this map* — the app re-sends your map after every effect change.
 - **`EV MAP` arrives four times after every `FX`**, even for knobs that did not change.
-- **`MAPS` always has four tokens** on this firmware. A three-knob build sends three; the
-  app then shows three tiles.
+- **`MAPS` has four tokens** (one per pot) **plus a fifth only while the expression
+  pedal (knob 5) is assigned** — firmware v1.1. A three-knob build sends three; the app
+  learns the pot count from `KNOBS?` (pots, then the expression value) and shows that
+  many tiles. The *Expression pedal* row in Mapping, and the EXP tile on Home, appear
+  only after `EV EXP 1` / `EXP <1 …>`; the firmware's default map never assigns knob 5.
 - **A second `FX` into the same slot within the swap window** answers `ERR BUSY
   slot-switching`; the app shows "Pedal is still switching, try again".

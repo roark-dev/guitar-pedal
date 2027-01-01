@@ -24,12 +24,13 @@ import zlib
 
 MAX_LINE_BYTES = 64
 NAME_RE = re.compile(r"^[A-Za-z0-9_-]{1,16}$")
-KNOB_RANGE = range(1, 5)
+KNOB_RANGE = range(1, 6)   # pots 1-4 + the expression pedal as knob 5 (v1.1)
+EXPRESSION_KNOB = 5
 TEMPO_RANGE = range(100, 2001)
 CUSTOM_IDS = range(100, 116)
 CHUNK = 48
 MODES = ("BYPASS_TAP", "AB")
-CURVES = ("lin", "log", "exp", "enum")
+CURVES = ("lin", "log", "exp", "enum", "db")
 
 # --------------------------------------------------------------------------- helpers
 
@@ -131,6 +132,10 @@ def parse_line(raw: str) -> dict:
             if len(rest) != 1 or (f := _flag(rest[0])) is None:
                 return bad
             return {"kind": "ev_link", "up": f}
+        if kind == "EXP":  # v1.1
+            if len(rest) != 1 or (f := _flag(rest[0])) is None:
+                return bad
+            return {"kind": "ev_exp", "plugged": f}
         return {"kind": "ev_unknown", "event": kind, "args": rest}
 
     if kw == "PONG":
@@ -183,11 +188,11 @@ def parse_line(raw: str) -> dict:
             return bad
         return {"kind": "fx", "a": a, "b": b}
     if kw == "MAPS":
-        if len(args) not in (3, 4) or (m := _map(args)) is None:
+        if len(args) not in (3, 4, 5) or (m := _map(args)) is None:  # 5th = expression (v1.1)
             return bad
         return {"kind": "maps", "map": m}
     if kw == "ST":
-        if len(args) not in (10, 11):
+        if len(args) not in (10, 11, 12):
             return bad
         fxa, ona, fxb, onb, byp = _int(args[0]), _flag(args[1]), _int(args[2]), _flag(args[3]), _flag(args[4])
         if None in (fxa, ona, fxb, onb, byp) or fxa < 0 or fxb < 0 or args[5] not in MODES:
@@ -211,6 +216,10 @@ def parse_line(raw: str) -> dict:
         if len(args) != 1 or args[0] not in MODES:
             return bad
         return {"kind": "swmode", "mode": args[0]}
+    if kw == "EXP":  # v1.1: EXP <plugged> <value> <map>
+        if len(args) != 3 or (f := _flag(args[0])) is None or (v := _int(args[1])) is None or v < 0 or (m := _mapping(args[2])) is None:
+            return bad
+        return {"kind": "exp", "plugged": f, "value": v, "map": m}
     if kw == "ESP":
         if len(args) != 2 or (r := _int(args[1])) is None:
             return bad
@@ -500,7 +509,7 @@ def validate_graph(g: dict, cat: dict, json_bytes=None):
             errs.append(f"SCHEMA param-unit {name}")
         curve = p.get("curve", "lin")
         if curve not in CURVES:
-            errs.append(f"SCHEMA param-curve {name}")
+            errs.append(f"BAD_PARAM {name} curve")   # firmware wording (vectors v1.1)
         if curve == "enum":
             if not p.get("values"):
                 errs.append(f"SCHEMA param-values {name}")
@@ -556,6 +565,11 @@ BUILTIN_CURVES = {
     "Reverb": ["lin", "lin", "lin", "lin"],
     "Overdrive": ["exp", "log", "lin", "enum"],
     "Chorus": ["log", "lin", "lin", "lin"],
+    # v1.1
+    "Phaser": ["log", "lin", "lin", "enum"],
+    "EQ": ["lin", "lin", "lin", "lin", "log"],
+    "Comp": ["lin", "log", "log", "lin", "log"],
+    "Boost": ["db", "lin", "lin"],
 }
 
 
@@ -580,6 +594,8 @@ class Seed3:
         self.tempo_ms = 0
         self.knobs = [500, 500, 500, 500]
         self.exp = 0
+        self.exp_plugged = False
+        self.exp_map = "-"          # v1.1: knob 5; never set by the default map
         self.map = ["0:0", "0:1", "0:2", "0:3"]
         self.graphs = {}
         self.upload = None
@@ -623,10 +639,27 @@ class Seed3:
         return out
 
     # --- on-pedal actions
+    def map_tokens(self):
+        # One per pot, plus the expression pedal's only while assigned (v1.1).
+        return self.map + ([self.exp_map] if self.exp_map != "-" else [])
+
     def load(self, slot, i):
         self.fx[slot] = i
         self.map = self.default_map()
-        return [f"EV FX {slot} {i}"] + [f"EV MAP {k + 1} {m}" for k, m in enumerate(self.map)]
+        out = [f"EV FX {slot} {i}"] + [f"EV MAP {k + 1} {m}" for k, m in enumerate(self.map)]
+        if self.exp_map != "-":     # FX clears knob 5 and says so only if it was assigned
+            self.exp_map = "-"
+            out.append(f"EV MAP {EXPRESSION_KNOB} -")
+        return out
+
+    def plug_expression(self, plugged, value=None):
+        out = []
+        if value is not None:
+            self.exp = min(max(value, 0), 1000)
+        if self.exp_plugged != plugged:
+            self.exp_plugged = plugged
+            out.append(f"EV EXP {1 if plugged else 0}")
+        return out
 
     def set_on(self, slot, on):
         if self.on[slot] == on:
@@ -655,10 +688,21 @@ class Seed3:
 
     def turn_knob(self, k, v):
         v = min(max(v, 0), 1000)
+        if k == EXPRESSION_KNOB:
+            if not self.exp_plugged or self.exp == v:
+                return []
+            self.exp = v
+            return [f"EV KNOB {k} {v}"]
         if self.knobs[k - 1] == v:
             return []
         self.knobs[k - 1] = v
         return [f"EV KNOB {k} {v}"]
+
+    def set_map(self, k, token):
+        if k == EXPRESSION_KNOB:
+            self.exp_map = token
+        else:
+            self.map[k - 1] = token
 
     # --- commands
     def handle(self, raw: str):
@@ -736,27 +780,29 @@ class Seed3:
         if kw == "MAP":
             if len(args) == 2 and args[1] == "-" and (k := _int(args[0])) is not None:
                 if k not in KNOB_RANGE:
-                    return ["ERR BADARG knob-must-be-1-to-4"]
-                self.map[k - 1] = "-"
+                    return ["ERR BADARG knob-must-be-1-to-5"]
+                self.set_map(k, "-")
                 return [f"OK MAP {k} -", f"EV MAP {k} -"]
             if len(args) != 3 or (k := _int(args[0])) is None or _int(args[1]) is None or (p := _int(args[2])) is None:
                 return ["ERR BADARG expected-MAP-<knob>-<slot>-<paramidx>"]
             if k not in KNOB_RANGE:
-                return ["ERR BADARG knob-must-be-1-to-4"]
+                return ["ERR BADARG knob-must-be-1-to-5"]
             s = _slot(args[1])
             if s is None:
                 return ["ERR NOSLOT slot-must-be-0-or-1"]
             if p < 0 or p >= self.param_count(s):
                 return ["ERR NOPARAM no-such-param-in-slot"]
-            self.map[k - 1] = f"{s}:{p}"
+            self.set_map(k, f"{s}:{p}")
             return [f"OK MAP {k} {s}:{p}", f"EV MAP {k} {s}:{p}"]
         if kw == "MAP?":
-            return ["MAPS " + " ".join(self.map)]
+            return ["MAPS " + " ".join(self.map_tokens())]
         if kw == "STATE?":
             return [f"ST {self.fx[0]} {1 if self.on[0] else 0} {self.fx[1]} {1 if self.on[1] else 0} "
-                    f"{1 if self.byp else 0} {self.swmode} {self.tempo_ms} " + " ".join(self.map)]
+                    f"{1 if self.byp else 0} {self.swmode} {self.tempo_ms} " + " ".join(self.map_tokens())]
         if kw == "KNOBS?":
-            return ["KN " + " ".join(str(v) for v in self.knobs) + f" {self.exp}"]
+            return ["KN " + " ".join(str(v) for v in self.knobs) + f" {self.exp if self.exp_plugged else 0}"]
+        if kw == "EXP?":   # v1.1
+            return [f"EXP {1 if self.exp_plugged else 0} {self.exp if self.exp_plugged else 0} {self.exp_map}"]
         if kw == "PRIMS":
             return prims_lines(self.cat)
         if kw == "UPLOAD":
@@ -932,8 +978,9 @@ def check_official(protocol_dir: str) -> bool:
         # Some vectors describe physical state instead of commands ("knobs"/"exp").
         if "knobs" in r:
             pedal.knobs = list(r["knobs"])
-        if "exp" in r:
+        if "exp" in r:           # 'exp' in a vector = a pedal plugged in at that value
             pedal.exp = r["exp"]
+            pedal.exp_plugged = True
         got = pedal.handle(r["in"])
         expected = r["out"].split("\n")[:-1] + [e.rstrip("\n") for e in r.get("events", [])]
         c.ok(got == expected, f"request '{r['name']}': got {got} expected {expected}")

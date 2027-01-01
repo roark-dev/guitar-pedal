@@ -265,7 +265,7 @@ public struct PrimitiveCatalogue: Hashable, Sendable, Codable {
         return .compiledIn
     }()
 
-    /// Same content as primitives.json (2026-12-28), as code.
+    /// Same content as primitives.json (v1.1, 2026-12-31), as code.
     public static let compiledIn: PrimitiveCatalogue = {
         func ai(_ n: String) -> PortSpec { PortSpec(name: n, kind: .audio, direction: .input) }
         func ao(_ n: String) -> PortSpec { PortSpec(name: n, kind: .audio, direction: .output) }
@@ -279,7 +279,7 @@ public struct PrimitiveCatalogue: Hashable, Sendable, Codable {
         }
         return PrimitiveCatalogue(budget: 100, primitives: [
             PrimitiveSpec(type: "gain", cost: 2, ports: [ai("in"), ci("mod"), ao("out")],
-                          params: [num("gain", "none", 0, 4, 1)]),
+                          params: [num("gain", "none", 0, 10, 1)]),
             PrimitiveSpec(type: "mix2", cost: 2, ports: [ai("a"), ai("b"), ci("mod"), ao("out")],
                           params: [num("mix", "none", 0, 1, 0.5)]),
             PrimitiveSpec(type: "delay", cost: 20, ports: [ai("in"), ci("mod"), ao("out")],
@@ -294,7 +294,7 @@ public struct PrimitiveCatalogue: Hashable, Sendable, Codable {
             PrimitiveSpec(type: "env", cost: 2, ports: [ai("in"), co("out")],
                           params: [num("attack_ms", "ms", 1, 500, 10), num("release_ms", "ms", 5, 2000, 200), num("gain", "none", 0, 20, 4)]),
             PrimitiveSpec(type: "filter", cost: 4, ports: [ai("in"), ci("mod"), ao("out")],
-                          params: [en("type", ["lp", "hp", "bp", "notch"]), num("cutoff_hz", "Hz", 20, 20000, 1000),
+                          params: [en("type", ["lp", "hp", "bp", "notch", "allpass"]), num("cutoff_hz", "Hz", 20, 20000, 1000),
                                    num("q", "none", 0.3, 10, 0.707), num("mod_oct", "none", 0, 8, 2)]),
             PrimitiveSpec(type: "shaper", cost: 6, ports: [ai("in"), ao("out")],
                           params: [num("drive", "none", 1, 50, 5), en("type", ["soft", "hard", "tube", "fold"]), num("bias", "none", -0.5, 0.5, 0)]),
@@ -305,6 +305,21 @@ public struct PrimitiveCatalogue: Hashable, Sendable, Codable {
             PrimitiveSpec(type: "bitcrush", cost: 2, ports: [ai("in"), ao("out")],
                           params: [num("bits", "none", 2, 16, 8), num("rate_div", "none", 1, 64, 1)]),
             PrimitiveSpec(type: "dcblock", cost: 1, ports: [ai("in"), ao("out")], params: []),
+            // v1.1
+            PrimitiveSpec(type: "phaser", cost: 16, ports: [ai("in"), ci("mod"), ao("out")],
+                          params: [num("stages", "none", 4, 8, 4), num("centre_hz", "Hz", 100, 5000, 800),
+                                   num("depth_oct", "none", 0, 4, 1.5), num("feedback", "none", -0.9, 0.9, 0.3),
+                                   num("mix", "none", 0, 1, 0.5)]),
+            PrimitiveSpec(type: "peq", cost: 3, ports: [ai("in"), ao("out")],
+                          params: [num("freq_hz", "Hz", 20, 20000, 800), num("q", "none", 0.3, 10, 1), num("gain_db", "dB", -15, 15, 0)]),
+            PrimitiveSpec(type: "shelf", cost: 3, ports: [ai("in"), ao("out")],
+                          params: [en("type", ["low", "high"]), num("freq_hz", "Hz", 20, 20000, 200), num("gain_db", "dB", -15, 15, 0)]),
+            PrimitiveSpec(type: "comp", cost: 4, ports: [ai("in"), ao("out")],
+                          params: [num("threshold_db", "dB", -60, 0, -20), num("ratio", "none", 1, 20, 4), num("attack_ms", "ms", 0.1, 100, 10),
+                                   num("release_ms", "ms", 10, 1000, 100), num("makeup_db", "dB", 0, 24, 0)]),
+            PrimitiveSpec(type: "gate", cost: 3, ports: [ai("in"), ao("out")],
+                          params: [num("threshold_db", "dB", -80, -20, -50), num("attack_ms", "ms", 0.1, 50, 1),
+                                   num("release_ms", "ms", 10, 1000, 100), num("range_db", "dB", -80, 0, -60)]),
         ])
     }()
 }

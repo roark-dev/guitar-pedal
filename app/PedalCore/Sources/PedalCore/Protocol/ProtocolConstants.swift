@@ -12,8 +12,10 @@ public enum PedalProtocol {
         seed3Major <= supportedMajor
     }
 
-    /// Curves a parameter range can declare (`PRM`, `PPAR`, exposed params).
-    public static let curves: Set<String> = ["lin", "log", "exp", "enum"]
+    /// Curves a parameter range can declare (`PRM`, `PPAR`, exposed params). v1.1 adds
+    /// `db` (displayed linearly in dB; the node target receives 10^(dB/20)). Unknown
+    /// curves are shown as `lin`.
+    public static let curves: Set<String> = ["lin", "log", "exp", "enum", "db"]
 
     /// `UPLOAD … <bytes>` accepted range (vectors.json: `bytes-must-be-2-4096`).
     public static let uploadBytesRange = 2...4096
@@ -24,11 +26,14 @@ public enum PedalProtocol {
     /// Knob/param values are fixed-point 0.0–1.0 with three decimals.
     public static let valueRange = 0...1000
 
-    /// Physical knobs 1–4 (Ben's build has four; the protocol allows three). The model
-    /// takes the real count from the number of `MAPS` entries, so three still works.
-    public static let knobRange = 1...4
+    /// Knob numbers on the wire: pots 1–4 (Ben's build has four; the protocol allows
+    /// three) and, since v1.1, the expression pedal as knob 5. The model takes the pot
+    /// count from `KNOBS?` (values before the expression value), so three still works.
+    public static let knobRange = 1...5
     public static let defaultKnobCount = 4
     public static let minKnobCount = 3
+    /// v1.1: the expression pedal's knob number (`MAP 5`, `EV KNOB 5`, `EV MAP 5`).
+    public static let expressionKnob = 5
 
     /// `TEMPO <ms>` accepted range.
     public static let tempoRange = 100...2000

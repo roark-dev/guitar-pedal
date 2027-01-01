@@ -105,8 +105,8 @@ final class CodecTests: XCTestCase {
     }
 
     func testParserErrorText() {
-        XCTAssertEqual(LineParser.parse("ERR BADARG knob-must-be-1-to-4"),
-                       .reply(.error(code: "BADARG", text: "knob-must-be-1-to-4")))
+        XCTAssertEqual(LineParser.parse("ERR BADARG knob-must-be-1-to-5"),
+                       .reply(.error(code: "BADARG", text: "knob-must-be-1-to-5")))
         XCTAssertEqual(LineParser.parse("ERR GRAPH BUDGET 110 100"),
                        .reply(.error(code: "GRAPH", text: "BUDGET 110 100")))
         XCTAssertEqual(LineParser.parse("ERR BADCMD"), .reply(.error(code: "BADCMD", text: "")))
@@ -261,8 +261,90 @@ final class CodecTests: XCTestCase {
         m.apply(.maps([nil, nil, nil]), for: .mapQuery)
         XCTAssertEqual(m.knobCount, 3)
         m.apply(.knobs([1, 2, 3, 4]), for: .knobs)
+        XCTAssertEqual(m.knobCount, 3, "KN = three pots then the expression value")
         XCTAssertEqual(Array(m.knobValues.prefix(3)), [1, 2, 3])
         XCTAssertEqual(m.expression, 4)
+        // A four-token MAPS on a three-pot build = three pots + the assigned expression pedal.
+        m.apply(.maps([KnobMapping(slot: .a, paramIndex: 0), nil, nil, KnobMapping(slot: .a, paramIndex: 2)]), for: .mapQuery)
+        XCTAssertEqual(m.knobCount, 3)
+        XCTAssertEqual(m.expressionMap, KnobMapping(slot: .a, paramIndex: 2))
+    }
+
+    func testModelExpressionPedalV11() {
+        var m = PedalModel()
+        m.apply(.knobs([500, 500, 500, 500, 0]), for: .knobs)
+        XCTAssertFalse(m.expressionPlugged)
+        XCTAssertNil(m.expressionMap)
+        XCTAssertEqual(m.knobsWithExpression.count, 4, "no fifth row until the pedal is plugged in or mapped")
+
+        // MAPS/ST with a fifth token only while knob 5 is assigned.
+        let four: [KnobMapping?] = [KnobMapping(slot: .a, paramIndex: 0), KnobMapping(slot: .a, paramIndex: 1),
+                                    KnobMapping(slot: .a, paramIndex: 2), KnobMapping(slot: .a, paramIndex: 3)]
+        m.apply(.maps(four + [KnobMapping(slot: .a, paramIndex: 2)]), for: .mapQuery)
+        XCTAssertEqual(m.knobCount, 4)
+        XCTAssertEqual(m.knobMap, four)
+        XCTAssertEqual(m.expressionMap, KnobMapping(slot: .a, paramIndex: 2))
+        XCTAssertEqual(m.mapping(forKnob: 5), KnobMapping(slot: .a, paramIndex: 2))
+        m.apply(.maps(four), for: .mapQuery)
+        XCTAssertNil(m.expressionMap, "four tokens again = unassigned")
+
+        guard case .reply(.state(let st)) = LineParser.parse("ST 1 1 0 1 0 BYPASS_TAP 0 0:0 0:1 0:2 0:3 0:2") else { return XCTFail() }
+        m.apply(.state(st), for: .state)
+        XCTAssertEqual(m.knobCount, 4)
+        XCTAssertEqual(m.expressionMap, KnobMapping(slot: .a, paramIndex: 2))
+
+        // Events: EV EXP 1, EV KNOB 5, EV MAP 5 -, EV EXP 0.
+        m.apply(.expressionPlugged(true))
+        XCTAssertTrue(m.expressionPlugged)
+        m.apply(.knob(knob: 5, value: 350))
+        XCTAssertEqual(m.expression, 350)
+        XCTAssertEqual(m.value(forKnob: 5), 350)
+        XCTAssertEqual(m.knobValues.count, 4, "knob 5 never becomes a fifth pot")
+        m.apply(.mapChanged(knob: 5, mapping: nil))
+        XCTAssertNil(m.expressionMap)
+        XCTAssertEqual(m.knobsWithExpression.count, 5, "plugged in: the fifth row shows")
+        m.apply(.expressionPlugged(false))
+        XCTAssertFalse(m.expressionPlugged)
+        XCTAssertEqual(m.expression, 0)
+        XCTAssertEqual(m.knobsWithExpression.count, 4)
+
+        // EXP? reply and the OK to our own MAP 5.
+        guard case .reply(.expression(let p, let v, let map)) = LineParser.parse("EXP 1 350 0:2") else { return XCTFail() }
+        m.apply(.expression(plugged: p, value: v, mapping: map), for: .expression)
+        XCTAssertTrue(m.expressionPlugged)
+        XCTAssertEqual(m.expression, 350)
+        XCTAssertEqual(m.expressionMap, KnobMapping(slot: .a, paramIndex: 2))
+        m.apply(.ok(args: ["MAP", "5", "-"]), for: .unmap(knob: 5))
+        XCTAssertNil(m.expressionMap)
+        m.apply(.ok(args: ["MAP", "5", "0:4"]), for: .map(knob: 5, slot: .a, param: 4))
+        XCTAssertEqual(m.expressionMap, KnobMapping(slot: .a, paramIndex: 4))
+        XCTAssertEqual(m.expressionKnob.number, 5)
+        XCTAssertTrue(m.expressionKnob.isExpression)
+        XCTAssertEqual(m.expressionKnob.title, "Expression pedal")
+
+        // Parser: the new lines and the v1.1 error text.
+        XCTAssertEqual(LineParser.parse("EV EXP 0"), .event(.expressionPlugged(false)))
+        XCTAssertEqual(LineParser.parse("EV KNOB 5 350"), .event(.knob(knob: 5, value: 350)))
+        XCTAssertEqual(LineParser.parse("EV MAP 5 0:4"), .event(.mapChanged(knob: 5, mapping: KnobMapping(slot: .a, paramIndex: 4))))
+        XCTAssertEqual(LineParser.parse("EXP 0 0 -"), .reply(.expression(plugged: false, value: 0, mapping: nil)))
+        if case .malformed = LineParser.parse("EV KNOB 6 1") {} else { XCTFail("knob 6 does not exist") }
+        XCTAssertEqual(Command(parsing: "EXP?"), .expression)
+        XCTAssertEqual(Command.expression.line, "EXP?")
+        XCTAssertNoThrow(try Command.map(knob: 5, slot: .a, param: 4).encoded())
+        XCTAssertThrowsError(try Command.map(knob: 6, slot: .a, param: 0).encoded())
+    }
+
+    func testDbCurveDisplaysInDecibels() {
+        // Boost's Gain: PRM 0 Gain dB 0 20 db — shown linearly in dB.
+        let gain = ParamInfo(index: 0, name: "Gain", unit: "dB", min: 0, max: 20, curve: "db")
+        XCTAssertEqual(gain.displayValue(forKnob: 500), "10.0 dB")
+        XCTAssertEqual(gain.displayValue(forKnob: 1000), "20.0 dB")
+        XCTAssertEqual(gain.rangeText, "0–20 dB")
+        // Unknown curves are shown as lin.
+        let odd = ParamInfo(index: 0, name: "X", unit: "none", min: 0, max: 10, curve: "sqrt")
+        XCTAssertEqual(odd.displayValue(forKnob: 500), "5.00")
+        guard case .reply(.paramItem(let p)) = LineParser.parse("PRM 0 Gain dB 0 20 db") else { return XCTFail("db curve must parse") }
+        XCTAssertEqual(p.curve, "db")
     }
 
     func testModelReadoutsAndSlots() {
@@ -433,6 +515,67 @@ final class CodecTests: XCTestCase {
         }
         XCTAssertEqual(GraphValidator.validate(GraphExamples.wobbleVerb, catalogue: .bundled).cost, 58)
         XCTAssertEqual(GraphValidator.validate(GraphExamples.tremolo, catalogue: .bundled).cost, 3)
+        // v1.1 examples; costs as primitives.json's builtin table (Phaser 17, EQ 11, Comp 4, Boost 7).
+        XCTAssertEqual(GraphValidator.validate(GraphExamples.phaser, catalogue: .bundled).cost, 17)
+        XCTAssertEqual(GraphValidator.validate(GraphExamples.eq3, catalogue: .bundled).cost, 11)
+        XCTAssertEqual(GraphValidator.validate(GraphExamples.compressor, catalogue: .bundled).cost, 4)
+        XCTAssertEqual(GraphValidator.validate(GraphExamples.boost, catalogue: .bundled).cost, 7)
+        XCTAssertEqual(GraphValidator.validate(GraphExamples.wah, catalogue: .bundled).cost, 6)
+        XCTAssertEqual(GraphExamples.eq3.params.count, 5, "MidFreq is the fifth knob (MAP / expression pedal only)")
+        XCTAssertEqual(GraphExamples.expressionParamName(of: GraphExamples.wah), "Sweep")
+        XCTAssertNil(GraphExamples.expressionParamName(of: GraphExamples.boost))
+    }
+
+    /// EFFECT_GRAPH.md "Tremolo, the right way": the LFO must stay at or below zero.
+    func testTremoloExampleModulatesBelowUnity() {
+        let t = GraphExamples.tremolo
+        let lfo = t.nodes.first { $0.type == "lfo" }!
+        XCTAssertEqual(lfo.params["depth"]?.number, 0.3)
+        XCTAssertEqual(lfo.params["offset"]?.number, -0.3)
+        let depth = t.params.first { $0.name == "Depth" }!
+        XCTAssertEqual(depth.defaultValue, 60)
+        XCTAssertEqual(depth.targets.map(\.param), ["depth", "offset"], "one Depth knob, two targets")
+        XCTAssertEqual(depth.targets.map { $0.scale ?? 0 }, [0.005, -0.005])
+        // Same shape as the firmware doc's JSON (node params, targets), byte for byte on the wire keys.
+        let wire = String(decoding: try! t.wireData(), as: UTF8.self)
+        XCTAssertTrue(wire.contains(#""depth":0.3"#) && wire.contains(#""offset":-0.3"#))
+        XCTAssertTrue(wire.contains(#"{"node":"lfo","param":"depth","scale":0.005},{"node":"lfo","param":"offset","scale":-0.005}"#))
+    }
+
+    func testDbCurveAndUnknownCurveInGraphs() throws {
+        let cat = PrimitiveCatalogue.bundled
+        // Boost's Gain uses db and validates.
+        XCTAssertEqual(GraphExamples.boost.params.first?.curve, .db)
+        XCTAssertTrue(GraphValidator.validate(GraphExamples.boost, catalogue: cat).isValid)
+        // An unknown curve word decodes (kept aside) and fails validation with the firmware's reason.
+        let json = #"{"schema":1,"name":"Bad","nodes":[{"id":"g","type":"gain"}],"connections":[{"from":"in","to":"g.in"},{"from":"g.out","to":"out"}],"params":[{"name":"X","min":0,"max":1,"curve":"sqrt","targets":[{"node":"g","param":"gain"}]}]}"#
+        let g = try EffectGraph.decode(Data(json.utf8))
+        XCTAssertEqual(g.params[0].unknownCurve, "sqrt")
+        XCTAssertEqual(g.params[0].curve, .lin)
+        let r = GraphValidator.validate(g, catalogue: cat)
+        XCTAssertFalse(r.isValid)
+        XCTAssertEqual(r.firstErrorReason, "BAD_PARAM X curve")
+        XCTAssertTrue(String(decoding: try g.wireData(), as: UTF8.self).contains(#""curve":"sqrt""#), "round-trips as found")
+        // An enum knob (values list) does not write a curve word; a values list alone reads as enum.
+        let stages = GraphExamples.phaser.params.last!
+        XCTAssertEqual(stages.curve, .enum)
+        let wire = String(decoding: try GraphExamples.phaser.wireData(), as: UTF8.self)
+        XCTAssertFalse(wire.contains(#""curve":"enum""#))
+        XCTAssertTrue(wire.contains(#""values":["4","6","8"]"#))
+        let back = try EffectGraph.decode(try GraphExamples.phaser.wireData())
+        XCTAssertEqual(back.params.last?.curve, .enum)
+        // gain up to 10 and filter allpass are accepted (v1.1 catalogue).
+        var loud = GraphExamples.boost
+        loud.nodes[0].params["gain"] = .number(10)
+        XCTAssertTrue(GraphValidator.validate(loud, catalogue: cat).isValid)
+        loud.nodes[0].params["gain"] = .number(11)
+        XCTAssertFalse(GraphValidator.validate(loud, catalogue: cat).isValid)
+        var ap = GraphExamples.wah
+        ap.nodes[0].params["type"] = .string("allpass")
+        XCTAssertTrue(GraphValidator.validate(ap, catalogue: cat).isValid)
+        // The catalogue knows the five new primitives.
+        for t in ["phaser", "peq", "shelf", "comp", "gate"] { XCTAssertNotNil(cat.primitive(t), t) }
+        XCTAssertEqual(cat.primitive("gain")?.param(named: "gain")?.max, 10)
     }
 
     func testValidatorFindsProblemsWithFirmwareReasons() {

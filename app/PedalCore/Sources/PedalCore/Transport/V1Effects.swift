@@ -70,7 +70,38 @@ public enum V1Effects {
         p(3, "Feedback", "%", 0, 80, "lin"),
     ], usesTempo: true)
 
-    public static let all: [EffectDefinition] = [none, delay, tremolo, reverb, overdrive, chorus]
+    // v1.1 built-ins (vectors.json "params of Phaser/EQ/Comp/Boost"). EQ and Comp expose
+    // a fifth parameter that only MAP (knob 4 or the expression pedal) can reach.
+    public static let phaser = EffectDefinition(id: 6, name: "Phaser", params: [
+        p(0, "Rate", "Hz", 0.1, 8, "log"),
+        p(1, "Depth", "%", 0, 100, "lin"),
+        p(2, "Regen", "%", 0, 90, "lin"),
+        p(3, "Stages", "none", 0, 2, "enum", ["4", "6", "8"]),
+    ], usesTempo: true)
+
+    public static let eq = EffectDefinition(id: 7, name: "EQ", params: [
+        p(0, "Low", "dB", -15, 15, "lin"),
+        p(1, "Mid", "dB", -15, 15, "lin"),
+        p(2, "High", "dB", -15, 15, "lin"),
+        p(3, "Level", "%", 0, 200, "lin"),
+        p(4, "MidFreq", "Hz", 200, 3000, "log"),
+    ])
+
+    public static let comp = EffectDefinition(id: 8, name: "Comp", params: [
+        p(0, "Threshold", "dB", -60, 0, "lin"),
+        p(1, "Ratio", "none", 1, 20, "log"),
+        p(2, "Release", "ms", 10, 1000, "log"),
+        p(3, "Makeup", "dB", 0, 24, "lin"),
+        p(4, "Attack", "ms", 0.1, 100, "log"),
+    ])
+
+    public static let boost = EffectDefinition(id: 9, name: "Boost", params: [
+        p(0, "Gain", "dB", 0, 20, "db"),
+        p(1, "Tilt", "%", -100, 100, "lin"),
+        p(2, "Level", "%", 0, 100, "lin"),
+    ])
+
+    public static let all: [EffectDefinition] = [none, delay, tremolo, reverb, overdrive, chorus, phaser, eq, comp, boost]
 
     public static func effect(id: Int) -> EffectDefinition? {
         all.first(where: { $0.id == id })

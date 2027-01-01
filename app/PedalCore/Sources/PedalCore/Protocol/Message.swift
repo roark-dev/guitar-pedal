@@ -78,6 +78,7 @@ public struct ParamInfo: Hashable, Sendable, Codable, Identifiable {
         switch curve ?? "lin" {
         case "log" where min > 0: v = min * pow(max / min, x)
         case "exp": v = min + x * x * (max - min)
+        // "db" (v1.1) is linear in dB for display; unknown curves are shown as lin.
         default: v = min + x * (max - min)
         }
         let text: String
@@ -174,6 +175,8 @@ public enum ReplyLine: Equatable, Sendable {
     case switchMode(FootswitchMode)
     /// `ESP <semver> <rssi>` — answered by the bridge itself.
     case esp(version: String, rssi: Int)
+    /// `EXP <plugged> <value> <map>` — v1.1 answer to `EXP?` (the expression pedal).
+    case expression(plugged: Bool, value: Int, mapping: KnobMapping?)
     /// `PRIM <type> <cost> <nports> <nparams>` — starts one primitive in a `PRIMS` reply.
     case prim(type: String, cost: Int, portCount: Int, paramCount: Int)
     /// `PORT <type> <name> <a|c> <in|out>`
@@ -208,6 +211,7 @@ public enum ReplyLine: Equatable, Sendable {
         case .knobs: return "KN"
         case .switchMode: return "SWMODE"
         case .esp: return "ESP"
+        case .expression: return "EXP"
         case .prim: return "PRIM"
         case .port: return "PORT"
         case .primParam: return "PPAR"
@@ -231,6 +235,8 @@ public enum Event: Equatable, Sendable {
     case knob(knob: Int, value: Int)
     /// UART-only per spec (bridge → Seed3); parsed anyway in case it is ever forwarded.
     case link(Bool)
+    /// v1.1: an expression pedal was plugged in (true) or pulled out (false).
+    case expressionPlugged(Bool)
     case unknown(kind: String, args: [String])
 }
 
@@ -259,6 +265,7 @@ public enum Reply: Equatable, Sendable {
     case knobs([Int])
     case switchMode(FootswitchMode)
     case esp(version: String, rssi: Int)
+    case expression(plugged: Bool, value: Int, mapping: KnobMapping?)
     case primitives(PrimitiveCatalogue)
     case graphInfo(GraphInfo)
     case error(code: String, text: String)

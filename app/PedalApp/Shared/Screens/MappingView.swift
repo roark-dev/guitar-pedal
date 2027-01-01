@@ -22,22 +22,32 @@ struct MappingView: View {
         List {
             Section {
                 ForEach(model.knobs) { knob in
-                    KnobMappingRow(knob: knob, model: model) { mapping in
-                        Task {
-                            if let m = mapping {
-                                await session.mapKnob(knob.number, to: m.slot, param: m.paramIndex)
-                            } else {
-                                await session.unmapKnob(knob.number)
-                            }
-                        }
-                    }
-                    .listRowBackground(Theme.surface)
+                    KnobMappingRow(knob: knob, model: model) { mapping in send(mapping, forKnob: knob.number) }
+                        .listRowBackground(Theme.surface)
                 }
             } header: {
                 Text("Physical knobs").font(Theme.captionFont)
             } footer: {
                 Text("Changes are sent to the pedal immediately. Knob values are never changed by the app — only what each knob controls.")
                     .font(Theme.captionFont)
+            }
+
+            // v1.1: the expression pedal is knob 5. The row appears only while the pedal
+            // reports one plugged in (EV EXP 1 / EXP?) — or while it is still mapped.
+            if model.expressionPlugged || model.expressionMap != nil {
+                Section {
+                    KnobMappingRow(knob: model.expressionKnob, model: model) { mapping in
+                        send(mapping, forKnob: PedalProtocol.expressionKnob)
+                    }
+                    .listRowBackground(Theme.surface)
+                } header: {
+                    Text("Expression pedal").font(Theme.captionFont)
+                } footer: {
+                    Text(model.expressionPlugged
+                         ? "Plugged in. It starts unassigned and the pedal's default map never touches it; pick any parameter — including a fifth one such as EQ MidFreq or Comp Attack. Loading an effect clears it; a saved map puts it back."
+                         : "Unplugged, but still mapped: the parameter keeps its last value until a pedal is plugged in again.")
+                        .font(Theme.captionFont)
+                }
             }
 
             presetSection
@@ -76,6 +86,16 @@ struct MappingView: View {
         }
     }
 
+    private func send(_ mapping: KnobMapping?, forKnob knob: Int) {
+        Task {
+            if let m = mapping {
+                await session.mapKnob(knob, to: m.slot, param: m.paramIndex)
+            } else {
+                await session.unmapKnob(knob)
+            }
+        }
+    }
+
     // MARK: Saved map
 
     private var pairTitle: String {
@@ -86,7 +106,9 @@ struct MappingView: View {
     }
 
     private var mapSummary: String {
-        model.knobs.map { "\($0.number): \($0.label)" }.joined(separator: " · ")
+        var parts = model.knobs.map { "\($0.number): \($0.label)" }
+        if model.expressionMap != nil { parts.append("Exp: \(model.expressionKnob.label)") }
+        return parts.joined(separator: " · ")
     }
 
     @ViewBuilder
@@ -189,7 +211,7 @@ struct KnobMappingRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
-                Text("Knob \(knob.number)").font(Theme.labelFont)
+                Text(knob.title).font(Theme.labelFont)
                 Spacer()
                 VStack(alignment: .trailing, spacing: 2) {
                     Text(knob.label)
@@ -209,7 +231,7 @@ struct KnobMappingRow: View {
                 }
             }
             .pickerStyle(.segmented)
-            .accessibilityLabel("Knob \(knob.number) slot")
+            .accessibilityLabel("\(knob.title) slot")
 
             if let m = knob.mapping {
                 let params = model.params(in: m.slot)
@@ -227,16 +249,16 @@ struct KnobMappingRow: View {
                     }
                     .pickerStyle(.menu)
                     .font(Theme.bodyFont)
-                    .accessibilityLabel("Knob \(knob.number) parameter")
+                    .accessibilityLabel("\(knob.title) parameter")
                 }
             } else {
-                Text("This knob does nothing until you assign it.")
+                Text(knob.isExpression ? "The expression pedal does nothing until you assign it." : "This knob does nothing until you assign it.")
                     .font(Theme.captionFont).foregroundStyle(Theme.textDim)
             }
         }
         .padding(.vertical, 6)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Knob \(knob.number), \(knob.label), \(knob.valueText)")
+        .accessibilityLabel("\(knob.title), \(knob.label), \(knob.valueText)")
     }
 }
 

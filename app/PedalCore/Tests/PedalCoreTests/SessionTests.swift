@@ -46,7 +46,7 @@ final class SessionTests: XCTestCase {
         try await connectAndHandshake(s)
         XCTAssertEqual(s.handshake, .complete)
         XCTAssertTrue(s.isConnected)
-        XCTAssertEqual(s.model.effects.map(\.name), ["None", "Delay", "Tremolo", "Reverb", "Overdrive", "Chorus"])
+        XCTAssertEqual(s.model.effects.map(\.name), ["None", "Delay", "Tremolo", "Reverb", "Overdrive", "Chorus", "Phaser", "EQ", "Comp", "Boost"])
         XCTAssertEqual(s.model.slot(.a), SlotState(effectID: 1, isOn: true))
         XCTAssertEqual(s.model.slot(.b), SlotState(effectID: 0, isOn: true))
         XCTAssertEqual(s.model.effectName(in: .a), "Delay")
@@ -76,7 +76,7 @@ final class SessionTests: XCTestCase {
         let (s, _) = makeSession { $0.mtu = 10 }
         try await connectAndHandshake(s)
         XCTAssertEqual(s.handshake, .complete)
-        XCTAssertEqual(s.model.effects.count, 6)
+        XCTAssertEqual(s.model.effects.count, 10)
         XCTAssertEqual(s.model.paramsByEffect[1]?.count, 4)
     }
 
@@ -235,7 +235,7 @@ final class SessionTests: XCTestCase {
         s.onKnobMapPresetsChanged = { persisted.append(PedalSession.presetTokens($0)) }
         await s.unmapKnob(2)
         s.saveCurrentMapAsPreset()
-        XCTAssertEqual(persisted.last?["1-0"], ["0:0", "-", "0:2", "0:3"])
+        XCTAssertEqual(persisted.last?["1-0"], ["0:0", "-", "0:2", "0:3", "-"], "pots, then the expression pedal (v1.1)")
         s.forgetCurrentPreset()
         XCTAssertEqual(persisted.last?["1-0"], nil)
         XCTAssertEqual(persisted.count, 2)
@@ -244,6 +244,62 @@ final class SessionTests: XCTestCase {
         let fromDisk = PedalSession.presets(fromTokens: ["1-3": ["0:0", "1:2", "garbage", "-"]])
         XCTAssertEqual(fromDisk["1-3"]?.map { KnobMapping.token(for: $0) }, ["0:0", "1:2", "-", "-"])
         XCTAssertEqual(PedalSession.presetTokens(fromDisk)["1-3"], ["0:0", "1:2", "-", "-"])
+    }
+
+    /// v1.1 through the simulator: plug → map knob 5 → FX clears it → saved map restores
+    /// it; the EXP? handshake step; unplug keeps the map.
+    func testExpressionPedalMapAndPreset() async throws {
+        let (s, mock) = makeSession()
+        try await connectAndHandshake(s)
+        XCTAssertTrue(s.console.entries.contains { $0.text == "EXP?" }, "the handshake asks EXP? (ignored by v1 firmware)")
+        XCTAssertFalse(s.model.expressionPlugged)
+
+        await mock.simulate(.plugExpression(true, value: 350))
+        try await DemoScript.waitUntil("plugged", .seconds(5)) { s.model.expressionPlugged }
+        await mock.simulate(.moveExpression(to: 640))
+        try await DemoScript.waitUntil("moved", .seconds(5)) { s.model.expression == 640 }
+
+        await s.mapKnob(5, to: .a, param: 3)
+        XCTAssertEqual(s.model.expressionKnob.label, "A Tone")
+        await s.mapKnob(5, to: .a, param: 9)
+        guard case .some(.pedalError("NOPARAM", _)) = s.lastError else { return XCTFail("\(String(describing: s.lastError))") }
+        XCTAssertEqual(s.model.expressionMap, KnobMapping(slot: .a, paramIndex: 3), "a refused MAP 5 changes nothing")
+        await s.mapKnob(6, to: .a, param: 0)
+        guard case .some(.command) = s.lastError else { return XCTFail("knob 6 must be refused locally") }
+
+        s.saveCurrentMapAsPreset()
+        XCTAssertEqual(s.knobMapPresets["1-0"]?.count, 5)
+        await s.loadEffect(id: 2, into: .a)                 // different pair: no preset → knob 5 stays clear
+        try await settle(s)
+        XCTAssertNil(s.model.expressionMap)
+        XCTAssertTrue(s.console.entries.contains { $0.text == "EV MAP 5 -" })
+        await s.loadEffect(id: 1, into: .a)                 // back to the saved pair
+        try await settle(s)
+        XCTAssertEqual(s.model.expressionMap, KnobMapping(slot: .a, paramIndex: 3))
+        XCTAssertTrue(s.currentMapIsSaved)
+
+        await mock.simulate(.plugExpression(false, value: nil))
+        try await DemoScript.waitUntil("unplugged", .seconds(5)) { !s.model.expressionPlugged }
+        XCTAssertEqual(s.model.expression, 0)
+        XCTAssertEqual(s.model.expressionMap, KnobMapping(slot: .a, paramIndex: 3))
+    }
+
+    func testBuiltins6To9AndFifthParams() async throws {
+        let (s, _) = makeSession()
+        try await connectAndHandshake(s)
+        XCTAssertEqual(s.model.effects.map(\.id), Array(0...9))
+        await s.loadEffect(id: 7, into: .a)                 // EQ: five params, knobs take 0-3
+        try await settle(s)
+        XCTAssertEqual(s.model.knobs.map(\.label), ["A Low", "A Mid", "A High", "A Level"])
+        XCTAssertEqual(s.model.params(in: .a).map(\.name), ["Low", "Mid", "High", "Level", "MidFreq"])
+        await s.mapKnob(4, to: .a, param: 4)                // the fifth param through MAP
+        XCTAssertEqual(s.model.knobs[3].label, "A MidFreq")
+        XCTAssertEqual(s.model.knobs[3].param?.curve, "log")
+        await s.loadEffect(id: 9, into: .b)                 // Boost: 3 params, db curve
+        try await settle(s)
+        XCTAssertEqual(s.model.params(in: .b).first?.curve, "db")
+        XCTAssertEqual(s.model.params(in: .b).first?.displayValue(forKnob: 500), "10.0 dB")
+        XCTAssertEqual(s.model.knobs.map(\.label), ["A Low", "A Mid", "A High", "B Gain"])
     }
 
     func testBusyPedalSurfacesAsPedalError() async throws {
@@ -352,7 +408,7 @@ final class SessionTests: XCTestCase {
         try await DemoScript.waitUntil("reconnected", .seconds(8)) { s.isConnected && s.handshake == .complete }
         XCTAssertEqual(s.reconnectAttempt, 0)
         XCTAssertNil(s.reconnectScheduledAt)
-        XCTAssertEqual(s.model.effects.count, 6)
+        XCTAssertEqual(s.model.effects.count, 10)
     }
 
     func testReconnectGivesUp() async throws {
@@ -458,5 +514,10 @@ final class SessionTests: XCTestCase {
         XCTAssertEqual(s.model.value(forKnob: 2), 800)
         XCTAssertEqual(s.model.tempoMS, 500)
         XCTAssertEqual(s.model.switchMode, .bypassTap)
+        // v1.1 step: expression pedal was plugged, mapped, swept, unmapped and unplugged.
+        XCTAssertTrue(narration.contains { $0.contains("expression pedal") })
+        XCTAssertFalse(s.model.expressionPlugged)
+        XCTAssertNil(s.model.expressionMap)
+        XCTAssertEqual(s.model.expression, 0, "KNOBS?/model report 0 while unplugged")
     }
 }

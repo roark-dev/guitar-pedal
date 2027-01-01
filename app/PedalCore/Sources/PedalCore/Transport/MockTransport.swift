@@ -44,7 +44,10 @@ public actor MockTransport: Transport {
         case toggleSlot(Slot)
         case tap(tempoMS: Int)
         case turnKnob(Int, to: Int)
+        /// Move the expression pedal (knob 5): `EV KNOB 5` while plugged in.
         case moveExpression(to: Int)
+        /// v1.1: plug an expression pedal in (optionally at a position) or pull it out.
+        case plugExpression(Bool, value: Int?)
         /// Turn the encoder on the pedal: effect changes without the phone asking.
         case loadEffectOnPedal(slot: Slot, id: Int)
         case setSwitchMode(FootswitchMode)
@@ -143,7 +146,9 @@ public actor MockTransport: Transport {
         case .turnKnob(let knob, let value):
             emitNow(pedal.turnKnob(knob, to: value))
         case .moveExpression(let value):
-            pedal.state.expression = min(max(value, 0), 1000)
+            emitNow(pedal.turnKnob(PedalProtocol.expressionKnob, to: value))
+        case .plugExpression(let plugged, let value):
+            emitNow(pedal.plugExpression(plugged, value: value))
         case .loadEffectOnPedal(let slot, let id):
             emitNow(pedal.load(effectID: id, into: slot))
         case .setSwitchMode(let mode):

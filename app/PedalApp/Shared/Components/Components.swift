@@ -58,11 +58,11 @@ struct KnobTile: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
-                Text("\(knob.number)")
-                    .font(Theme.captionFont)
+                Text(knob.isExpression ? "EXP" : "\(knob.number)")
+                    .font(knob.isExpression ? Theme.captionFont.weight(.bold) : Theme.captionFont)
                     .foregroundStyle(.black)
-                    .frame(width: 24, height: 24)
-                    .background(Circle().fill(color))
+                    .frame(width: knob.isExpression ? 40 : 24, height: 24)
+                    .background(Capsule().fill(color))
                 Text(knob.label)
                     .font(Theme.labelFont)
                     .foregroundStyle(knob.isAssigned ? Theme.text : Theme.textDim)
@@ -94,7 +94,7 @@ struct KnobTile: View {
         .card()
         .opacity(dimmed ? 0.5 : 1)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Knob \(knob.number), \(knob.label)")
+        .accessibilityLabel("\(knob.title), \(knob.label)")
         .accessibilityValue(knob.valueText == knob.percentText ? knob.percentText : "\(knob.valueText), \(knob.percentText)")
     }
 }

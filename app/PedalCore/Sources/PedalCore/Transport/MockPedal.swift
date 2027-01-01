@@ -34,7 +34,11 @@ public struct MockPedal: Equatable, Sendable {
         public var switchMode: FootswitchMode = .bypassTap
         public var tempoMS = 0
         public var knobs: [Int] = [500, 500, 500, 500]
+        /// v1.1: expression pedal position; reported as 0 while nothing is plugged in.
         public var expression = 0
+        public var expressionPlugged = false
+        /// v1.1: knob 5's map. Never set by the default map; cleared by `FX`.
+        public var expressionMap: KnobMapping?
         public var map: [KnobMapping?] = [KnobMapping(slot: .a, paramIndex: 0), KnobMapping(slot: .a, paramIndex: 1),
                                           KnobMapping(slot: .a, paramIndex: 2), KnobMapping(slot: .a, paramIndex: 3)]
         public var graphs: [Int: StoredGraph] = [:]
@@ -222,20 +226,26 @@ public struct MockPedal: Equatable, Sendable {
             return ["OK TEMPO \(ms)"] + tap(tempoMS: ms)
 
         case "MAP":
+            // Knob 5 is the expression pedal (v1.1): mapped like the pots, reported in
+            // MAPS/ST only while assigned.
             if args.count == 2, args[1] == "-", let knob = Int(args[0]) {
-                guard PedalProtocol.knobRange.contains(knob) else { return ["ERR BADARG knob-must-be-1-to-4"] }
-                state.map[knob - 1] = nil
+                guard PedalProtocol.knobRange.contains(knob) else { return ["ERR BADARG knob-must-be-1-to-5"] }
+                setMap(nil, knob: knob)
                 return ["OK MAP \(knob) -", "EV MAP \(knob) -"]
             }
             guard args.count == 3, let knob = Int(args[0]), Int(args[1]) != nil, let param = Int(args[2]) else {
                 return ["ERR BADARG expected-MAP-<knob>-<slot>-<paramidx>"]
             }
-            guard PedalProtocol.knobRange.contains(knob) else { return ["ERR BADARG knob-must-be-1-to-4"] }
+            guard PedalProtocol.knobRange.contains(knob) else { return ["ERR BADARG knob-must-be-1-to-5"] }
             guard let slot = Slot(token: args[1]) else { return ["ERR NOSLOT slot-must-be-0-or-1"] }
             guard param >= 0, param < paramCount(in: slot) else { return ["ERR NOPARAM no-such-param-in-slot"] }
             let m = KnobMapping(slot: slot, paramIndex: param)
-            state.map[knob - 1] = m
+            setMap(m, knob: knob)
             return ["OK MAP \(knob) \(m.token)", "EV MAP \(knob) \(m.token)"]
+
+        case "EXP?":
+            // v1.1: `EXP <plugged> <value> <map>`; the value is 0 while nothing is plugged.
+            return ["EXP \(state.expressionPlugged ? 1 : 0) \(state.expressionPlugged ? state.expression : 0) \(KnobMapping.token(for: state.expressionMap))"]
 
         case "MAP?":
             return ["MAPS " + mapTokens()]
@@ -246,7 +256,7 @@ public struct MockPedal: Equatable, Sendable {
                     + "\(state.switchMode.rawValue) \(state.tempoMS) " + mapTokens()]
 
         case "KNOBS?":
-            return ["KN " + state.knobs.map { String($0) }.joined(separator: " ") + " \(state.expression)"]
+            return ["KN " + state.knobs.map { String($0) }.joined(separator: " ") + " \(state.expressionPlugged ? state.expression : 0)"]
 
         case "PRIMS":
             return catalogue.wireLines()
@@ -309,8 +319,19 @@ public struct MockPedal: Equatable, Sendable {
         return nil
     }
 
+    /// One token per pot, plus the expression pedal's only while it is assigned (v1.1).
     private func mapTokens() -> String {
-        state.map.map { KnobMapping.token(for: $0) }.joined(separator: " ")
+        var tokens = state.map.map { KnobMapping.token(for: $0) }
+        if let e = state.expressionMap { tokens.append(e.token) }
+        return tokens.joined(separator: " ")
+    }
+
+    private mutating func setMap(_ m: KnobMapping?, knob: Int) {
+        if knob == PedalProtocol.expressionKnob {
+            state.expressionMap = m
+        } else if knob >= 1, knob <= state.map.count {
+            state.map[knob - 1] = m
+        }
     }
 
     static func parseCRC(_ token: Substring) -> UInt32? {
@@ -355,6 +376,12 @@ public struct MockPedal: Equatable, Sendable {
         state.map = defaultMap()
         var out = ["EV FX \(slot.rawValue) \(id)"]
         for (i, m) in state.map.enumerated() { out.append("EV MAP \(i + 1) \(KnobMapping.token(for: m))") }
+        // v1.1: the default map never assigns the expression pedal; FX clears it and says
+        // so only when it was assigned.
+        if state.expressionMap != nil {
+            state.expressionMap = nil
+            out.append("EV MAP \(PedalProtocol.expressionKnob) -")
+        }
         return out
     }
 
@@ -404,14 +431,32 @@ public struct MockPedal: Equatable, Sendable {
     }
 
     /// Returns an `EV KNOB` only if the value actually changed (the firmware throttles
-    /// and de-duplicates the same way).
+    /// and de-duplicates the same way). Knob 5 = the expression pedal, only while plugged.
     @discardableResult
     public mutating func turnKnob(_ knob: Int, to value: Int) -> [String] {
-        guard PedalProtocol.knobRange.contains(knob), knob <= state.knobs.count else { return [] }
         let clamped = min(max(value, 0), 1000)
+        if knob == PedalProtocol.expressionKnob {
+            guard state.expressionPlugged, state.expression != clamped else { return [] }
+            state.expression = clamped
+            return ["EV KNOB \(knob) \(clamped)"]
+        }
+        guard knob >= 1, knob <= state.knobs.count else { return [] }
         guard state.knobs[knob - 1] != clamped else { return [] }
         state.knobs[knob - 1] = clamped
         return ["EV KNOB \(knob) \(clamped)"]
+    }
+
+    /// v1.1: plug an expression pedal in (at `value`) or pull it out. `EV EXP` on change;
+    /// unplugged, the mapped parameter keeps its last value and KNOBS? reports 0.
+    @discardableResult
+    public mutating func plugExpression(_ plugged: Bool, value: Int? = nil) -> [String] {
+        var out: [String] = []
+        if let v = value { state.expression = min(max(v, 0), 1000) }
+        if state.expressionPlugged != plugged {
+            state.expressionPlugged = plugged
+            out.append("EV EXP \(plugged ? 1 : 0)")
+        }
+        return out
     }
 }
 

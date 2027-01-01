@@ -250,6 +250,9 @@ public enum GraphValidator {
             }
             paramsByName[p.name] = p
             if p.unit.utf8.count > 8 { err("\(path).unit", "Unit '\(p.unit)' is too long.", "SCHEMA param-unit \(p.name)") }
+            if let raw = p.unknownCurve {
+                err("\(path).curve", "Curve '\(raw)' is not one of lin, log, exp, db (or a values list).", "BAD_PARAM \(p.name) curve")
+            }
             if p.curve == .enum, p.values?.isEmpty != false {
                 err("\(path).values", "An enum knob needs a 'values' list.", "SCHEMA param-values \(p.name)")
             }

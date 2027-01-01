@@ -94,6 +94,14 @@ public struct AuditionCost: Equatable, Sendable {
     }
 }
 
+/// A parameter of the effect loaded in the audition slot.
+public struct AuditionParam: Equatable, Sendable, Identifiable {
+    public let index: Int
+    public let name: String
+    public let unit: String
+    public var id: Int { index }
+}
+
 /// One on-screen audition knob.
 public struct AuditionKnob: Equatable, Sendable, Identifiable {
     public let index: Int                // 0-based
@@ -169,6 +177,23 @@ public final class AuditionEngine {
     public private(set) var input: AuditionInput = .clip
     public private(set) var permission: AuditionPermission = .unknown
     public private(set) var knobs: [AuditionKnob]
+    /// v1.1: a local expression pedal for the audition (the firmware's knob 5). Plug it
+    /// in, choose which of the loaded effect's params it drives, sweep it with a slider.
+    public private(set) var expressionPlugged = false
+    public private(set) var expressionValue = 0
+    /// Index of the param the expression pedal drives in the audition slot, or nil.
+    public private(set) var expressionParam: Int?
+    /// The loaded effect's params (name + unit), so the UI can offer a target picker —
+    /// including a fifth param (EQ MidFreq, Comp Attack) that no pot reaches by default.
+    public private(set) var availableParams: [AuditionParam] = []
+    /// The value the expression pedal currently produces, as the OLED would show it.
+    public var expressionDisplay: String {
+        guard let dsp, let p = expressionParam, expressionPlugged else { return "" }
+        return dsp.paramDisplay(slot: Self.slot, index: p) ?? ""
+    }
+    public var expressionParamName: String? {
+        expressionParam.flatMap { i in availableParams.first(where: { $0.index == i })?.name }
+    }
     public private(set) var cost: AuditionCost?
     /// Dry = the local engine's bypass (the pedal's own 5 ms crossfade, no click).
     public private(set) var bypassed = false
@@ -371,6 +396,46 @@ public final class AuditionEngine {
         knobPrimed[index] = true
         dsp?.setKnob(index, value: v)
         refreshKnobDisplay(index)
+    }
+
+    // MARK: Expression pedal (local, v1.1)
+
+    /// Plug the audition's expression pedal in or out (`btp_engine_set_expression_plugged`).
+    public func setExpressionPlugged(_ plugged: Bool) {
+        expressionPlugged = plugged
+        dsp?.setExpressionPlugged(plugged)
+        if plugged { dsp?.setKnob(DSPEngine.expressionKnobIndex, value: expressionValue) }
+        refreshKnobs()
+    }
+
+    /// Sweep the expression pedal 0…1000 (heel → toe). Plugs it in if it was not.
+    public func setExpression(_ value: Int) {
+        expressionValue = min(max(value, 0), 1000)
+        if !expressionPlugged {
+            expressionPlugged = true
+            dsp?.setExpressionPlugged(true)
+        }
+        dsp?.setKnob(DSPEngine.expressionKnobIndex, value: expressionValue)
+        refreshKnobs()
+    }
+
+    /// Choose the parameter the expression pedal drives (nil = unassigned), like `MAP 5`.
+    public func setExpressionParam(_ index: Int?) {
+        guard let dsp else {
+            expressionParam = index
+            return
+        }
+        do {
+            if let index {
+                try dsp.setMap(knob: DSPEngine.expressionKnobIndex, slot: Self.slot, param: index)
+            } else {
+                try dsp.setMap(knob: DSPEngine.expressionKnobIndex, slot: nil, param: 0)
+            }
+            expressionParam = index
+        } catch {
+            notice = error.localizedDescription
+        }
+        refreshKnobs()
     }
 
     /// Forget the knob positions so the effect's own defaults apply again. The pedal's
@@ -615,6 +680,18 @@ public final class AuditionEngine {
     /// the knob position is the value).
     private func refreshKnobs() {
         guard let dsp else { return }
+        availableParams = (0..<dsp.paramCount(slot: Self.slot)).map { i in
+            AuditionParam(index: i, name: dsp.paramName(slot: Self.slot, index: i) ?? "?",
+                          unit: dsp.paramUnit(slot: Self.slot, index: i) ?? "")
+        }
+        // A load re-applies the pedal's default map, which never assigns the expression
+        // pedal; put the user's choice back (like the app re-sends MAP 5 after FX).
+        let current = dsp.map(knob: DSPEngine.expressionKnobIndex)?.param
+        if let wanted = expressionParam, wanted < availableParams.count, current != wanted {
+            try? dsp.setMap(knob: DSPEngine.expressionKnobIndex, slot: Self.slot, param: wanted)
+        } else if let wanted = expressionParam, wanted >= availableParams.count {
+            expressionParam = nil
+        }
         for k in knobs.indices {
             if let m = dsp.map(knob: k) {
                 knobs[k].isAssigned = true

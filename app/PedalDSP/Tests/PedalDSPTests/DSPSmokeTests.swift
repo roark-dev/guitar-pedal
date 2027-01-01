@@ -21,10 +21,56 @@ final class DSPSmokeTests: XCTestCase {
     func testLibraryFacts() {
         XCTAssertFalse(DSPEngine.version.isEmpty)
         XCTAssertEqual(DSPEngine.budget, 100)
-        XCTAssertEqual(DSPEngine.builtins.map(\.name), ["None", "Delay", "Tremolo", "Reverb", "Overdrive", "Chorus"])
-        XCTAssertNil(DSPEngine.builtinName(6))
+        XCTAssertEqual(DSPEngine.builtins.map(\.name),
+                       ["None", "Delay", "Tremolo", "Reverb", "Overdrive", "Chorus", "Phaser", "EQ", "Comp", "Boost"])
+        XCTAssertEqual(DSPEngine.builtinIDs, 0...9)
+        XCTAssertNil(DSPEngine.builtinName(10))
         XCTAssertEqual(DSPEngine.slotCount, 2)
         XCTAssertEqual(DSPEngine.knobCount, 4)
+        XCTAssertEqual(DSPEngine.expressionKnobIndex, 4)
+    }
+
+    func testV11BuiltinsLoadAndProcess() throws {
+        let engine = try XCTUnwrap(DSPEngine())
+        let input = Self.pluck(seconds: 0.5)
+        for (id, name, params) in [(6, "Phaser", 4), (7, "EQ", 5), (8, "Comp", 5), (9, "Boost", 3)] {
+            try engine.loadBuiltin(id, slot: 0)
+            XCTAssertEqual(engine.slotName(slot: 0), name)
+            XCTAssertEqual(engine.paramCount(slot: 0), params, name)
+            let out = engine.render(input)
+            XCTAssertFalse(out.contains { $0.isNaN || $0.isInfinite }, name)
+            XCTAssertGreaterThan(out.reduce(0) { $0 + $1 * $1 }, 0, name)
+        }
+        // EQ's fifth param is only reachable through MAP (knob 4 or the expression pedal).
+        try engine.loadBuiltin(7, slot: 0)
+        XCTAssertEqual(engine.knobParamNames, ["Low", "Mid", "High", "Level"])
+        XCTAssertEqual(engine.paramName(slot: 0, index: 4), "MidFreq")
+        try engine.setMap(knob: 3, slot: 0, param: 4)
+        XCTAssertEqual(engine.knobParamNames[3], "MidFreq")
+        // Boost: the db curve — knob 500 on 0-20 dB shows 10 dB.
+        try engine.loadBuiltin(9, slot: 0)
+        engine.setKnob(0, value: 500)
+        XCTAssertEqual(engine.paramDisplay(slot: 0, index: 0), "10dB")
+    }
+
+    func testExpressionKnobDrivesOnlyWhilePlugged() throws {
+        let engine = try XCTUnwrap(DSPEngine())
+        try engine.loadGraph(try Self.wobbleVerbJSON(), slot: 0)
+        XCTAssertNil(engine.map(knob: DSPEngine.expressionKnobIndex), "the default map never assigns the expression pedal")
+        try engine.setMap(knob: DSPEngine.expressionKnobIndex, slot: 0, param: 0)     // Rate
+        XCTAssertEqual(engine.expressionParamName, "Rate")
+        engine.setExpressionPlugged(true)
+        engine.setKnob(DSPEngine.expressionKnobIndex, value: 900)
+        XCTAssertEqual(try XCTUnwrap(engine.paramValue(slot: 0, index: 0)), 0.9, accuracy: 0.002)
+        engine.setExpressionPlugged(false)
+        XCTAssertEqual(try XCTUnwrap(engine.paramValue(slot: 0, index: 0)), 0.9, accuracy: 0.002, "unplugged: the parameter keeps its last value")
+        // Setting the expression knob counts as "plugged in" (btp_dsp.h).
+        engine.setKnob(DSPEngine.expressionKnobIndex, value: 100)
+        XCTAssertEqual(try XCTUnwrap(engine.paramValue(slot: 0, index: 0)), 0.1, accuracy: 0.002)
+        // A load clears the expression map, like FX on the pedal.
+        try engine.loadBuiltin(1, slot: 0)
+        XCTAssertNil(engine.map(knob: DSPEngine.expressionKnobIndex))
+        XCTAssertFalse(engine.render(Self.pluck(seconds: 0.1)).contains { $0.isNaN })
     }
 
     func testGraphCostMatchesTheProtocolExample() throws {

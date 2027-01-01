@@ -379,6 +379,45 @@ final class AuditionEngineTests: XCTestCase {
         XCTAssertEqual(e.phase, .single, "back on the clip, the chosen mode resumes")
     }
 
+    // MARK: Expression pedal (local, v1.1)
+
+    func testLocalExpressionPedalSweepsAParameter() async throws {
+        let (e, backend, _) = make()
+        await e.play(try wobbleVerb())
+        XCTAssertFalse(e.expressionPlugged)
+        XCTAssertNil(e.expressionParam)
+        XCTAssertEqual(e.availableParams.map(\.name), ["Rate", "Depth", "Mix"])
+        e.setExpressionParam(2)                       // Mix
+        XCTAssertEqual(e.expressionParamName, "Mix")
+        e.setExpression(1000)                         // toe down: plugs in and applies
+        XCTAssertTrue(e.expressionPlugged)
+        XCTAssertEqual(e.expressionDisplay, "100%")
+        e.setExpression(0)
+        XCTAssertEqual(e.expressionDisplay, "0%")
+        e.setExpressionPlugged(false)
+        XCTAssertEqual(e.expressionDisplay, "", "unplugged: nothing to show")
+        backend.pump(frames: 1024)
+        XCTAssertEqual(e.state, .playing)
+        // Switching targets keeps the chosen index when the new effect has it (like a
+        // saved MAP 5), and drops it when it does not.
+        e.setExpressionPlugged(true)
+        await e.play(delay)                           // 4 params: index 2 = Mix
+        XCTAssertEqual(e.expressionParamName, "Mix")
+        backend.pump(frames: 2048)
+        await e.play(.builtin(9, name: "Boost"))      // 3 params: index 2 = Level
+        XCTAssertEqual(e.expressionParamName, "Level")
+        e.setExpressionParam(nil)
+        XCTAssertNil(e.expressionParam)
+        XCTAssertEqual(e.expressionDisplay, "")
+        // EQ's fifth param is offered and reachable.
+        backend.pump(frames: 2048)
+        await e.play(.builtin(7, name: "EQ"))
+        XCTAssertEqual(e.availableParams.count, 5)
+        e.setExpressionParam(4)
+        XCTAssertEqual(e.expressionParamName, "MidFreq")
+        XCTAssertEqual(e.knobs.map(\.label), ["Low", "Mid", "High", "Level"], "pots keep the default map")
+    }
+
     private struct AVFailure: LocalizedError {
         var errorDescription: String? { "no device" }
     }

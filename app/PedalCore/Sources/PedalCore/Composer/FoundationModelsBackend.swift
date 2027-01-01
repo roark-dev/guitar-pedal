@@ -91,7 +91,7 @@ public final class FoundationModelsBackend: ComposerBackend, @unchecked Sendable
             P(name: "unit", description: "Hz, ms, %, dB or -", schema: S(type: String.self)),
             P(name: "min", schema: S(type: Double.self)),
             P(name: "max", description: "greater than min", schema: S(type: Double.self)),
-            P(name: "curve", schema: S(name: "Curve", anyOf: ["lin", "log", "exp"])),
+            P(name: "curve", description: "db shows dB and feeds the node 10^(dB/20)", schema: S(name: "Curve", anyOf: ["lin", "log", "exp", "db"])),
             P(name: "default", description: "between min and max", schema: S(type: Double.self)),
             P(name: "targets", schema: S(arrayOf: S(referenceTo: "Target"), minimumElements: 1, maximumElements: 3)),
         ])

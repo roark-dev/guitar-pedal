@@ -180,13 +180,13 @@ final class TCPTransportTests: XCTestCase {
         try await wait("handshake", .seconds(8)) { s.handshake.isFinished }
         XCTAssertEqual(s.handshake, .complete)
         XCTAssertTrue(s.isConnected)
-        XCTAssertEqual(s.model.effects.count, 6)
+        XCTAssertEqual(s.model.effects.count, 10)
         XCTAssertEqual(s.model.slot(.a).effectID, 1)
         XCTAssertEqual(s.model.knobs.map(\.label), ["A Time", "A Feedback", "A Mix", "A Tone"])
         XCTAssertEqual(s.model.seed3Version?.raw, V1Effects.seed3Version)
         XCTAssertEqual(s.model.esp32Version?.raw, V1Effects.esp32Version, "the virtual pedal's bridge answers ESP? and augments VER")
         XCTAssertEqual(s.model.espRSSI, -61)
-        XCTAssertEqual(server.received.prefix(6), ["PING", "ESP?", "VER?", "FXLIST", "STATE?", "KNOBS?"])
+        XCTAssertEqual(server.received.prefix(7), ["PING", "ESP?", "VER?", "FXLIST", "STATE?", "KNOBS?", "EXP?"])
         // Console lines carry the transport tag both ways.
         let tx = s.console.entries.first { $0.direction == .tx }
         let rx = s.console.entries.first { $0.direction == .rx }
@@ -212,7 +212,62 @@ final class TCPTransportTests: XCTestCase {
         XCTAssertEqual(s.handshake, .complete)
         XCTAssertNil(s.model.esp32Version)
         XCTAssertFalse(server.received.contains("ESP?"))
-        XCTAssertEqual(server.received.prefix(5), ["PING", "VER?", "FXLIST", "STATE?", "KNOBS?"])
+        XCTAssertEqual(server.received.prefix(6), ["PING", "VER?", "FXLIST", "STATE?", "KNOBS?", "EXP?"])
+    }
+
+    /// v1.1 over the virtual-pedal link: plug an expression pedal in, MAP 5, sweep it,
+    /// five-token MAP?/STATE?, FX clearing it and the saved map restoring it, unplug, EXP?.
+    func testExpressionPedalOverTCP() async throws {
+        let server = FakePedalServer(options: .init(chunking: .bytes(9)))
+        let (s, _) = makeSession(server: server)
+        s.connect()
+        try await wait("handshake", .seconds(8)) { s.handshake == .complete }
+        XCTAssertFalse(s.model.expressionPlugged)
+        XCTAssertNil(s.model.expressionMap)
+        XCTAssertEqual(s.model.knobsWithExpression.count, 4)
+
+        server.act { $0.plugExpression(true, value: 350) }          // EV EXP 1
+        try await wait("plugged") { s.model.expressionPlugged }
+        XCTAssertEqual(s.model.knobsWithExpression.count, 5)
+        XCTAssertEqual(s.model.expressionKnob.label, "Unassigned", "the default map never assigns knob 5")
+
+        await s.mapKnob(PedalProtocol.expressionKnob, to: .a, param: 2)   // MAP 5 0 2
+        XCTAssertEqual(s.model.expressionMap, KnobMapping(slot: .a, paramIndex: 2))
+        XCTAssertEqual(s.model.expressionKnob.label, "A Mix")
+        XCTAssertTrue(server.received.contains("MAP 5 0 2"))
+
+        for v in [100, 400, 900] { server.act { $0.turnKnob(PedalProtocol.expressionKnob, to: v) } }   // EV KNOB 5 …
+        try await wait("sweep") { s.model.expression == 900 }
+        XCTAssertEqual(s.model.knobValues.count, 4, "the sweep never grows the pot count")
+
+        // Five-token replies: the model keeps four pots and the expression map.
+        let st = try await s.send(.state)
+        if case .state(let snap) = st { XCTAssertEqual(snap.map.count, 5) } else { XCTFail("\(st)") }
+        XCTAssertEqual(s.model.knobCount, 4)
+        XCTAssertEqual(s.model.expressionMap, KnobMapping(slot: .a, paramIndex: 2))
+        let kn = try await s.send(.knobs)
+        XCTAssertEqual(kn, .knobs([500, 500, 500, 500, 900]))
+
+        // FX clears knob 5 ("EV MAP 5 -"); the saved map for this pair puts it back.
+        s.saveCurrentMapAsPreset()
+        await s.loadEffect(id: PedalProtocol.noEffectID, into: .b)   // same pair "1-0", map reset
+        try await wait("settled", .seconds(8)) { !s.isRefreshing && s.busyCommand == nil }
+        XCTAssertTrue(s.console.entries.contains { $0.text == "EV MAP 5 -" })
+        XCTAssertEqual(s.model.expressionMap, KnobMapping(slot: .a, paramIndex: 2), "re-sent from the saved map")
+        XCTAssertTrue(s.currentMapIsSaved)
+
+        server.act { $0.plugExpression(false) }                    // EV EXP 0
+        try await wait("unplugged") { !s.model.expressionPlugged }
+        XCTAssertEqual(s.model.expression, 0)
+        XCTAssertEqual(s.model.expressionMap, KnobMapping(slot: .a, paramIndex: 2), "still mapped while unplugged")
+        XCTAssertEqual(s.model.knobsWithExpression.count, 5, "row stays while mapped")
+
+        let exp = try await s.send(.expression)
+        XCTAssertEqual(exp, .expression(plugged: false, value: 0, mapping: KnobMapping(slot: .a, paramIndex: 2)))
+        await s.unmapKnob(PedalProtocol.expressionKnob)
+        XCTAssertNil(s.model.expressionMap)
+        XCTAssertEqual(s.model.knobsWithExpression.count, 4)
+        XCTAssertTrue(s.console.transcript.contains("[TCP] ← EXP 0 0 0:2"))
     }
 
     func testSessionReconnectsWhenTheVirtualPedalRestarts() async throws {
@@ -231,7 +286,7 @@ final class TCPTransportTests: XCTestCase {
         server.options.accept = true                // restarted
         try await wait("reconnected", .seconds(8)) { s.isConnected && s.handshake == .complete }
         XCTAssertEqual(s.reconnectAttempt, 0)
-        XCTAssertEqual(s.model.effects.count, 6)
+        XCTAssertEqual(s.model.effects.count, 10)
     }
 
     func testSessionGivesUpWhenNothingListens() async throws {

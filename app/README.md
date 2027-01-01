@@ -66,7 +66,7 @@ later under `PedalApp/Shared` or `PedalApp/Resources` are picked up automaticall
 |---|---|---|
 | **Home** | link status, slot **A** and **B** cards (effect name, on/off), global **Bypass**, tempo with **Tap**, four knob tiles (what each knob drives + its value in real units when the firmware sends a range) | `STATE?`, `KNOBS?`, `ON`, `BYP`, `TEMPO`, `EV *` |
 | **Effects** | pick an effect for a slot (built-in and your custom ones), empty a slot | `FXLIST`, `PARAMS`, `FX <slot> <id>` |
-| **Mapping** | the single place the knob map is edited: per knob choose slot + parameter or *Unassigned*; save the map for the current pair of effects so the app re-sends it after every effect change; restore the pedal's default | `MAP <knob> <slot> <param>`, `MAP <knob> -`, `MAP?` |
+| **Mapping** | the single place the knob map is edited: per knob choose slot + parameter or *Unassigned*; a fifth row for the **expression pedal** (knob 5, v1.1) appears while one is plugged in; save the map for the current pair of effects so the app re-sends it after every effect change; restore the pedal's default | `MAP <knob> <slot> <param>`, `MAP <knob> -`, `MAP?`, `EXP?` |
 | **Audition** (card on Graph detail, built-in effect rows, composer "Hear it") | hear the effect through the pedal's own DSP running on this device: Play/Stop, demo clip (Loop with a 0.5 s gap, or Play once) or live input, **Dry / Effect** toggle (click-free, keeps playing), one-tap **A/B: dry, then effect** (the composer's "Hear it" starts with it), the pedal's cost/budget, four knobs that drive **only the local engine** ("Audition knobs (this device only)") | none — no hardware involved |
 | **Library** | your custom effects (file per graph in Application Support, optionally iCloud Drive), import/export `.pedalfx.json`, validation report, signal diagram, upload to a pedal id 100–114, try on the scratch id 115, delete from the pedal | `PRIMS`, `UPLOAD`/`DATA`/`COMMIT`, `DEL`, `GRAPH?` |
 | **Compose** | describe an effect in words; the on-device model (Apple Intelligence, iOS 26 / macOS 26) proposes a graph, the app validates it against the catalogue and retries with the reasons; *Try on pedal*, *Save*, *Keep on pedal*; edits show a parameter diff | as Library |
@@ -106,8 +106,10 @@ relinking clause or swap the reverb (details in `PedalDSP/Sources/CPedalDSP/LICE
   write a knob value; knob tiles are read-only.
 - **The pedal is the source of truth.** The app sends a command and updates its state only
   from the pedal's `OK`/`EV` lines; optimistic UI is limited to button highlight.
-- **Four knobs, but a constant.** `PedalProtocol.defaultKnobCount = 4`; the live knob count
-  follows the `MAPS` reply, so a three-knob firmware still works.
+- **Four knobs, but a constant.** `PedalProtocol.defaultKnobCount = 4`; the live pot count
+  follows the `KNOBS?` reply (pots, then the expression value), so a three-knob firmware
+  still works. The expression pedal is knob 5 (protocol v1.1): never set by the firmware's
+  default map, shown only while plugged in, re-sent from a saved map like the pots.
 - **Knob map lives in the app.** Firmware resets the map to its default after every `FX`;
   the app re-sends your saved map for that pair of effects (`PedalSession.applyCurrentPreset`).
 - **One hand, on a dark stage.** Large rounded type, 44-pt+ targets, amber accent, slot A

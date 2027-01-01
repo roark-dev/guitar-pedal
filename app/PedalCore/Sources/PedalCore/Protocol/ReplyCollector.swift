@@ -58,6 +58,7 @@ public struct ReplyCollector: Sendable {
         case .knobs(let k): return .knobs(k)
         case .switchMode(let m): return .switchMode(m)
         case .esp(let v, let r): return .esp(version: v, rssi: r)
+        case .expression(let p, let v, let m): return .expression(plugged: p, value: v, mapping: m)
         case .graphInfo(let g): return .graphInfo(g)
         case .error(let c, let t): return .error(code: c, text: t)
         case .unknown(let k, let a): return .unknown(keyword: k, args: a)

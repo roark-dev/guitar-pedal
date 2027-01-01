@@ -37,6 +37,8 @@ public enum Command: Hashable, Sendable {
     case knobs
     /// `ESP?` — answered by the bridge, never forwarded to the Seed3.
     case esp
+    /// v1.1: `EXP?` — the expression pedal's plugged state, position and map.
+    case expression
     /// `PRIMS` — primitive catalogue for custom effects.
     case primitives
     /// `UPLOAD <id> <name> <bytes>`
@@ -77,6 +79,7 @@ public enum Command: Hashable, Sendable {
         case .state: return "STATE?"
         case .knobs: return "KNOBS?"
         case .esp: return "ESP?"
+        case .expression: return "EXP?"
         case .primitives: return "PRIMS"
         case .uploadBegin(let id, let name, let bytes): return "UPLOAD \(id) \(name) \(bytes)"
         case .uploadData(let chunk): return "DATA \(chunk)"
@@ -98,10 +101,10 @@ public enum Command: Hashable, Sendable {
                 throw CommandError.invalidArgument("tempo must be \(PedalProtocol.tempoRange.lowerBound)-\(PedalProtocol.tempoRange.upperBound) ms")
             }
         case .map(let knob, _, let param):
-            guard PedalProtocol.knobRange.contains(knob) else { throw CommandError.invalidArgument("knob must be 1-4") }
+            guard PedalProtocol.knobRange.contains(knob) else { throw CommandError.invalidArgument("knob must be 1-5 (5 = expression pedal)") }
             guard param >= 0 else { throw CommandError.invalidArgument("param index must be >= 0") }
         case .unmap(let knob):
-            guard PedalProtocol.knobRange.contains(knob) else { throw CommandError.invalidArgument("knob must be 1-4") }
+            guard PedalProtocol.knobRange.contains(knob) else { throw CommandError.invalidArgument("knob must be 1-5 (5 = expression pedal)") }
         case .uploadBegin(let id, let name, let bytes):
             guard PedalProtocol.customEffectIDs.contains(id) else {
                 throw CommandError.invalidArgument("custom effect id must be 100-115")
@@ -163,6 +166,7 @@ public enum Command: Hashable, Sendable {
         case .state: return .single(keywords: ["ST"])
         case .knobs: return .single(keywords: ["KN"])
         case .esp: return .single(keywords: ["ESP"])
+        case .expression: return .single(keywords: ["EXP"])
         case .graphQuery: return .single(keywords: ["GRAPH"])
         case .raw: return .none
         }
@@ -226,6 +230,7 @@ public enum Command: Hashable, Sendable {
         case ("STATE?", 1): self = .state
         case ("KNOBS?", 1): self = .knobs
         case ("ESP?", 1): self = .esp
+        case ("EXP?", 1): self = .expression
         case ("PRIMS", 1): self = .primitives
         case ("UPLOAD", 2):
             if t[1] == "ABORT" { self = .uploadAbort } else { self = .raw(trimmed) }

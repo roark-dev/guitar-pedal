@@ -201,10 +201,59 @@ struct AuditionCard: View {
             ForEach(engine.knobs) { knob in
                 AuditionKnobRow(knob: knob, enabled: showsKnobs) { v in engine.setKnob(knob.index, value: v) }
             }
-            if !showsKnobs {
+            if showsKnobs {
+                expressionRow
+            } else {
                 Text("Press Play to see what each knob drives.").font(Theme.captionFont).foregroundStyle(Theme.textDim)
             }
         }
+    }
+
+    /// A local expression pedal (the firmware's knob 5): plug it in, pick the parameter
+    /// it drives — any of the effect's params, including a fifth one — and sweep it.
+    private var expressionRow: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 10) {
+                Toggle(isOn: Binding(get: { engine.expressionPlugged }, set: { engine.setExpressionPlugged($0) })) {
+                    Text("Expression pedal").font(Theme.bodyFont)
+                }
+                .toggleStyle(.switch)
+                .tint(Theme.accent)
+                .accessibilityLabel("Local expression pedal plugged in")
+                Spacer()
+                Picker("Drives", selection: Binding(
+                    get: { engine.expressionParam ?? -1 },
+                    set: { engine.setExpressionParam($0 < 0 ? nil : $0) })) {
+                    Text("Unassigned").tag(-1)
+                    ForEach(engine.availableParams) { p in
+                        Text(p.unit.isEmpty || p.unit == "none" ? p.name : "\(p.name) (\(p.unit))").tag(p.index)
+                    }
+                }
+                .pickerStyle(.menu)
+                .font(Theme.captionFont)
+                .accessibilityLabel("Parameter the expression pedal drives")
+            }
+            HStack(spacing: 10) {
+                Text("heel").font(Theme.captionFont).foregroundStyle(Theme.textDim)
+                Slider(value: Binding(get: { Double(engine.expressionValue) }, set: { engine.setExpression(Int($0.rounded())) }),
+                       in: 0...1000, step: 1)
+                    .disabled(engine.expressionParam == nil)
+                    .accessibilityLabel("Expression pedal position")
+                    .accessibilityValue(engine.expressionDisplay.isEmpty ? "\(engine.expressionValue / 10) percent" : engine.expressionDisplay)
+                Text("toe").font(Theme.captionFont).foregroundStyle(Theme.textDim)
+                Text(engine.expressionPlugged ? (engine.expressionDisplay.isEmpty ? "—" : engine.expressionDisplay) : "unplugged")
+                    .font(Theme.captionFont.monospacedDigit())
+                    .foregroundStyle(Theme.textDim)
+                    .frame(width: 72, alignment: .trailing)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            }
+            if engine.expressionParam == nil {
+                Text("Pick a parameter for the pedal to drive — e.g. Sweep on the wah, MidFreq on the EQ.")
+                    .font(Theme.captionFont).foregroundStyle(Theme.textDim)
+            }
+        }
+        .padding(.top, 4)
     }
 
     private func computeStaticCost() {

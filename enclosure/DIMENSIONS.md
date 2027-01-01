@@ -48,6 +48,7 @@ Option A (`layout = 0`): 150 wide, pots 37.5/75/112.5, encoder (128, 23.75), swi
 | Output 1/4" TS | left (−X) | 40.5 mm from far edge (Y +12) | Ø9.5 (+clr) | ORCH |
 | Output 2 (optional) | left | 68.5 mm from far edge (Y −16) | Ø9.5 (+clr) | ORCH/PINMAP |
 | DC-099 | far (+Y) | centred (X 0) | Ø12 (+clr) | ORCH |
+| **USB-C firmware port** (`usb_on`) | far | centre **X −40** (left of the DC jack, player's right when facing the back), **Z 32**; flange spans X −53…−27, Z 25…39 | body cut-out **14 × 9** (+clr, r1 corners) = `usb_w × usb_h`; two **Ø3.4** screw holes (`usb_screw_d`) on a **20 mm** pitch (`usb_screw_pitch`) at X −50 / −30 for **M3 × 10 screws with M3 nuts inside** (inserts will not fit in the 3 mm land between cut-out and screw; set 2.0 for M2.5 self-tap) | two-screw flanged extension, SparkFun CAB-15455 style / Amazon generic; sizes are the typical generic — **MUST-MEASURE** |
 | Expression TRS | far | X +60 (toward input side, away from the ESP32; moved from +40 to make room for the vents, 15 mm clear of the corner post, clear of the board) | Ø9.5 (+clr) | ORCH; position ASM |
 
 ### Vents (`vents = 1`, all sizes params in base.part)
@@ -65,6 +66,8 @@ Option A (`layout = 0`): 150 wide, pots 37.5/75/112.5, encoder (128, 23.75), swi
 **Jack pockets (`jack_pocket`, default 0):** the base wall is 3 mm thick everywhere at the jack holes ("4 walls" in PRINT.md is the slicer perimeter count, not the thickness), so a 7 mm NYS229-class thread leaves ~4 mm for the nut and no pocket is needed. If a measured thread is under 6.5 mm, set `jack_pocket = 1`: Ø16 × 1 mm inside pockets at J1 (right), J2/J3 (left) and J5 TRS (far wall, X +60, outside the vent pad zone) leave 2 mm of wall at the hole; checks still pass with it on. The DC-099 (~7.5 mm thread) needs none.
 
 **7805 placement (confirmed by electrical):** X ≈ +24, Y ≈ +35 on the board, ≈ 13 mm from the far wall, fins vertical, directly under the exhaust slots.
+
+**USB port placement — why here.** The Seed3's USB-C faces the left wall (PERFBOARD.md), but the left wall has no legal spot: with ≥ 8 mm to the two output-jack nuts (Y 3.9–20.1 and −24.1…−7.9, Z 21.9–38.1) and to the corner posts (|Y| ≥ 40), no 26 mm flange fits in any segment, nor above or below the nut band (ledge at Z 51, floor at 3). The far wall left of the DC jack is the only flat stretch: flange 19 mm from the DC nut, 22 mm from the corner post, vents and TRS on the other side of the DC jack. Z 32 puts the molded body (Z 27.5–36.5, reaching in to Y ≈ 29.5) 5 mm above the ESP32 (checked) and 14 mm above the board; the rear-left standoff is below it. Pigtail to the Seed3's USB-C ≈ 60 mm in a straight line — a 15 cm (6 in) cable is enough. Note Adafruit **4218** is the *round, nutted* style (Ø21.5–27 hole, ~Ø29.5 nut) and does not match this cut-out; if Ben buys that one, change the far-wall cut to a Ø22 hole (`usb_on = 0` and add a hole) and tell me.
 
 Why Z 30: jack bodies (modelled 16 × 12 × 25) then sit at Z 22–38, below every pot/encoder body (≥ 42.5) and above the perfboard edge (≤ 12.6), so jack Y positions can move freely without clashes.
 
@@ -122,3 +125,4 @@ Clearance Seed3 → pot bodies = **14.9 mm** (≥ 12 required, checked). Seed3 �
 | 14 | Perfboard actual size and where you drill the 4 holes | Standoff positions | base `board_w/d`, `board_hole_in`, `board_pos` |
 | 15 | Knob Ø and skirt height, bore type (D or round) | 35 mm pitch leaves 15 mm between Ø20 knobs | knob.part |
 | 16 | Printed lid thickness and pocket floors after printing (first layers squish) | Confirms 2.5 mm at pots and 3 mm at LEDs | `lid_t`, pocket depths |
+| 17 | **USB-C panel port**, part in hand: flange W × H, body cut-out W × H, screw pitch and screw size (M3 or M2.5), body depth behind the flange, cable length | Cut-out and screw holes are modelled from typical generic numbers (14 × 9, 20 mm, M3); SparkFun's is 18 mm pitch | base `usb_w`, `usb_h`, `usb_screw_pitch`, `usb_screw_d`; usb_port.part `flange_w/h`, `body_l` |

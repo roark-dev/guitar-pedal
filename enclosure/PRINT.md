@@ -12,7 +12,7 @@ The same files are under **Build it** in the model page: https://claude.ai/artif
 
 1. **Gauge plate first** (~20–25 min, ~9 g). Test-fit a pot, LED bezel, jack and footswitch bushing, an M3 screw, and melt two inserts into its bosses. Adjust `clr` (default +0.3 mm) in `main.asm` if holes are tight or sloppy, and `insert_d` if the inserts are loose or split the boss. Re-export before printing the box.
 2. **Lid** (2.5–4 h, ~89 g). Check the knob-row pockets come out 2.5 mm thick and the OLED recess floor 1.9 mm.
-3. **Base** (4–6 h, ~178 g). Fit inserts while the lid prints.
+3. **Base** (4–6 h, ~177 g). Fit inserts while the lid prints.
 
 Time estimates are for 0.2 mm layers at Bambu "standard" PETG speeds on an X1C/P1S; H2D similar; the A1 Mini is slower.
 
@@ -38,6 +38,8 @@ The box is now **175 mm wide**. That is inside the A1 Mini's 180 mm bed only by 
 | Elephant's foot | the model has a 0.6 mm chamfer on the base bottom and 1.5 mm on the lid top; set 0.1 mm elephant-foot compensation too | | |
 
 The 3MF carries these walls/infill/layer values as a height-range modifier per object (Process › Objects). Bambu Studio applies them over the global preset; check them there rather than in the global tab. STL files take whatever your preset says, so set the lid to 100 % infill by hand if you slice the STL.
+
+USB-C port: a 14 × 9 mm rectangular hole in the far wall with two Ø3.4 screw holes; its 14 mm top edge is a short bridge and prints without support (checked, longest bridge 13 mm). Fit the port from outside with the kit's M3 × 10 screws and M3 nuts (or nylocs) on the inside.
 
 Vents: the six exhaust slots are vertical stadium slots in the far wall; their arched tops are 2 mm bridges and print without support. The six intake slots are holes in the first layers of the floor; the first-layer squish can narrow them by ~0.2 mm (the 0.3 mm chamfer and the 2.4 mm width allow for it). After printing, hold the base up to the light and poke a 2 mm drill or a cable tie through any intake slot that skinned over.
 

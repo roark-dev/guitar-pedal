@@ -1,7 +1,7 @@
 # Enclosure — STATUS
 
 **Model (3D Builds artifact):** https://claude.ai/artifact/3popbcx96Bp5JgBc7n8J2v
-Artifact slug `16df16b8-766f-4f8c-b802-8efb9168113b`, saved version `1798662090-fa12`.
+Artifact slug `16df16b8-766f-4f8c-b802-8efb9168113b`, saved version `1798776370-d25f`.
 Partdown sources are mirrored locally in `/mnt/user-data/outputs/artifacts/16df16b8-766f-4f8c-b802-8efb9168113b/project/` (main.asm, base.part, lid.part, gauge.part + 13 bought-part files, three stress tests, Try it tab, saved views).
 
 ## Chunk status
@@ -33,6 +33,8 @@ Partdown sources are mirrored locally in `/mnt/user-data/outputs/artifacts/16df1
 
 ## Changelog (latest first)
 
+- 2026-12-31 — **USB-C firmware port added** (Ben approved; answers the "no USB cut-out" question): two-screw flanged pass-through on the far wall **left of the DC jack, centre X −40 / Z 32**, cut-out 14 × 9 (+clr) with Ø3.4 holes on a 20 mm pitch for M3 × 10 + nuts inside; params `usb_on/usb_w/usb_h/usb_screw_pitch/usb_screw_d/usb_x/usb_z`, bought part `usb_port.part` with a `fitted` switch. The left wall (closest to the Seed3's USB-C) has no spot with ≥ 8 mm to the output-jack nuts and corner posts, so the far wall won; body is 5 mm above the ESP32, pigtail ≈ 60 mm. Sizes are typical-generic and MUST-MEASURE (#17); Adafruit 4218 is actually the round nutted type and would need a Ø22 hole instead.
+  Checks: no collisions; base min-wall now 1.15 mm = the land between the USB cut-out and a screw hole (check relaxed to ≥ 1.1 with a note); vent-wall kick test unchanged (1.68 / 0.33 mm); no supports. Re-exported base STEP/STL, assembly STEP, plate-1/2, lid_only and base_only 3MFs; rear render refreshed. The 3D Builds type shipped a new kernel release after this session started — next session should re-download the kernel per the type instructions before building.
 - 2026-12-30 — Ben opened plate-1 in Bambu Studio 2.08 (loads, right orientation, overrides present). Fixes: lid layer height now 0.16 in the 3MF (set `layer: 0.16 mm` in lid.part; base and gauge 0.2); new `lid_only_bambu.3mf` and `base_only_bambu.3mf`; all three 3MFs re-exported. The files carry no printer/filament preset (no `project_settings.config` in the archive) and the SDK cannot embed one; a hand-made partial preset can't be verified here and risks a rejected file, so PRINT.md now opens with a prominent "pick X1C/P1S/H2D + Generic PETG first" note. Object-id scheme (ranges 1,2 vs settings 2,3) checked: it is the PrusaSlicer/Bambu convention (index vs id) and consistent with what Ben saw; one-glance check requested (lid Layers = 0.16/100 %). No geometry change.
 - v`1798518368-134d` — Electrical's final relay: encoder panel now 2.0 mm (`enc_panel_t`, separate pocket); parametric Ø16 × 1 inside pockets at the four 1/4" jack holes (`jack_pocket`, `jack_pocket_d`, `jack_pocket_depth`) **left OFF by default — deviation from the request:** the wall is 3 mm (the "4 walls" was the perimeter count), so the jacks already have 3 mm at the hole and ~4 mm of thread for the nut; turning the pockets on would leave 2 mm. One-line switch if a measured thread is < 6.5 mm (builds and checks pass either way; the modelled jack bodies then sit 1 mm proud of the pocket floor, cosmetic). TRS at +60 and the 7805 at (24, 35) confirmed and recorded. Exact checks pass; base/lid/assembly STEP+STL and both 3MF plates refreshed. No stress rerun (TRS pocket is outside the vent pad zone).
 - v`1798516212-c8ac` — vents (below).

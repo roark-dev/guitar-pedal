@@ -3,6 +3,9 @@
 * Included by 01_input_stage.cir, 02_output_stage.cir, 03_bias_psrr.cir,
 * 04_passthrough.cir.  Reference designators match the KiCad schematic.
 * Supply: single +9 V pedal supply after the 1N5817 (nominal 8.6 V).
+* U1 is specified as TLC2272 (CMOS, input CM to V-) since the 2026-12-31 review; it is simulated with
+* the TL072 macromodel (same pinout, gain/THD/frequency response are the same to within the model's
+* accuracy); the common-mode limits are datasheet numbers, see ANALOG.md.
 * ---------------------------------------------------------------------------
 .include models/TL072.301
 .model D1N4148 D(IS=4.352E-9 N=1.906 BV=110 IBV=0.0001 RS=0.6458 CJO=7.048E-13 VJ=0.869 M=0.03 FC=0.5 TT=3.48E-9)
@@ -35,8 +38,9 @@ C26 VBIAS_OUT 0 100u
 
 * ---- input stage (U1A), jack -> Seed audio in ------------------------------
 * JACK_IN is the tip of J1.
+R31 JACK_IN 0 1Meg                   ; DC bleed: keeps the tip at 0 V unplugged (plug-in pop fix, review 2026-12-31)
 C20 JACK_IN IN1 100n                 ; film, input coupling
-R3  IN1 VBIAS_IN 1Meg                ; sets Zin = 1 MOhm and biases the + input
+R3  IN1 VBIAS_IN 1Meg                ; biases the + input; Zin = R31 || R3 = 500k at audio
 R4  IN1 INP 1k                       ; series RF/ESD limit into the JFET gate
 XU1A INP FB P9V 0 OUTA TL072
 R5  OUTA FB 4.7k                     ; gain = 1 + 4.7k/22k = 1.214
@@ -65,4 +69,4 @@ R10 INN OUTB 10k                     ; gain = -1 (inverting; CM pinned at VBIAS_
 XU2A VBIAS_OUT INN P9V 0 OUTB TL072
 R11 OUTB OC {ROUTSER}
 C25 OC JACK_OUT 10u                  ; electrolytic, + at OC side
-R12 JACK_OUT 0 100k                  ; pull-down: keeps the jack at 0 V DC
+R12 JACK_OUT 0 10k                   ; pull-down: keeps the jack at 0 V DC; 10k (was 100k) so the power-up bias ramp is differentiated away (fc = 1.6 Hz alone, 3.2 Hz with a 10k amp)

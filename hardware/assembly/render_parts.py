@@ -126,16 +126,18 @@ def to220():
     return svg("".join(body)), "7805 · printed face toward you: IN · GND · OUT left→right · heatsink clipped on", "Metal tab at the back. If the print faces you and the legs hang down, the left leg is IN."
 
 
-def dip8():
+def dip8(name="TL072"):
     body = ['<rect x="34" y="34" width="92" height="52" rx="3" fill="#222" stroke="#000"/>',
             '<path d="M34 60 a7 7 0 0 0 14 0 a7 7 0 0 0 -14 0" fill="#f7f5ef"/>',
-            '<circle cx="46" cy="76" r="3" fill="#eee"/>', text(86, 64, "TL072", 12, weight="bold", fill="#fff")]
+            '<circle cx="46" cy="76" r="3" fill="#eee"/>', text(86, 64, name, 12, weight="bold", fill="#fff")]
     for i in range(4):
         x = 46 + i * 24
         body.append(f'<rect x="{x - 3}" y="86" width="6" height="12" fill="#999"/><rect x="{x - 3}" y="22" width="6" height="12" fill="#999"/>')
         body.append(text(x, 110, str(i + 1), 8)); body.append(text(x, 18, str(8 - i), 8))
     body.append(text(80, 10, "notch LEFT · pin 1 at the dot", 8, fill="#555"))
-    return svg("".join(body)), "TL072 · DIP-8 · notch/dot marks pin 1", "The two TL072s are identical — either one. The half-moon notch (or a dot) marks the pin-1 end."
+    if name == "TLC2272":
+        return svg("".join(body)), "TLC2272 · DIP-8 · notch/dot marks pin 1 (U1 only)", "Read the print: U1 is the TLC2272, U2 the TL072 — same package, same notch-left orientation, not interchangeable once both are in. Until the TLC2272 arrives, a TL072 in U1's socket works."
+    return svg("".join(body)), f"{name} · DIP-8 · notch/dot marks pin 1", "The TL072s are identical — either one for U2 (and for U1 as the fallback). The half-moon notch (or a dot) marks the pin-1 end."
 
 
 def jumper(colour, u=True):
@@ -278,8 +280,8 @@ def picture(kind, **kw):
         return ferrite()
     if kind == "U4":
         return to220()
-    if kind == "TL072":
-        return dip8()
+    if kind in ("TL072", "TLC2272"):
+        return dip8(kind)
     if kind == "jumper":
         return jumper(kw["colour"], u=True)
     if kind == "wire":

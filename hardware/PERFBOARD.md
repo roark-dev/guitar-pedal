@@ -96,7 +96,7 @@ Top view with the bottom wiring shown through (useful for checking a single net)
 | FB2 | 76R@100MHz | 30E | 30B | flat |  bead to ESP32 branch |
 | R1 | 10k (brown-black-black-red-brown) | 23F | 23J | flat |  VBIAS_IN divider top (with R26) |
 | R2 | 22k (red-red-black-red-brown) | 25N | 25K | flat |  VBIAS_IN divider bottom -> 5.15 V |
-| R3 | 1M (brown-black-black-yellow-brown) | 29P | 29O | standing (one lead folded over the top) |  input impedance / bias |
+| R3 | 1M (brown-black-black-yellow-brown) | 29P | 29O | standing (one lead folded over the top) |  input bias; Zin = R31 || R3 = 500k |
 | R4 | 1k (brown-black-black-brown-brown) | 28P | 28M | flat |  gate series |
 | R5 | 4.7k (yellow-violet-black-brown-brown) | 26M | 27M | standing (one lead folded over the top) |  feedback |
 | R6 | 22k (red-red-black-red-brown) | 27N | 27Q | flat |  gain set: G = 1 + 4.7k/22k = 1.21; omit for unity |
@@ -105,7 +105,7 @@ Top view with the bottom wiring shown through (useful for checking a single net)
 | R9 | 10k (brown-black-black-red-brown) | 14N | 11N | flat |  inverting input R |
 | R10 | 10k (brown-black-black-red-brown) | 10M | 11M | standing (one lead folded over the top) |  feedback, gain -1 |
 | R11 | 100R (brown-black-black-black-brown) | 10N | 10O | standing (one lead folded over the top) |  output series (1k fallback) |
-| R12 | 100k (brown-black-black-orange-brown) | 12P | 13P | standing (one lead folded over the top) |  jack pull-down |
+| R12 | 10k (brown-black-black-red-brown) | 12P | 13P | standing (one lead folded over the top) |  jack pull-down; 10k (was 100k) so the bias power-up ramp is differentiated away (review 2026-12-31) |
 | R13 | 10k (brown-black-black-red-brown) | 20O | 20P | standing (one lead folded over the top) |  mutes the unused Audio In R |
 | R14 | 22k (red-red-black-red-brown) | 18F | 18J | flat |  VBIAS_OUT divider top |
 | R15 | 22k (red-red-black-red-brown) | 16J | 16N | flat |  VBIAS_OUT divider bottom -> 4.3 V |
@@ -116,67 +116,17 @@ Top view with the bottom wiring shown through (useful for checking a single net)
 | R20 | 1k (brown-black-black-brown-brown) | 3J | 3N | flat |  Seed3 TX -> ESP32 GPIO4 series |
 | R21 | 1k (brown-black-black-brown-brown) | 4J | 4N | flat |  ESP32 GPIO5 -> Seed3 RX series |
 | R22 | 10k (brown-black-black-red-brown) | 9C | 12C | flat |  tip series |
-| R23 | 1M (brown-black-black-yellow-brown) | 15E | 15D | **flat hairpin** (body horizontal 2 mm above the board, lead folded back down) — this hole is under the DC-jack body, ≤ 9 mm headroom |  tip pull-up |
+| R23 | 1M (brown-black-black-yellow-brown) | 15E | 15D | flat hairpin (body horizontal 2 mm above the board, lead folded back down) - under the DC-jack body |  tip pull-up |
 | R24 | 1k (brown-black-black-brown-brown) | 9E | 9D | standing (one lead folded over the top) |  ring supply, current limit |
 | R25 | 10k (brown-black-black-red-brown) | 10D | 13D | flat |  ring sense series |
 | R26 | 4.7k (yellow-violet-black-brown-brown) | 24J | 24N | flat |  in series with R1 |
 | R27 | 10k (brown-black-black-red-brown) | 15M | 15J | flat |   |
 | R28 | 10k (brown-black-black-red-brown) | 11H | 12H | standing (one lead folded over the top) |   |
 | R29 | 100R (brown-black-black-black-brown) | 14H | 15H | standing (one lead folded over the top) |  output series (1k fallback) |
-| R30 | 100k (brown-black-black-orange-brown) | 15I | 14I | standing (one lead folded over the top) |  jack pull-down |
+| R30 | 10k (brown-black-black-red-brown) | 15I | 14I | standing (one lead folded over the top) |  jack pull-down; 10k (was 100k), see R12 |
+| R31 | 1M (brown-black-black-yellow-brown) | 30R | 30U | flat |  tip bleed: keeps the unplugged tip at 0 V so plugging in does not pop (review 2026-12-31) |
 
 Modules: Seed3 pins 40…21 in holes 6R…25R (rear row), pins 1…20 in 6X…25X (front row). ESP32-C3: col 8 rows B…I = GPIO0, GPIO1, GPIO2, GPIO3, GPIO4, 3V3, GND, 5V; col 2 rows B…I = GPIO21, GPIO20, GPIO10, GPIO9, GPIO8, GPIO7, GPIO6, GPIO5. U1: 26L 27L 28L 29L = pins 1 2 3 4, 26I 27I 28I 29I = pins 8 7 6 5. U2: 10L…13L = pins 1…4, 10I…13I = pins 8…5. U4 7805: 24C IN, 25C GND, 26C OUT.
-
-
-Panel-part wire landing pads (red squares in the drawings; a pad may also hold a component lead or a
-module pin — then the wire is soldered onto that same joint):
-
-| Panel part | Lug | Hole | Net |
-|---|---|---|---|
-| D6 RED 5mm | 1 | 5S | GND |
-| D6 RED 5mm | 2 | 1N | LED1_A |
-| D7 BLUE 5mm | 1 | 5X | GND |
-| D7 BLUE 5mm | 2 | 2N | LED2_A |
-| ENC1 EC11 | A | 10X | ENC_A |
-| ENC1 EC11 | B | 11X | ENC_B |
-| ENC1 EC11 | C | 5U | GND |
-| ENC1 EC11 | S1 | 12X | ENC_SW |
-| ENC1 EC11 | S2 | 5T | GND |
-| J1 1/4in TS IN | S | 30P | GND |
-| J1 1/4in TS IN | T | 30Q | IN_TIP |
-| J2 1/4in TS OUT L | S | 9G | GND |
-| J2 1/4in TS OUT L | T | 11P | OUT_TIP_L |
-| J3 1/4in TS OUT R | S | 13G | GND |
-| J3 1/4in TS OUT R | T | 16I | OUT_TIP_R |
-| J4 DC-099 2.1mm | 1 | 18A | GND |
-| J4 DC-099 2.1mm | 2 | 18E | +9V_RAW |
-| J5 1/4in TRS EXP | R | 9D | EXP_R |
-| J5 1/4in TRS EXP | S | 9A | GND |
-| J5 1/4in TRS EXP | T | 9C | EXP_T |
-| J6 OLED 2.42in SSD1309 | 1 | 1Q | GND |
-| J6 OLED 2.42in SSD1309 | 2 | 1P | +3V3D |
-| J6 OLED 2.42in SSD1309 | 3 | 14X | OLED_SCK |
-| J6 OLED 2.42in SSD1309 | 4 | 16X | OLED_MOSI |
-| J6 OLED 2.42in SSD1309 | 5 | 17X | OLED_RES |
-| J6 OLED 2.42in SSD1309 | 6 | 15X | OLED_DC |
-| J6 OLED 2.42in SSD1309 | 7 | 13X | OLED_CS |
-| RV1 B10K | 1 | 10A | GND |
-| RV1 B10K | 2 | 16C | KNOB1 |
-| RV1 B10K | 3 | 16E | +3V3A |
-| RV2 B10K | 1 | 11A | GND |
-| RV2 B10K | 2 | 17C | KNOB2 |
-| RV2 B10K | 3 | 12E | +3V3A |
-| RV3 B10K | 1 | 13A | GND |
-| RV3 B10K | 2 | 18C | KNOB3 |
-| RV3 B10K | 3 | 11E | +3V3A |
-| RV4 B10K | 1 | 15A | GND |
-| RV4 B10K | 2 | 10B | KNOB4 |
-| RV4 B10K | 3 | 10E | +3V3A |
-| SW1 FOOTSW 1 | 1 | 6X | FSW1 |
-| SW1 FOOTSW 1 | 2 | 5W | GND |
-| SW2 FOOTSW 2 | 1 | 7X | FSW2 |
-| SW2 FOOTSW 2 | 2 | 5V | GND |
-
 
 ## 5. Soldering order
 
@@ -186,8 +136,8 @@ by them. Check each group with the meter before the next.
 | # | Group | Parts | Check before moving on |
 |---|---|---|---|
 | 1 | Sockets | two 1×20 female headers in rows R and X (cols 6–25), two 1×8 in cols 2 and 8 (rows B–I), two DIP-8 sockets (U1 at 26–29 I/L, U2 at 10–13 I/L, notch left). Solder one pin, check the socket is flat and square, then the rest. | continuity between every socket pin and its pad; no bridge between neighbours (OL on resistance) |
-| 2 | Bare buses | row A, row F, row G, col 19, col 30, col 5, row X (cols 26–30), row Q (25–26), row E (9–16) as listed in the wire table | GND buses all 0 Ω to each other **after** their link wires in step 8; +9V bus OL to every GND bus; 3V3A buses OL to both |
-| 3 | Resistors (flat) | R1, R2, R4, R6, R7, R8, R9, R14, R15, R16, R17, R18, R19, R20, R21, R22, R25, R26, R27 | values with the meter before inserting (the colour bands are in the table) |
+| 2 | Bare buses | row A, row F, row G, col 19, col 30 (H–P and U–X), col 5, row X (cols 26–30), row Q (25–26), row E (9–16) as listed in the wire table | GND buses all 0 Ω to each other **after** their link wires in step 8; +9V bus OL to every GND bus; 3V3A buses OL to both |
+| 3 | Resistors (flat) | R1, R2, R4, R6, R7, R8, R9, R14, R15, R16, R17, R18, R19, R20, R21, R22, R25, R26, R27, R31 | values with the meter before inserting (the colour bands are in the table) |
 | 4 | Diodes | D1, D3 (1N5817, band = pin 1 hole), D2, D4, D5 (1N4148) | diode mode: 0.2–0.3 V for 1N5817, 0.55–0.7 V for 1N4148, forward only |
 | 5 | Standing resistors (one lead folded over the top, body vertical) — except **R23**, which goes in as a flat hairpin because it sits under the DC-jack body | R3, R5, R10, R11, R12, R13, R24, R28, R29, R30 (+ R23 hairpin) | — |
 | 6 | Ceramic and film caps | C2, C3, C5, C7, C9, C11, C13, C14, C16, C17, C20, C27, C28–C31 | — |
@@ -195,12 +145,12 @@ by them. Check each group with the meter before the next.
 | 8 | Bottom wiring | all solder bridges, then all insulated wires from the table below (bridges: a blob of solder across two neighbouring pads; wires: 22 AWG, stripped 3 mm, hooked through the hole from the bottom when a lead is already there is not needed — solder onto the joint) | re-run the continuity list in ASSEMBLY.md Part 2 checkpoint |
 | 9 | Ferrite beads | FB1 (4O–4S), FB2 (30E–30B) | — |
 | 10 | 7805 | legs in 24C (IN), 25C (GND), 26C (OUT), body upright, heatsink clipped on, metal tab toward row A | with the Seed3/ESP32/TL072s **not** plugged in: 9 V in → 5.0 V at 28C, 8.6 V on row F, 4.7 V at 25B |
-| 11 | ICs | TL072s into their sockets (notch left), then the Seed3, then the ESP32 | stage-B/D voltages from BREADBOARD.md |
+| 11 | ICs | U1 TLC2272 (TL072 until it arrives) and U2 TL072 into their sockets (notch left), then the Seed3, then the ESP32 | stage-B/D voltages from BREADBOARD.md |
 | 12 | Harness | panel-part wires per ASSEMBLY.md Part 3, longest first | — |
 
 ## 6. Bottom-side wiring list
 
-9 bus runs, 45 solder bridges, 75 insulated wires. Lengths are straight-line; cut
+10 bus runs, 46 solder bridges, 75 insulated wires. Lengths are straight-line; cut
 10 mm longer. Colour by net class: black GND, red +9V/+5V family, orange 3V3, others per net (any
 colours you like, one per net while routing).
 
@@ -210,12 +160,13 @@ colours you like, one per net while routing).
 | GND | 9G | 30G | bare bus wire | 53 |
 | GND | 19H | 19Q | bare bus wire | 23 |
 | GND | 30H | 30P | bare bus wire | 20 |
+| GND | 30U | 30X | bare bus wire | 8 |
 | GND | 5S | 5X | bare bus wire | 13 |
 | GND | 26X | 30X | bare bus wire | 10 |
-| GND | 9A | 9G | insulated wire | 15 |
+| GND | 20A | 20G | insulated wire | 15 |
 | GND | 19G | 19H | solder bridge | 3 |
 | GND | 30G | 30H | solder bridge | 3 |
-| GND | 30P | 30X | insulated wire | 20 |
+| GND | 30P | 30U | insulated wire | 13 |
 | GND | 9G | 5S | insulated wire | 32 |
 | GND | 20D | 20G | insulated wire | 8 |
 | GND | 25C | 25A | insulated wire | 5 |
@@ -291,6 +242,7 @@ colours you like, one per net while routing).
 | INN_R | 12I | 11H | insulated wire | 4 |
 | INN_R | 12I | 15J | insulated wire | 8 |
 | INP | 28L | 28M | solder bridge | 3 |
+| IN_TIP | 30Q | 30R | solder bridge | 3 |
 | KNOB1 | 24R | 16C | insulated wire | 43 |
 | KNOB2 | 23R | 17C | insulated wire | 41 |
 | KNOB3 | 22R | 18C | insulated wire | 39 |
@@ -335,7 +287,6 @@ colours you like, one per net while routing).
 | VMID | 22K | 23K | solder bridge | 3 |
 | VMID | 22K | 21K | solder bridge | 3 |
 | VMID | 21K | 20K | solder bridge | 3 |
-
 
 ## 6b. Fit to the printed enclosure (enclosure/DIMENSIONS.md)
 

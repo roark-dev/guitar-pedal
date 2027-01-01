@@ -8,7 +8,7 @@ stage D (Seed3 current) and stage G (OLED current).
 
 ```
 DC-099 (9 V, centre −)                         +9V rail
- sleeve (+9 V) ──► D1 1N5817 ──┬── C1 100 µF ──┬────────────────► TL072 ×2 V+   (C: 47 µF + 100 nF ×2)
+ sleeve (+9 V) ──► D1 1N5817 ──┬── C1 100 µF ──┬────────────────► U1 TLC2272 + U2 TL072 V+   (C: 47 µF + 100 nF ×2)
  centre (0 V)  ──► GND         │   C2 100 nF   │
                                │               ├── FB1 ──► C 47 µF + 100 nF ──► Seed3 VIN (pin 39)
                                │               │             Seed3 3V3D (pin 38) ──► OLED VCC (47 µF + 100 nF)
@@ -16,7 +16,7 @@ DC-099 (9 V, centre −)                         +9V rail
                                │               └── 7805 (heatsink) ──► +5V rail (100 µF + 100 nF)
                                │                     │  1N4148 OUT→IN protection
                                │                     └── FB2 ──► D3 1N5817 ──► ESP32-C3 "5V" pin (100 µF + 100 nF)
-                               └── bias dividers: 14.7k/22k + 100 µF → TL072 buffer → VBIAS_IN 5.15 V; 22k/22k + 100 µF → VBIAS_OUT 4.3 V (ANALOG.md)
+                               └── bias dividers: 14.7k/22k + 100 µF → U1B buffer → VBIAS_IN 5.15 V; 22k/22k + 100 µF → VBIAS_OUT 4.3 V (ANALOG.md)
 ```
 
 Decisions, each with the reason:
@@ -36,17 +36,17 @@ Sources: ESP32-C3 — [ESP32-C3 Series Datasheet v2.5](https://documentation.esp
 Table 5-7 (TX 802.11b 1 Mbps @21 dBm **335 mA**, RX **84 mA**) and Table 5-8 (modem-sleep 160 MHz
 **23 mA**). The datasheet gives no BLE-mode current; BLE TX is lower than Wi-Fi TX, so 335 mA is a
 safe ceiling even if a future firmware turns Wi-Fi on for OTA. OLED — Adafruit #2719, ≈50 mA
-average. TL072 — TI datasheet, 1.4 mA typ / 2.5 mA max per amplifier. 7805 — IQ 5 mA typ / 8 mA max,
+average. TL072 — TI datasheet, 1.4 mA typ / 2.5 mA max per amplifier; TLC2272 (U1 since the 2026-12-31 review) 2.2 mA typ / 3 mA max for the dual — no change to the budget. 7805 — IQ 5 mA typ / 8 mA max,
 dropout 2 V typ at 1 A, Vin(min) 7 V. 1N5817 — VF 0.45 V max at 1 A (≈0.4 V at 0.3–0.6 A).
-Seed3 — **(est.)** no vendor figure; STM32H750 at 480 MHz is ~100–130 mA alone, plus codec +
+Seed3 — **(est.)** no vendor figure; STM32H750 at 480 MHz is ~100–130 mA alone (the firmware runs libDaisy's default **400 MHz**, so this estimate is conservative), plus codec +
 SDRAM → 150 mA typ / 200 mA peak at 3.3 V assumed.
 
 | Load | Rail | Typ (mA) | Peak (mA) |
 |---|---|---:|---:|
-| Seed3 (MCU 480 MHz + codec + SDRAM) **(est.)** | 3V3 (on-board reg from VIN) | 150 | 200 |
+| Seed3 (MCU at 400 MHz + codec + 65 MB SDRAM — Ben's variant) **(est., budgeted at 480 MHz)** | 3V3 (on-board reg from VIN) | 150 | 200 |
 | OLED 2.42" SSD1309 | 3V3D | 50 | 80 |
 | ESP32-C3 Super Mini | 5 V | 85 (BLE connected, RX-ish) | 335 (RF TX burst) |
-| TL072 ×2 (4 amplifiers) | 9 V | 5.6 | 10 |
+| U1 TLC2272 + U2 TL072 (4 amplifiers) | 9 V | 5.0 | 8 |
 | LEDs (2), ≈2 mA each | GPIO (3V3) | 3.9 | 3.9 |
 | Pots ×4 (10 k) + expression ring | 3V3A | 1.3 | 4.6 (ring shorted by a TS plug) |
 | 7805 quiescent | 9 V | 5 | 8 |
@@ -97,7 +97,7 @@ Seed3 3V3 current limit: not published. What is known: (a) datasheet lists 3V3D/
 "output"; (b) Electrosmith's own boards load the Seed's 3V3 with OLEDs (Patch, Field) and a
 microSD socket (Seed3 Pedal Dev Kit, `ref/…peripherals-sheet.png`: `U7 TF-01A` on `+3V3`),
 i.e. ≥ 100 mA external load is vendor practice; (c) a regulator that is specified for 17 V in
-while feeding a 480 MHz H7 cannot be a tiny LDO, so its headroom for +50–80 mA is plausible.
+while feeding a 400 MHz H7 cannot be a tiny LDO, so its headroom for +50–80 mA is plausible.
 Against 5 V: a "3.3 V/5 V" module powered at 5 V translates logic relative to 5 V on some
 boards, where 3.3 V highs are marginal (VIH = 0.7·VCC = 3.5 V for a CMOS translator); and the
 display would be dead in USB-only sessions, with 3.3 V SPI lines driving an unpowered chip
@@ -120,7 +120,7 @@ Cout ≥ 100 µF). **D3 = 1N5817** in series to the ESP32 5V pin (back-feed bloc
 
 | Bead | Between | Reason |
 |---|---|---|
-| FB1 | +9 V rail → Seed3 VIN, with 47 µF ∥ 100 nF on the Seed3 side | The Seed3's regulator and the 480 MHz MCU are the noisiest 9 V load; the bead + caps form a π filter so their switching/clock noise does not ride on the analog 9 V rail feeding the TL072s. Same intent as Electrosmith's "Seed VIN RLC filter" sheet. |
+| FB1 | +9 V rail → Seed3 VIN, with 47 µF ∥ 100 nF on the Seed3 side | The Seed3's regulator and the 400 MHz MCU are the noisiest 9 V load; the bead + caps form a π filter so their switching/clock noise does not ride on the analog 9 V rail feeding the TL072s. Same intent as Electrosmith's "Seed VIN RLC filter" sheet. |
 | FB2 | +5 V rail → ESP32 (then D3), with 100 µF ∥ 100 nF on the ESP32 side | RF transmitter + its own LDO; the local 100 µF supplies the 335 mA TX bursts so the 7805 sees a smoothed load. |
 
 DC resistance of these beads is ≈ 0.1–0.3 Ω → ≤ 0.1 V drop; negligible. Beads do nothing
@@ -137,8 +137,8 @@ below ~1 MHz; low-frequency isolation is the job of the capacitors and (for the 
 | C6 | 100 µF/25 V elec. + C7 100 nF ceramic | ESP32 5V pin (after D3) | TX-burst reservoir |
 | C8 | 47 µF/25 V elec. + C9 100 nF ceramic | Seed3 VIN pin (after FB1) | π filter with FB1 |
 | C10 | 47 µF/25 V elec. + C11 100 nF ceramic | OLED header VCC/GND | OLED charge-pump/boost current pulses stay local |
-| C12 | 47 µF/25 V elec. | TL072 V+ rail (shared by both ICs) | analog rail bulk |
-| C13, C14 | 100 nF film (ceramic also fine) | each TL072, pin 8 to pin 4, as close as possible | op-amp HF decoupling |
+| C12 | 47 µF/25 V elec. | op-amp V+ rail (shared by U1 and U2) | analog rail bulk |
+| C13, C14 | 100 nF film (ceramic also fine) | each op-amp (U1 TLC2272, U2 TL072), pin 8 to pin 4, as close as possible | op-amp HF decoupling |
 | C15 | 100 µF/25 V elec. | VBIAS_IN divider node (14.7k ∥ 22k = 8.8 kΩ → fc = 0.18 Hz) | makes VBIAS_IN quiet (ANALOG.md PSRR) |
 | C26 | 100 µF/25 V elec. | VBIAS_OUT divider node (22k ∥ 22k = 11 kΩ → fc = 0.14 Hz) | makes VBIAS_OUT quiet |
 | C16, C17 | 100 nF ceramic | expression tip and ring ADC nodes | ADC charge reservoir + RF |

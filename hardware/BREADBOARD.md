@@ -44,7 +44,7 @@ using it, **measure the phone's own output** with the meter on AC: write down `V
 **What can be done on USB power only (no 9 V supply yet):** stage D's digital half (Seed3 powers
 itself from USB; 3V3A/3V3D rails come alive), stage F (pots, switches, LEDs, expression — all on
 3V3A/GPIO), stage G (OLED, on 3V3D), and stage H if the ESP32 is powered from its own USB cable
-(then only GND and the two UART wires join the boards). Stages A, B, C, E (anything with a TL072)
+(then only GND and the two UART wires join the boards). Stages A, B, C, E (anything with an op-amp)
 need the 9 V supply. If the 9 V adapter arrives late, do D-digital → F → G → H first.
 
 **Order of stages:** A → B → C → D → E → F → G → H. Each stage assumes the previous one passed.
@@ -89,13 +89,13 @@ Then plug in the 9 V adapter and measure (black probe on the top GND rail of boa
 
 ## Stage B — bias voltages (Board B)
 
-What you build: U1 and U2 (TL072s) with power, C13/C14 decoupling, C12 across the rails, the
+What you build: U1 (TLC2272 — a TL072 until it arrives, same pinout) and U2 (TL072) with power, C13/C14 decoupling, C12 across the rails, the
 VBIAS_IN divider R1 + R26 / R2 with C15 buffered by U1B (jumper from pin 7 to pin 6 makes the
 follower), and the VBIAS_OUT divider R14/R15 with C26.
 
 ![stage B](assembly/img/bb_stageB_B.png)
 
-**DIP orientation.** Each TL072 straddles the channel with four pins in row e and four in row f.
+**DIP orientation.** Each op-amp straddles the channel with four pins in row e and four in row f.
 The **notch (or dot) points LEFT** (toward column 1). Then the row **below** the channel (row f)
 holds pins **1-2-3-4** left→right and the row above (row e) holds **8-7-6-5** left→right. Push
 evenly with a thumb on each end; a pin folded under the chip is the classic failure — look from the
@@ -112,13 +112,13 @@ Power on, black probe on GND:
 | VBIAS_OUT | B col 33 top (U2 pin 5 node) | 4.30 V | 4.1–4.6 (= rail / 2) | 8.6 V: R15 missing; 0 V: R14 open |
 | U2 pin 3 | B col 32 row f | = VBIAS_OUT | — | jumper col 32 (bottom) ↔ col 33 (top) missing |
 | U2 pin 1, U2 pin 7 | B cols 30/31 row f / e | ≈ 4.3 V (no feedback yet: may sit anywhere 1.5–7 V, fine) | — | — |
-| current | series with the jack wire | 6–15 mA | — | > 40 mA: a TL072 in backwards (it gets hot — unplug) |
+| current | series with the jack wire | 6–15 mA | — | > 40 mA: an op-amp in backwards (it gets hot — unplug) |
 
 ## Stage C — input buffer and clamps (Board B)
 
 What you build: C20 input coupling, R3 (1 M, sets the input impedance and biases U1A), R4,
 feedback R5/R6 (gain 1.21), C22, R7, the Seed-side node with R8 to VMID, clamps D4 (to 3V3A) and
-D5 (to GND), the VMID divider R16/R17 with C27, and the input jack wires. 3V3A does not exist yet
+D5 (to GND), the VMID divider R16/R17 with C27, R31 (1 MΩ tip bleed, col 18 → col 22 → GND: keeps the unplugged tip at 0 V so plugging a guitar in does not pop — design review 2026-12-31), and the input jack wires. 3V3A does not exist yet
 (it comes from the Seed3 in stage D) — that is fine: D4's cathode just floats; nothing conducts.
 
 ![stage C](assembly/img/bb_stageC_B.png)
@@ -134,12 +134,13 @@ DC checks first (no tone, nothing in the jack):
 | U1 pin 1 (out) | B col 10 row f | = pin 3 | ±0.03 V | several volts off: R5/R6 feedback path open — check the jumper col 11 (pin 2) ↔ col 7 |
 | SEED_IN node | B col 5 bottom | 1.65 V | **only after stage D** (needs 3V3A); now: ≈ 0 V | — |
 | VMID | B col 4 top | 1.65 V (after stage D); now ≈ 0 V | — | — |
+| jack tip DC, nothing plugged | B col 18 bottom | 0.00 V | < 0.02 | drifting up toward 5 V: R31 or its GND jumper (col 22) missing |
 
 AC checks with the 1 kHz phone tone into the jack (meter on AC, black probe on GND):
 
 | Point | Where | Expect | Tolerance | If not |
 |---|---|---|---|---|
-| jack tip | B col 18 bottom | V_in | — | 0: cable/adapter; lower than the phone alone by > 10 %: the phone cannot drive it (shouldn't happen: our load is 1 MΩ) |
+| jack tip | B col 18 bottom | V_in | — | 0: cable/adapter; lower than the phone alone by > 10 %: the phone cannot drive it (shouldn't happen: our load is 500 kΩ) |
 | U1 pin 1 | B col 10 row f | **1.21 × V_in** | ±6 % | = V_in: R6 open (unity gain, acceptable but note it); ≈ 0: C20 or R4 open |
 | SEED_IN node | B col 5 bottom | **1.16 × V_in** | ±8 % | ≈ 0.96× : R7/R8 fine but Seed input load missing — expected until stage D (then 1.16×) ; much lower: D5 conducting → node bias missing (R16/R17/C27 / VMID) |
 
@@ -195,7 +196,7 @@ on the op-amp side, which is still the more positive one at 4.3 V).
 ## Stage E — output buffer(s) (Board B)
 
 What you build: C23, R9, R10 (inverting unity around U2A), R11 (100 Ω, or 1 kΩ on hand),
-C25, R12 and the output jack L. Optionally the identical R channel on U2B with C32/R27/R28/R29/C34/R30
+C25, R12 (10 kΩ — was 100 kΩ; it now also drains the power-up bias ramp in 0.1 s instead of 1 s) and the output jack L. Optionally the identical R channel on U2B with C32/R27/R28/R29/C34/R30
 and jack J3.
 
 ![stage E](assembly/img/bb_stageE_B.png)
@@ -204,7 +205,7 @@ and jack J3.
 |---|---|---|---|---|
 | U2 pin 1 DC | B col 30 row f | 4.30 V | ±0.1 (= VBIAS_OUT) | far off: R10 feedback (jumper col 30 → col 35) missing |
 | U2 pin 2 DC | B col 31 row f | = pin 3 (4.3 V) | ±0.03 | — |
-| jack tip DC | B col 40 bottom | 0.00 V | < 0.05 after 10 s | 4.3 V: C25 shorted or in the wrong columns |
+| jack tip DC | B col 40 bottom | 0.00 V | < 0.05 within a second of power-up | 4.3 V: C25 shorted or in the wrong columns; slow to settle: R12 is 100 k instead of 10 k |
 | jack tip AC, bypass, tone in | B col 40 bottom | **0.98 × (pin 18 reading)** → ≈ 0.89 × V_in | ±8 % | 0: C23/R9 open; half: R11 = 1 kΩ into a 10 kΩ meter? (no — a meter is 10 MΩ; half means R12 in the wrong column) |
 | same with the R channel | B col 55 top | ≈ the L value | — | — |
 | amp test | plug an amp into OUT L, play | dry guitar (bypass) / echoes (Delay) | — | hum: the jack sleeve wire to GND; loud buzz when touching the tip: normal (open input) |

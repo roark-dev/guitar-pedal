@@ -95,7 +95,7 @@ def draw_modules(o, mirror):
     for ref in ("U1", "U2"):
         pins = P.MOD[ref]
         cs = [h[0] for h in pins.values()]; rs = [h[1] for h in pins.values()]
-        box(min(cs), max(cs), min(rs, key=P.ROWS.index), max(rs, key=P.ROWS.index), "#222", f"{ref} TL072 in DIP-8 socket", "notch LEFT; pins 1-4 front row, 8-5 rear row" if not mirror else "")
+        box(min(cs), max(cs), min(rs, key=P.ROWS.index), max(rs, key=P.ROWS.index), "#222", f"{ref} {C[ref]['value']} in DIP-8 socket", "notch LEFT; pins 1-4 front row, 8-5 rear row" if not mirror else "")
         for p, (c, r) in pins.items():
             o.append(f'<circle cx="{hx(c, mirror)}" cy="{hy(r)}" r="{S*0.2}" fill="#ffd54f" stroke="#000"/>')
             o.append(f'<text x="{hx(c, mirror)}" y="{hy(r)+4}" font-size="9" text-anchor="middle" fill="#000">{p}</text>')

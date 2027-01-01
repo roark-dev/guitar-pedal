@@ -1,4 +1,4 @@
-1. **U1 TL072** — Board B, columns 10–13, pins in rows e and f. U1 TL072 (notch LEFT).
+1. **U1 TLC2272** — Board B, columns 10–13, pins in rows e and f. U1 TLC2272 (notch LEFT).
 2. **U2 TL072** — Board B, columns 30–33, pins in rows e and f. U2 TL072 (notch LEFT).
 3. **C12** 47u/25V — Board B: across the top rails, + leg in the red (+9V) rail, − leg in the blue (GND) rail, near column 26. analog +9 V rail bulk, near the TL072s.
 4. **C13** 100n — Board B: col 10a → col 8a. film, across U1 pins 8-4.

@@ -4,12 +4,13 @@
 | GND | 9G | 30G | bare bus wire | 53 |
 | GND | 19H | 19Q | bare bus wire | 23 |
 | GND | 30H | 30P | bare bus wire | 20 |
+| GND | 30U | 30X | bare bus wire | 8 |
 | GND | 5S | 5X | bare bus wire | 13 |
 | GND | 26X | 30X | bare bus wire | 10 |
-| GND | 22A | 22G | insulated wire | 15 |
+| GND | 21A | 21G | insulated wire | 15 |
 | GND | 19G | 19H | solder bridge | 3 |
 | GND | 30G | 30H | solder bridge | 3 |
-| GND | 30P | 30X | insulated wire | 20 |
+| GND | 30P | 30U | insulated wire | 13 |
 | GND | 9G | 5S | insulated wire | 32 |
 | GND | 20D | 20G | insulated wire | 8 |
 | GND | 25C | 25A | insulated wire | 5 |
@@ -85,6 +86,7 @@
 | INN_R | 12I | 11H | insulated wire | 4 |
 | INN_R | 12I | 15J | insulated wire | 8 |
 | INP | 28L | 28M | solder bridge | 3 |
+| IN_TIP | 30Q | 30R | solder bridge | 3 |
 | KNOB1 | 24R | 16C | insulated wire | 43 |
 | KNOB2 | 23R | 17C | insulated wire | 41 |
 | KNOB3 | 22R | 18C | insulated wire | 39 |

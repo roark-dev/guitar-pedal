@@ -12,6 +12,7 @@ Inventory = the parts list in the brief. Quantities below are **for the full ste
 | 220R (resistor 1/4 W) | 1 | 0 | **1** | R19 blue LED series | ≈2.0 mA; blue LEDs need the lower value because Vf ≈ 2.75 V. 1 kΩ on hand gives 0.45 mA (visible but dim). 150–330 Ω fine. |
 | B10K (Pot) | 4 | 3 | **1** | RV4 knob 4 | Ben decided on four knobs; the brief lists three. Alpha 16 mm B10K, same as the others. |
 | 100u/25V (electrolytic) | 5 | 4 | **1** | C1, C4, C6, C15, C26 | Design uses 5, brief lists 4. Alternative without buying: make C26 a 47 µF **and** drop C12 (bias PSRR at 100 Hz goes from −63 to −56 dB — still fine). |
+| TLC2272 (IC) | 1 | 0 | **1** | U1 input buffer + bias follower (design review 2026-12-31, item 3) | **TLC2272IP** (TI, DIP-8, industrial grade; DigiKey 296-7117-5-ND ≈ US$9, in stock — the cheaper TLC2272CP is on 26-week backorder; Mouser 595-TLC2272IP). CMOS input works down to 0 V so 1.5 V peaks on the 5.15 V bias cannot phase-reverse; same pinout and socket as the TL072. **TL072 (on hand) stays an acceptable fallback** until it arrives. Cheaper substitute if stocked: TLC2262CP (same input range, 0.7 MHz GBW — enough for ×1.2 at 20 kHz). |
 | USB-C panel-mount extension, female flange → male plug, 0.2–0.3 m (J7) | 1 | 0 | **1** | rear-port firmware updates with the box closed | Amazon ≈ $5–9 ("USB C panel mount extension cable female to male 0.3 m with screws"), SparkFun CAB-15455 ($15) or Adafruit 4218 (round, $10). USB 2.0 is enough; flange with 2 × M3 on 18 mm centres; screws usually included. |
 
 ## Zero spares — buy a few extra (cheap insurance for a first build)
@@ -22,11 +23,13 @@ Inventory = the parts list in the brief. Quantities below are **for the full ste
 | 47u/25V | 3 | 3 | used: C8, C10, C12 |
 | 1N5817 | 2 | 2 | used: D1, D3 |
 | 76R@100MHz | 2 | 2 | used: FB1, FB2 |
+| 10k | 10 | 10 | used: R1, R9, R10, R12, R13, R22, R25, R27, R28, R30 |
 | female 2.54 mm header positions | 40 (Seed3) + 16 (ESP32) + 7 (OLED) = 63 | 40 (one strip) | **buy one more 40-pin female strip** (or two 1×8 + one 1×7). The male strip (40) is enough for the OLED/ESP32 pins if the modules come without headers. |
 
 ## Nice to have (not needed to pass any test)
 
 - 4 knobs for the 6 mm D-shaft pots (enclosure agent's list).
+- 2 × 2.2 MΩ if Ben wants the input impedance back above 1 MΩ: R3 and R31 both 2.2 MΩ give 1.1 MΩ (with the on-hand 1 MΩ pair it is 500 kΩ — fine for passive pickups, a shade less sparkle than 1 MΩ). Not needed to pass any test.
 - 2 × 2N3904 + 2 × 470 Ω if a *much* brighter LED is wanted later (transistor low-side switch from +5 V); not in the schematic.
 - 1 × 470 kΩ (on hand, 10) if Ben builds the single-cable (TS) two-button switch box — see PINMAP.md.
 - Thermal pad or mica + M3 screw for the 7805 heatsink if the heatsink is not the clip-on type.
@@ -44,7 +47,7 @@ Inventory = the parts list in the brief. Quantities below are **for the full ste
 | Header female 40-pin strip | 3 | 1 | A1 (2x20), A2 (2x8), J6 (1x7) |
 | Heatsink TO-220 | 1 | 1 | U4 |
 | IC 7805 | 1 | 2 | U4 |
-| IC TL072 | 2 | 3 | U1, U2 |
+| IC TL072 | 1 | 3 | U2 |
 | Jack DC-099 | 1 | 1 | J4 |
 | Jack TRS | 1 | 1 | J5 |
 | Jack TS | 3 | 3 | J1, J2, J3 |
@@ -53,12 +56,11 @@ Inventory = the parts list in the brief. Quantities below are **for the full ste
 | Module Daisy Seed3 | 1 | 1 | A1 |
 | Module ESP32-C3 Super Mini | 1 | 1 | A2 |
 | Module OLED 2.42in SSD1309 | 1 | 1 | J6 |
-| R 100k | 5 | 10 | R8, R12, R16, R17, R30 |
-| R 10k | 8 | 10 | R1, R9, R10, R13, R22, R25, R27, R28 |
-| R 1M | 2 | 10 | R3, R23 |
+| R 100k | 3 | 10 | R8, R16, R17 |
+| R 1M | 3 | 10 | R3, R23, R31 |
 | R 1k | 5 | 10 | R4, R7, R20, R21, R24 |
 | R 22k | 4 | 10 | R2, R6, R14, R15 |
 | R 4.7k | 2 | 10 | R5, R26 |
 | Socket DIP-8 | 2 | 3 | U1, U2 |
 
-Spare after the build: TL072 ×1 (U3, keep it), 7805 ×1, 1N4148 ×7, 22 pF ×8, 10 nF ×5, 1 µF ×2, 470 kΩ ×10, 1k ×5, 10k ×2, 22k ×6, 100k ×5, 1M ×8, 4.7k ×8.
+Spare after the build: TL072 ×2 (U3 spare + the U1 fallback once the TLC2272 is in), 7805 ×1, 1N4148 ×7, 22 pF ×8, 10 nF ×5, 1 µF ×2, 470 kΩ ×10, 1k ×5, 10k ×0 (all ten used since R12/R30 became 10k — buy a few), 22k ×6, 100k ×7, 1M ×7, 4.7k ×8.

@@ -83,6 +83,10 @@ R["in_gain_1k_ratio"] = 10 ** (g1k / 20)
 R["in_f3_low"] = fl
 R["in_f3_high"] = fh
 R["in_zin"] = {str(float(ff)): interp_at(f, zm, ff) for ff in (20, 100, 1e3, 10e3, 20e3)}
+n5, d5 = load("01_ac_5k.txt")
+g5 = col(n5, d5, "gain_db")
+R["in_gain_1k_db_codec5k"] = interp_at(col(n5, d5, "frequency"), g5, 1e3)
+R["in_gain_1k_ratio_codec5k"] = 10 ** (R["in_gain_1k_db_codec5k"] / 20)
 
 fig, axs = plt.subplots(1, 2, figsize=(11, 4), constrained_layout=True)
 ax = axs[0]
@@ -97,8 +101,8 @@ ax.annotate(f"{g1k:+.2f} dB at 1 kHz\n−3 dB: {fl:.1f} Hz … {fh/1e6:.2f} MHz"
             arrowprops=dict(arrowstyle="-", color=INK2, lw=0.8))
 ax = axs[1]
 ax.loglog(f, zm, color=C2)
-ax.axhline(1e6, color=LIMIT, lw=1, ls="--")
-ax.text(0.12, 1.1e6, "1 MΩ target", color=LIMIT, fontsize=8)
+ax.axhline(5e5, color=LIMIT, lw=1, ls="--")
+ax.text(0.12, 5.5e5, "500 kΩ = R31 ∥ R3 (design value since the 2026-12-31 review)", color=LIMIT, fontsize=8)
 ax.set_xlim(0.1, 1e7); ax.set_ylim(1e4, 1e8)
 ax.set_xlabel("frequency (Hz)"); ax.set_ylabel("|Z in| (Ω)")
 ax.set_title("Input impedance", loc="left", color=INK)
@@ -309,6 +313,48 @@ ax.set_xlabel("time (ms)"); ax.set_ylabel("V"); ax.set_title("1 kHz pass-through
 fig.savefig("04_passthrough.png", dpi=130)
 plt.close(fig)
 
+# ----------------------------------------------------------------- 05 power-up thump (behavioural op-amp)
+R["powerup"] = {}
+fig, axs = plt.subplots(1, 2, figsize=(11, 4), constrained_layout=True)
+for ax, rl, title in ((axs[0], "1meg", "amp input 1 MΩ (typical guitar amp)"), (axs[1], "10k", "amp input 10 kΩ")):
+    for r12, colr in (("100k", C2), ("10k", C1)):
+        n_, d_ = load(f"05_powerup_R12_{r12}_RL_{rl}.txt")
+        t = col(n_, d_, "time"); vj = col(n_, d_, "jack")
+        pk = float(vj.max()); above = t[np.abs(vj) > 0.1]
+        dur = float(above.max() - above.min()) if len(above) else 0.0
+        e = float(np.trapezoid(vj ** 2, t))
+        R["powerup"][f"R12_{r12}_RL_{rl}"] = dict(peak_v=pk, t_peak_ms=float(t[vj.argmax()] * 1e3), above_100mV_s=dur, energy_v2s=e,
+                                                 at_0p5s=float(np.interp(0.5, t, vj)), at_1s=float(np.interp(1.0, t, vj)), at_2s=float(np.interp(2.0, t, vj)))
+        ax.plot(t, vj, color=colr, label=f"R12 = {r12}: peak {pk:.2f} V, >0.1 V for {dur:.1f} s")
+    n_, d_ = load(f"05_powerup_R12_10k_RL_{rl}.txt")
+    ax.plot(col(n_, d_, "time"), col(n_, d_, "v(VBIAS_OUT)") / 10, color=INK2, lw=1, ls=":", label="VBIAS_OUT ÷ 10 (τ ≈ 1.1 s)")
+    ax.set_xlim(0, 6); ax.set_ylim(-0.1, 1.6)
+    ax.set_xlabel("time after 9 V applied (s)"); ax.set_ylabel("jack voltage (V)")
+    ax.set_title(f"Power-up thump at the output jack — {title}", loc="left", color=INK, fontsize=9)
+    ax.legend(frameon=False, fontsize=8, loc="upper right")
+fig.savefig("05_powerup.png", dpi=130)
+plt.close(fig)
+
+# ----------------------------------------------------------------- 06 plug-in pop (R31)
+R["plugin"] = {}
+fig, ax = plt.subplots(figsize=(11, 3.8), constrained_layout=True)
+for fn, key, colr, lab in (("06_plugin_noR31_floating.txt", "without_R31", C2, "without R31 (tip floated to the bias)"),
+                           ("06_plugin_withR31.txt", "with_R31", C1, "with R31 1 MΩ (design)")):
+    n_, d_ = load(fn)
+    t = col(n_, d_, "time"); vs = col(n_, d_, "v(SEED_IN)"); tip = col(n_, d_, "v(JACK_IN)")
+    m = t > 0.5; dev = vs - 1.65
+    i = int(np.argmax(np.abs(dev) * m)); over = t[m][np.abs(dev[m]) > 0.05]
+    R["plugin"][key] = dict(tip_before_v=float(np.interp(0.49, t, tip)), peak_dev_v=float(dev[i]), seed_min_v=float(vs[m].min()),
+                            over_50mV_s=float(over.max() - over.min()) if len(over) else 0.0)
+    ax.plot(t, vs, color=colr, label=f"{lab}: codec pin goes to {vs[m].min():.2f} V, off by >50 mV for {R['plugin'][key]['over_50mV_s']:.2f} s")
+ax.axhline(1.65, color=INK2, lw=1, ls=":"); ax.text(0.02, 1.7, "codec pin bias 1.65 V", color=INK2, fontsize=8)
+ax.axhline(-0.6, color=LIMIT, lw=1, ls="--"); ax.text(0.02, -0.5, "D5 clamp", color=LIMIT, fontsize=8)
+ax.set_xlim(0.3, 1.5); ax.set_xlabel("time (s) — guitar plugged in at 0.5 s"); ax.set_ylabel("Seed3 input pin (V)")
+ax.set_title("Plug-in pop at the codec input, with and without the R31 tip bleed", loc="left", color=INK)
+ax.legend(frameon=False, fontsize=8, loc="lower right")
+fig.savefig("06_plugin_pop.png", dpi=130)
+plt.close(fig)
+
 # ----------------------------------------------------------------- write results
 with open("results.json", "w") as fjs:
     json.dump(R, fjs, indent=1)
@@ -319,7 +365,8 @@ L.append("|---|---|---|---|")
 L.append(f"| Input stage gain, jack → Seed pin, 1 kHz | ×1.2 ± 0.1 (small gain) | {R['in_gain_1k_db']:+.2f} dB = ×{R['in_gain_1k_ratio']:.3f} | yes |")
 L.append(f"| Input stage −3 dB points | < 10 Hz, > 30 kHz | {R['in_f3_low']:.2f} Hz … {R['in_f3_high']/1e6:.2f} MHz | yes |")
 z = R["in_zin"]
-L.append(f"| Input impedance | ≥ 1 MΩ | {z['20.0']/1e6:.2f} MΩ @20 Hz, {z['1000.0']/1e6:.2f} MΩ @1 kHz, {z['20000.0']/1e6:.2f} MΩ @20 kHz | yes |")
+L.append(f"| Input impedance (R31 1 MΩ tip bleed ∥ R3 1 MΩ) | 500 kΩ (was ≥ 1 MΩ before the tip bleed) | {z['20.0']/1e3:.0f} kΩ @20 Hz, {z['1000.0']/1e3:.0f} kΩ @1 kHz, {z['20000.0']/1e3:.0f} kΩ @20 kHz | yes (1.1 MΩ again with R3 = R31 = 2.2 MΩ, see ANALOG.md) |")
+L.append(f"| Input stage gain if the Seed3 pin is the TAC5242's own 5 kΩ input | — | {R['in_gain_1k_db_codec5k']:+.2f} dB = ×{R['in_gain_1k_ratio_codec5k']:.3f} (R7 1 kΩ + 5 kΩ divider) — measure at bring-up 1.2a | — |")
 L.append(f"| Input stage THD at 1 V peak in, 1 kHz (macromodel) | < 0.1 % | {R['in_thd_1Vpk_pct']:.4f} % | yes (model; real TL072 ≈ 0.003 %) |")
 L.append(f"| Input stage clipping onset (THD > 1 %) | above codec full scale | {R['in_clip_onset_vpk']:.2f} V peak in (op-amp); codec 0 dBFS at {R['in_codec_fs_vpk_seed_v1']:.2f} V peak (3.6 Vpp FS) or {R['in_codec_fs_vpk_2p64']:.2f} V peak (if FS = 2.64 Vpp) | yes: codec clips first |")
 L.append(f"| Hot humbucker 1 V peak → level at Seed pin | < 1.8 V peak (3.6 Vpp FS) | {R['in_thd_table'][[x['vin_pk'] for x in R['in_thd_table']].index(1.0)]['seed_pk']:.2f} V peak = {20*math.log10(R['in_thd_table'][[x['vin_pk'] for x in R['in_thd_table']].index(1.0)]['seed_pk']/1.8):.1f} dBFS | yes |")
@@ -331,6 +378,11 @@ L.append(f"| Output impedance | ≈ 100 Ω | {zo['1000.0']:.0f} Ω @1 kHz, {zo['
 L.append(f"| Output stage THD at 0 dBFS (1.41 V peak) into 10 kΩ ∥ 500 pF | < 0.1 % | {R['out_thd_0dBFS_pct']:.4f} % | yes (model) |")
 L.append(f"| Output stage clipping onset | > 1.41 V peak | {R['out_clip_onset_vpk']:.2f} V peak at the codec (= {R['out_clip_onset_vpk']/1.414:.2f} Vrms) | yes |")
 L.append(f"| Step into 500 pF — ringing | no sustained ringing | overshoot {R['out_step_overshoot_pct']:.1f} % | yes |")
+pu = R["powerup"]
+L.append(f"| Power-up thump at the jack, 1 MΩ amp input (R12 10 kΩ vs the old 100 kΩ) | short and small | peak {pu['R12_10k_RL_1meg']['peak_v']:.2f} V for {pu['R12_10k_RL_1meg']['above_100mV_s']:.1f} s, {pu['R12_10k_RL_1meg']['at_1s']:.2f} V at 1 s (was {pu['R12_100k_RL_1meg']['peak_v']:.2f} V for {pu['R12_100k_RL_1meg']['above_100mV_s']:.1f} s, {pu['R12_100k_RL_1meg']['at_1s']:.2f} V at 1 s); energy ÷ {pu['R12_100k_RL_1meg']['energy_v2s']/pu['R12_10k_RL_1meg']['energy_v2s']:.0f} | yes — the remaining 1.5 V first edge is the TL072 output floor, 0.1 s long |")
+L.append(f"| Power-up thump, 10 kΩ amp input | — | peak {pu['R12_10k_RL_10k']['peak_v']:.2f} V for {pu['R12_10k_RL_10k']['above_100mV_s']:.1f} s (was {pu['R12_100k_RL_10k']['above_100mV_s']:.1f} s) | — |")
+pi_ = R["plugin"]
+L.append(f"| Plug-in pop at the codec pin (R31 tip bleed) | none | with R31: {pi_['with_R31']['peak_dev_v']*1e3:+.0f} mV; without: codec pin driven to {pi_['without_R31']['seed_min_v']:.2f} V (D5 clamp) and off by >50 mV for {pi_['without_R31']['over_50mV_s']:.1f} s | yes |")
 p = R["psrr"]
 L.append(f"| Bias PSRR, +9 V rail → VBIAS_IN | as good as practical | {p['psrr_vbias_in']['10.0']:.0f} dB @10 Hz, {p['psrr_vbias_in']['100.0']:.0f} dB @100 Hz, {p['psrr_vbias_in']['1000.0']:.0f} dB @1 kHz | — |")
 L.append(f"| Bias PSRR, +9 V rail → VBIAS_OUT (unbuffered / buffered) | buffer only if it helps | {p['psrr_vbias_out']['100.0']:.0f} / {p['psrr_vbias_out_buf']['100.0']:.0f} dB @100 Hz; {p['psrr_vbias_out']['1000.0']:.0f} / {p['psrr_vbias_out_buf']['1000.0']:.0f} dB @1 kHz | identical → no buffer for VBIAS_OUT |")

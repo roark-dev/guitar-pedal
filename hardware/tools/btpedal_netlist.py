@@ -68,13 +68,14 @@ SEED_PINS = {
     "38": "+3V3D", "39": "SEED_VIN", "40": "GND",
 }
 add("A1", "MCU_Module:Electrosmith_Daisy_Seed_Rev4", "Daisy Seed3", SEED_PINS, FP_DAISY,
-    "Electrosmith Daisy Seed3 (pin-compatible with Seed Rev4 symbol); on 2x20 female headers", group="seed")
+    "Electrosmith Daisy Seed3, 65 MB SDRAM variant (Ben's order; delay/reverb pools need it) — pin-compatible with the Seed Rev4 symbol; on 2x20 female headers", group="seed")
 
 # ------------------------------------------------------------------ ANALOG (see ANALOG.md)
 # TL072 pin numbers: A: 1 out, 2 -, 3 +; B: 5 +, 6 -, 7 out; 4 V-, 8 V+
-add("U1", "Amplifier_Operational:TL072", "TL072",
+add("U1", "Amplifier_Operational:TL072", "TLC2272",
     {"1": "OUTA", "2": "FB", "3": "INP", "5": "VDIV_IN", "6": "VBIAS_IN", "7": "VBIAS_IN", "4": "GND", "8": "+9V"},
-    FP_DIP8, "A = input buffer, B = VBIAS_IN follower", group="analog")
+    FP_DIP8, "A = input buffer, B = VBIAS_IN follower. TLC2272 (CMOS, input CM down to V-) per the 2026-12-31 review; TL072 is the fallback until it arrives (same pinout, same socket)", group="analog", onhand=False,
+    note="TLC2272IP (DIP-8). Input common-mode range reaches 0 V, so 1.5 V peaks on the 5.15 V bias cannot phase-reverse; TL072 only guarantees linear operation 4 V above V-")
 add("U2", "Amplifier_Operational:TL072", "TL072",
     {"1": "OUTB", "2": "INN", "3": "VBIAS_OUT", "5": "VBIAS_OUT", "6": "INN_R", "7": "OUTB_R", "4": "GND", "8": "+9V"},
     FP_DIP8, "A = output L, B = output R", group="analog")
@@ -89,7 +90,8 @@ add("C26", "Device:C_Polarized", "100u/25V", {"1": "VBIAS_OUT", "2": "GND"}, FP_
 # input stage
 add("J1", "Connector_Audio:AudioJack2", "1/4in TS IN", {"T": "IN_TIP", "S": "GND"}, desc="input jack", panel=True, group="analog")
 add("C20", "Device:C", "100n", {"1": "IN_TIP", "2": "IN1"}, FP_CFILM, "film, input coupling", group="analog")
-add("R3", "Device:R", "1M", {"1": "IN1", "2": "VBIAS_IN"}, FP_R, "input impedance / bias", group="analog")
+add("R3", "Device:R", "1M", {"1": "IN1", "2": "VBIAS_IN"}, FP_R, "input bias; Zin = R31 || R3 = 500k", group="analog")
+add("R31", "Device:R", "1M", {"1": "IN_TIP", "2": "GND"}, FP_R, "tip bleed: keeps the unplugged tip at 0 V so plugging in does not pop (review 2026-12-31)", group="analog")
 add("R4", "Device:R", "1k", {"1": "IN1", "2": "INP"}, FP_R, "gate series", group="analog")
 add("R5", "Device:R", "4.7k", {"1": "OUTA", "2": "FB"}, FP_R, "feedback", group="analog")
 add("R6", "Device:R", "22k", {"1": "FB", "2": "VBIAS_IN"}, FP_R, "gain set: G = 1 + 4.7k/22k = 1.21; omit for unity", group="analog")
@@ -108,7 +110,7 @@ add("R9", "Device:R", "10k", {"1": "OIN", "2": "INN"}, FP_R, "inverting input R"
 add("R10", "Device:R", "10k", {"1": "INN", "2": "OUTB"}, FP_R, "feedback, gain -1", group="analog")
 add("R11", "Device:R", "100R", {"1": "OUTB", "2": "OC"}, FP_R, "output series (1k fallback)", onhand=False, group="analog")
 add("C25", "Device:C_Polarized", "10u/50V", {"1": "OC", "2": "OUT_TIP_L"}, FP_CP10, "+ at op-amp side", group="analog")
-add("R12", "Device:R", "100k", {"1": "OUT_TIP_L", "2": "GND"}, FP_R, "jack pull-down", group="analog")
+add("R12", "Device:R", "10k", {"1": "OUT_TIP_L", "2": "GND"}, FP_R, "jack pull-down; 10k (was 100k) so the bias power-up ramp is differentiated away (review 2026-12-31)", group="analog")
 add("J2", "Connector_Audio:AudioJack2", "1/4in TS OUT L", {"T": "OUT_TIP_L", "S": "GND"}, desc="output jack L", panel=True, group="analog")
 # output stage R (optional stereo)
 add("C32", "Device:C_Polarized", "10u/50V", {"1": "OIN_R", "2": "SEED_OUT_R"}, FP_CP10, "+ at op-amp side (stereo option)", group="analog_r")
@@ -116,7 +118,7 @@ add("R27", "Device:R", "10k", {"1": "OIN_R", "2": "INN_R"}, FP_R, "", group="ana
 add("R28", "Device:R", "10k", {"1": "INN_R", "2": "OUTB_R"}, FP_R, "", group="analog_r")
 add("R29", "Device:R", "100R", {"1": "OUTB_R", "2": "OC_R"}, FP_R, "output series (1k fallback)", onhand=False, group="analog_r")
 add("C34", "Device:C_Polarized", "10u/50V", {"1": "OC_R", "2": "OUT_TIP_R"}, FP_CP10, "+ at op-amp side", group="analog_r")
-add("R30", "Device:R", "100k", {"1": "OUT_TIP_R", "2": "GND"}, FP_R, "jack pull-down", group="analog_r")
+add("R30", "Device:R", "10k", {"1": "OUT_TIP_R", "2": "GND"}, FP_R, "jack pull-down; 10k (was 100k), see R12", group="analog_r")
 add("J3", "Connector_Audio:AudioJack2", "1/4in TS OUT R", {"T": "OUT_TIP_R", "S": "GND"}, desc="output jack R (optional)", panel=True, group="analog_r")
 
 # ------------------------------------------------------------------ CONTROLS

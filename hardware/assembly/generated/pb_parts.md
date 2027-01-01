@@ -38,7 +38,7 @@
 | FB2 | 76R@100MHz | 30E | 30B | flat |  bead to ESP32 branch |
 | R1 | 10k (brown-black-black-red-brown) | 23F | 23J | flat |  VBIAS_IN divider top (with R26) |
 | R2 | 22k (red-red-black-red-brown) | 25N | 25K | flat |  VBIAS_IN divider bottom -> 5.15 V |
-| R3 | 1M (brown-black-black-yellow-brown) | 29P | 29O | standing (one lead folded over the top) |  input impedance / bias |
+| R3 | 1M (brown-black-black-yellow-brown) | 29P | 29O | standing (one lead folded over the top) |  input bias; Zin = R31 || R3 = 500k |
 | R4 | 1k (brown-black-black-brown-brown) | 28P | 28M | flat |  gate series |
 | R5 | 4.7k (yellow-violet-black-brown-brown) | 26M | 27M | standing (one lead folded over the top) |  feedback |
 | R6 | 22k (red-red-black-red-brown) | 27N | 27Q | flat |  gain set: G = 1 + 4.7k/22k = 1.21; omit for unity |
@@ -47,7 +47,7 @@
 | R9 | 10k (brown-black-black-red-brown) | 14N | 11N | flat |  inverting input R |
 | R10 | 10k (brown-black-black-red-brown) | 10M | 11M | standing (one lead folded over the top) |  feedback, gain -1 |
 | R11 | 100R (brown-black-black-black-brown) | 10N | 10O | standing (one lead folded over the top) |  output series (1k fallback) |
-| R12 | 100k (brown-black-black-orange-brown) | 12P | 13P | standing (one lead folded over the top) |  jack pull-down |
+| R12 | 10k (brown-black-black-red-brown) | 12P | 13P | standing (one lead folded over the top) |  jack pull-down; 10k (was 100k) so the bias power-up ramp is differentiated away (review 2026-12-31) |
 | R13 | 10k (brown-black-black-red-brown) | 20O | 20P | standing (one lead folded over the top) |  mutes the unused Audio In R |
 | R14 | 22k (red-red-black-red-brown) | 18F | 18J | flat |  VBIAS_OUT divider top |
 | R15 | 22k (red-red-black-red-brown) | 16J | 16N | flat |  VBIAS_OUT divider bottom -> 4.3 V |
@@ -65,6 +65,7 @@
 | R27 | 10k (brown-black-black-red-brown) | 15M | 15J | flat |   |
 | R28 | 10k (brown-black-black-red-brown) | 11H | 12H | standing (one lead folded over the top) |   |
 | R29 | 100R (brown-black-black-black-brown) | 14H | 15H | standing (one lead folded over the top) |  output series (1k fallback) |
-| R30 | 100k (brown-black-black-orange-brown) | 15I | 14I | standing (one lead folded over the top) |  jack pull-down |
+| R30 | 10k (brown-black-black-red-brown) | 15I | 14I | standing (one lead folded over the top) |  jack pull-down; 10k (was 100k), see R12 |
+| R31 | 1M (brown-black-black-yellow-brown) | 30R | 30U | flat |  tip bleed: keeps the unplugged tip at 0 V so plugging in does not pop (review 2026-12-31) |
 
 Modules: Seed3 pins 40…21 in holes 6R…25R (rear row), pins 1…20 in 6X…25X (front row). ESP32-C3: col 8 rows B…I = GPIO0, GPIO1, GPIO2, GPIO3, GPIO4, 3V3, GND, 5V; col 2 rows B…I = GPIO21, GPIO20, GPIO10, GPIO9, GPIO8, GPIO7, GPIO6, GPIO5. U1: 26L 27L 28L 29L = pins 1 2 3 4, 26I 27I 28I 29I = pins 8 7 6 5. U2: 10L…13L = pins 1…4, 10I…13I = pins 8…5. U4 7805: 24C IN, 25C GND, 26C OUT.

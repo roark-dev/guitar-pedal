@@ -21,13 +21,13 @@ Regenerate this file and its pictures: `cd hardware/assembly && python3 render_b
 
 **Step 1.** **Tools.** Multimeter (DC V, AC V, resistance/continuity, diode mode; DC amps is a bonus), small flush cutters, needle-nose pliers, wire strippers for 22 AWG, a temperature-controlled soldering iron (330 °C, fine tip) with 0.5–0.8 mm leaded or SAC solder, flux pen, desoldering braid, heat-shrink (2 and 3 mm), a USB-C cable that carries data, your phone with a 1 kHz tone, a 3.5 mm-to-1/4" adapter, the 9 V centre-negative adapter (≥ 1 A). All at Noisebridge.
 
-**Step 2.** **Parts.** Tick the rows of `hardware/BOM.csv` against what you have; buy the short list in `hardware/SHOPPING-DELTA.md` (2 × 100 Ω, 680 Ω, 220 Ω, the fourth B10K pot, one more 100 µF, one more female header strip). Until the 100 Ω/680 Ω/220 Ω arrive, 1 kΩ works in their places (quieter LEDs, −0.8 dB output into a 10 kΩ amp).
+**Step 2.** **Parts.** Tick the rows of `hardware/BOM.csv` against what you have; buy the short list in `hardware/SHOPPING-DELTA.md` (2 × 100 Ω, 680 Ω, 220 Ω, the fourth B10K pot, one more 100 µF, one more female header strip). Until the 100 Ω/680 Ω/220 Ω arrive, 1 kΩ works in their places (quieter LEDs, −0.8 dB output into a 10 kΩ amp); until the TLC2272 arrives, a TL072 works in U1's socket.
 
 **Step 3.** **Resistor colours.** 1 % resistors have five bands; the first three are digits, the fourth the multiplier, the fifth (brown) the tolerance. Every step names the bands, but **measure each resistor with the meter before using it** — it is faster than reading bands.
 
 **Step 4.** **Reading the breadboard diagrams.** Columns are numbered 1–63 left→right, rows a–e above the centre channel and f–j below. "col 13b" = column 13, row b. The five holes a–e of one column are connected underneath; so are f–j; a–e and f–j are not. Rails run along the top and bottom (red = positive, blue = GND). Full-colour parts = place in this step; faded parts = already there. Dashed lines = wires that go to a panel part. Boards sit side by side **B · A · C** (left to right).
 
-**Step 5.** **Polarity reminders.** Electrolytic capacitors: long leg = +, the stripe marks −. Diodes: the band is the cathode (pin 1 in all tables here). LEDs: long leg = anode (+). TL072: notch/dot marks pin 1's end. Daisy Seed3: pin 1 is the corner pin next to the USB-C connector. Never insert or remove the Seed3, the ESP32 or a TL072 with power applied.
+**Step 5.** **Polarity reminders.** Electrolytic capacitors: long leg = +, the stripe marks −. Diodes: the band is the cathode (pin 1 in all tables here). LEDs: long leg = anode (+). TLC2272 / TL072: notch/dot marks pin 1's end. Daisy Seed3: pin 1 is the corner pin next to the USB-C connector. Never insert or remove the Seed3, the ESP32 or an op-amp with power applied.
 
 **Step 6.** **The 9 V adapter** is centre-negative: the plug's centre pin is 0 V and the outer sleeve is +9 V. Our DC jack is wired accordingly (Part 3, J4). Any other pedal supply with the same marking works; a centre-positive supply will simply do nothing (D1 blocks it).
 
@@ -147,16 +147,16 @@ No picture for: A9 (heatsink after 5 minutes) — nothing to probe, just look/to
 
 
 
-### Stage B — Bias voltages — TL072s powered (Board B)
+### Stage B — Bias voltages — op-amps powered (Board B)
 
 
-Both TL072s go in with the **notch pointing LEFT** (toward column 1). Then row f (below the channel) holds pins 1-2-3-4 left→right and row e holds pins 8-7-6-5. Look from the side: every pin must be in a hole, none folded under.
+Both op-amps — U1 is the **TLC2272** (or a TL072 until it arrives, same pinout), U2 a TL072 — go in with the **notch pointing LEFT** (toward column 1). Then row f (below the channel) holds pins 1-2-3-4 left→right and row e holds pins 8-7-6-5. Look from the side: every pin must be in a hole, none folded under.
 
 
 ![stage B](assembly/img/bb_stageB_B.png)
 
 
-**Step 41.** **U1 TL072** — Board B, columns 10–13, pins in rows e and f. U1 TL072 (notch LEFT).
+**Step 41.** **U1 TLC2272** — Board B, columns 10–13, pins in rows e and f. U1 TLC2272 (notch LEFT).
 
 **Step 42.** **U2 TL072** — Board B, columns 30–33, pins in rows e and f. U2 TL072 (notch LEFT).
 
@@ -236,7 +236,7 @@ Where the probes go, row by row (red = red probe, black = black probe; the badge
 ### Stage C — Input buffer and clamps (Board B)
 
 
-This stage also wires the input jack: tip lug → white wire → B col 18 bottom half; sleeve lug → black → board B bottom GND rail. Measure your phone's tone output first and call it V_in.
+This stage also wires the input jack: tip lug → white wire → B col 18 bottom half; sleeve lug → black → board B bottom GND rail. R31 (1 MΩ from the tip column to GND) is the plug-in-pop fix from the design review: it holds the unplugged tip at 0 V. Measure your phone's tone output first and call it V_in.
 
 
 ![stage C](assembly/img/bb_stageC_B.png)
@@ -244,54 +244,58 @@ This stage also wires the input jack: tip lug → white wire → B col 18 bottom
 
 **Step 68.** **C20** 100n — Board B: col 18j → col 16j. film, input coupling.
 
-**Step 69.** **R3** 1MΩ (brown-black-black-yellow-brown) — Board B: col 16i → col 20i. input impedance / bias.
+**Step 69.** **R31** 1MΩ (brown-black-black-yellow-brown) — Board B: col 18i → col 22i. tip bleed: keeps the unplugged tip at 0 V so plugging in does not pop (review 2026-12-31).
 
-**Step 70.** **R4** 1kΩ (brown-black-black-brown-brown) — Board B: col 16h → col 12h. gate series.
+**Step 70.** **R3** 1MΩ (brown-black-black-yellow-brown) — Board B: col 16h → col 20h. input bias; Zin = R31 || R3 = 500k.
 
-**Step 71.** **R5** 4.7kΩ (yellow-violet-black-brown-brown) — Board B: col 10j → col 7j. feedback.
+**Step 71.** **R4** 1kΩ (brown-black-black-brown-brown) — Board B: col 16i → col 12i. gate series.
 
-**Step 72.** **R6** 22kΩ (red-red-black-red-brown) — Board B: col 7i → col 3i. gain set: G = 1 + 4.7k/22k = 1.21; omit for unity.
+**Step 72.** **R5** 4.7kΩ (yellow-violet-black-brown-brown) — Board B: col 10j → col 7j. feedback.
 
-**Step 73.** **C22** 10u/50V — Board B: col 10i → col 9i — **+ leg (the longer one) in col 10**, − leg (stripe side) in col 9. + at op-amp side.
+**Step 73.** **R6** 22kΩ (red-red-black-red-brown) — Board B: col 7i → col 3i. gain set: G = 1 + 4.7k/22k = 1.21; omit for unity.
 
-**Step 74.** **R7** 1kΩ (brown-black-black-brown-brown) — Board B: col 9h → col 5h. series into the Seed3.
+**Step 74.** **C22** 10u/50V — Board B: col 10i → col 9i — **+ leg (the longer one) in col 10**, − leg (stripe side) in col 9. + at op-amp side.
 
-**Step 75.** **R8** 100kΩ (brown-black-black-orange-brown) — Board B: col 5j → col 1j. Seed pin DC reference (1.65 V).
+**Step 75.** **R7** 1kΩ (brown-black-black-brown-brown) — Board B: col 9h → col 5h. series into the Seed3.
 
-**Step 76.** **D5** 1N4148 — Board B: col 5g → col 2g — **band (cathode) toward col 5**. clamp to GND.
+**Step 76.** **R8** 100kΩ (brown-black-black-orange-brown) — Board B: col 5j → col 1j. Seed pin DC reference (1.65 V).
 
-**Step 77.** **D4** 1N4148 — Board B: col 8f → col 4f — **band (cathode) toward col 8**. clamp to 3V3A.
+**Step 77.** **D5** 1N4148 — Board B: col 5g → col 2g — **band (cathode) toward col 5**. clamp to GND.
 
-**Step 78.** **R16** 100kΩ (brown-black-black-orange-brown) — Board B: col 1a → col 4a. VMID divider.
+**Step 78.** **D4** 1N4148 — Board B: col 8f → col 4f — **band (cathode) toward col 8**. clamp to 3V3A.
 
-**Step 79.** **R17** 100kΩ (brown-black-black-orange-brown) — Board B: col 4b → col 8b. VMID divider.
+**Step 79.** **R16** 100kΩ (brown-black-black-orange-brown) — Board B: col 1a → col 4a. VMID divider.
 
-**Step 80.** **C27** 1u — Board B: col 4c → col 6c. film, VMID filter.
+**Step 80.** **R17** 100kΩ (brown-black-black-orange-brown) — Board B: col 4b → col 8b. VMID divider.
 
-**Step 81.** Jumper (blue): Board B col 7h (bottom half) → Board B col 11j (bottom half).
+**Step 81.** **C27** 1u — Board B: col 4c → col 6c. film, VMID filter.
 
-**Step 82.** Jumper (green): Board B col 3j (bottom half) → Board B col 11b (top half).
+**Step 82.** Jumper (blue): Board B col 7h (bottom half) → Board B col 11j (bottom half).
 
-**Step 83.** Jumper (green): Board B col 20j (bottom half) → Board B col 11c (top half).
+**Step 83.** Jumper (green): Board B col 3j (bottom half) → Board B col 11b (top half).
 
-**Step 84.** Jumper (black): Board B col 2j (bottom half) → Board B bottom blue rail (GND).
+**Step 84.** Jumper (green): Board B col 20j (bottom half) → Board B col 11c (top half).
 
-**Step 85.** Jumper (orange): Board B col 8j (bottom half) → Board B bottom red rail (+3V3A).
+**Step 85.** Jumper (black): Board B col 2j (bottom half) → Board B bottom blue rail (GND).
 
-**Step 86.** Jumper (yellow): Board B col 4j (bottom half) → Board B col 5i (bottom half).
+**Step 86.** Jumper (black): Board B col 22j (bottom half) → Board B bottom blue rail (GND).
 
-**Step 87.** Jumper (orange): Board B col 1b (top half) → Board B bottom red rail (+3V3A).
+**Step 87.** Jumper (orange): Board B col 8j (bottom half) → Board B bottom red rail (+3V3A).
 
-**Step 88.** Jumper (black): Board B col 6a (top half) → Board B top blue rail (GND).
+**Step 88.** Jumper (yellow): Board B col 4j (bottom half) → Board B col 5i (bottom half).
 
-**Step 89.** Jumper (violet): Board B col 4d (top half) → Board B col 1i (bottom half).
+**Step 89.** Jumper (orange): Board B col 1b (top half) → Board B bottom red rail (+3V3A).
 
-**Step 90.** Wire (white): J1 1/4in TS IN **tip** → Board B col 18i (bottom half).
+**Step 90.** Jumper (black): Board B col 6a (top half) → Board B top blue rail (GND).
 
-**Step 91.** Wire (black): J1 1/4in TS IN **sleeve** → Board B bottom blue rail (GND).
+**Step 91.** Jumper (violet): Board B col 4d (top half) → Board B col 1i (bottom half).
+
+**Step 92.** Wire (white): J1 1/4in TS IN **tip** → Board B col 18h (bottom half).
+
+**Step 93.** Wire (black): J1 1/4in TS IN **sleeve** → Board B bottom blue rail (GND).
 
 
-**Step 92.** **Checkpoint C.** Measure (black probe on a GND rail unless stated; full tables and reasoning in BREADBOARD.md stage C):
+**Step 94.** **Checkpoint C.** Measure (black probe on a GND rail unless stated; full tables and reasoning in BREADBOARD.md stage C):
 
 | Where | Expect | If not |
 |---|---|---|
@@ -301,6 +305,7 @@ This stage also wires the input jack: tip lug → white wire → B col 18 bottom
 | B col 5 bottom, AC | ≈ 0.96 × V_in now; 1.16 × V_in once the Seed3 is in (stage D) | much lower: D5 conducting because VMID is missing (R16/R17/C27) |
 | power off, diode mode: red probe col 5 bottom, black on the 3V3A rail | 0.55–0.70 V (D4); swapped: OL | 0.0: short; OL both ways: wrong column |
 | diode mode: red on GND rail, black col 5 bottom | 0.55–0.70 V (D5); swapped: OL | — |
+| B col 18 bottom (jack tip), DC, nothing plugged in | 0.00 V (< 0.02) | drifts up toward 5 V: R31 missing or its GND jumper (col 22) — that drift is the plug-in pop R31 prevents |
 
 
 Where the probes go, row by row (red = red probe, black = black probe; the badge is the meter mode and the power state; a probe drawn on a wire end means the flying lead to that panel part):
@@ -310,6 +315,7 @@ Where the probes go, row by row (red = red probe, black = black probe; the badge
 | ![probe C1](assembly/img/probe_C_1.png) **C1** · DC V 20 · 9 V on — B col 12 row f (U1 pin 3), DC | ![probe C2](assembly/img/probe_C_2.png) **C2** · DC V 20 · 9 V on — B col 10 row f (U1 pin 1), DC |
 | ![probe C3](assembly/img/probe_C_3.png) **C3** · AC V 2 · 9 V on — B col 10 row f, AC with the tone in | ![probe C4](assembly/img/probe_C_4.png) **C4** · AC V 2 · 9 V on — B col 5 bottom, AC |
 | ![probe C5](assembly/img/probe_C_5.png) **C5** · diode · power off — power off, diode mode: red probe col 5 bottom, black on the 3V3A rail | ![probe C6](assembly/img/probe_C_6.png) **C6** · diode · power off — diode mode: red on GND rail, black col 5 bottom |
+| ![probe C7](assembly/img/probe_C_7.png) **C7** · DC V 20 · 9 V on — B col 18 bottom (jack tip), DC, nothing plugged in |  |
 
 
 
@@ -325,34 +331,34 @@ Adapter **unplugged**. Seat the Seed3 with its USB-C pointing **left**: pin 1 (t
 ![stage D](assembly/img/bb_stageD_B.png)
 
 
-**Step 93.** **A1 Daisy Seed3** — Board A, columns 34–53, pins in rows d and h. Daisy Seed3 (USB-C to the LEFT).
+**Step 95.** **A1 Daisy Seed3** — Board A, columns 34–53, pins in rows d and h. Daisy Seed3 (USB-C to the LEFT).
 
-**Step 94.** **R13** 10kΩ (brown-black-black-red-brown) — Board A: col 50j → col 54j. mutes the unused Audio In R.
+**Step 96.** **R13** 10kΩ (brown-black-black-red-brown) — Board A: col 50j → col 54j. mutes the unused Audio In R.
 
-**Step 95.** Jumper (orange): Board A bottom red rail (+3V3A) → Board B bottom red rail (+3V3A).
+**Step 97.** Jumper (orange): Board A bottom red rail (+3V3A) → Board B bottom red rail (+3V3A).
 
-**Step 96.** Jumper (orange): Board A bottom red rail (+3V3A) → Board C top red rail (+3V3A).
+**Step 98.** Jumper (orange): Board A bottom red rail (+3V3A) → Board C top red rail (+3V3A).
 
-**Step 97.** Jumper (orange): Board C top red rail (+3V3A) → Board C bottom red rail (+3V3A).
+**Step 99.** Jumper (orange): Board C top red rail (+3V3A) → Board C bottom red rail (+3V3A).
 
-**Step 98.** Jumper (black): Board A col 34a (top half) → Board A top blue rail (GND).
+**Step 100.** Jumper (black): Board A col 34a (top half) → Board A top blue rail (GND).
 
-**Step 99.** Jumper (red): Board A col 24d (top half) → Board A col 35a (top half).
+**Step 101.** Jumper (red): Board A col 24d (top half) → Board A col 35a (top half).
 
-**Step 100.** Jumper (orange): Board A col 53a (top half) → Board A bottom red rail (+3V3A).
+**Step 102.** Jumper (orange): Board A col 53a (top half) → Board A bottom red rail (+3V3A).
 
-**Step 101.** Jumper (black): Board A col 53j (bottom half) → Board A bottom blue rail (GND).
+**Step 103.** Jumper (black): Board A col 53j (bottom half) → Board A bottom blue rail (GND).
 
-**Step 102.** Jumper (black): Board A col 54i (bottom half) → Board A bottom blue rail (GND).
+**Step 104.** Jumper (black): Board A col 54i (bottom half) → Board A bottom blue rail (GND).
 
-**Step 103.** Jumper (yellow): Board B col 4i (bottom half) → Board A col 49j (bottom half).
+**Step 105.** Jumper (yellow): Board B col 4i (bottom half) → Board A col 49j (bottom half).
 
-**Step 104.** Jumper (white): Board A col 51j (bottom half) → Board B col 26j (bottom half).
+**Step 106.** Jumper (white): Board A col 51j (bottom half) → Board B col 26j (bottom half).
 
-**Step 105.** Jumper (grey): Board A col 52j (bottom half) → Board B col 41a (top half).
+**Step 107.** Jumper (grey): Board A col 52j (bottom half) → Board B col 41a (top half).
 
 
-**Step 106.** **Checkpoint D.** Measure (black probe on a GND rail unless stated; full tables and reasoning in BREADBOARD.md stage D):
+**Step 108.** **Checkpoint D.** Measure (black probe on a GND rail unless stated; full tables and reasoning in BREADBOARD.md stage D):
 
 | Where | Expect | If not |
 |---|---|---|
@@ -385,55 +391,55 @@ Output jack L: tip lug → white → B col 40 bottom; sleeve → black → botto
 ![stage E](assembly/img/bb_stageE_B.png)
 
 
-**Step 107.** **C23** 10u/50V — Board B: col 27j → col 26j — **+ leg (the longer one) in col 27**, − leg (stripe side) in col 26. + at op-amp side.
+**Step 109.** **C23** 10u/50V — Board B: col 27j → col 26j — **+ leg (the longer one) in col 27**, − leg (stripe side) in col 26. + at op-amp side.
 
-**Step 108.** **R9** 10kΩ (brown-black-black-red-brown) — Board B: col 27i → col 31i. inverting input R.
+**Step 110.** **R9** 10kΩ (brown-black-black-red-brown) — Board B: col 27i → col 31i. inverting input R.
 
-**Step 109.** **R10** 10kΩ (brown-black-black-red-brown) — Board B: col 31j → col 35j. feedback, gain -1.
+**Step 111.** **R10** 10kΩ (brown-black-black-red-brown) — Board B: col 31j → col 35j. feedback, gain -1.
 
-**Step 110.** **R11** 100 Ω (brown-black-black-black-brown) — Board B: col 35i → col 39i. output series (1k fallback).
+**Step 112.** **R11** 100 Ω (brown-black-black-black-brown) — Board B: col 35i → col 39i. output series (1k fallback).
 
-**Step 111.** **C25** 10u/50V — Board B: col 39j → col 40j — **+ leg (the longer one) in col 39**, − leg (stripe side) in col 40. + at op-amp side.
+**Step 113.** **C25** 10u/50V — Board B: col 39j → col 40j — **+ leg (the longer one) in col 39**, − leg (stripe side) in col 40. + at op-amp side.
 
-**Step 112.** **R12** 100kΩ (brown-black-black-orange-brown) — Board B: col 40i → col 44i. jack pull-down.
+**Step 114.** **R12** 10kΩ (brown-black-black-red-brown) — Board B: col 40i → col 44i. jack pull-down; 10k (was 100k) so the bias power-up ramp is differentiated away (review 2026-12-31).
 
-**Step 113.** **C32** 10u/50V — Board B: col 42a → col 41a — **+ leg (the longer one) in col 42**, − leg (stripe side) in col 41. + at op-amp side (stereo option).
+**Step 115.** **C32** 10u/50V — Board B: col 42a → col 41a — **+ leg (the longer one) in col 42**, − leg (stripe side) in col 41. + at op-amp side (stereo option).
 
-**Step 114.** **R27** 10kΩ (brown-black-black-red-brown) — Board B: col 42b → col 46b. .
+**Step 116.** **R27** 10kΩ (brown-black-black-red-brown) — Board B: col 42b → col 46b. .
 
-**Step 115.** **R28** 10kΩ (brown-black-black-red-brown) — Board B: col 46a → col 50a. .
+**Step 117.** **R28** 10kΩ (brown-black-black-red-brown) — Board B: col 46a → col 50a. .
 
-**Step 116.** **R29** 100 Ω (brown-black-black-black-brown) — Board B: col 50b → col 54b. output series (1k fallback).
+**Step 118.** **R29** 100 Ω (brown-black-black-black-brown) — Board B: col 50b → col 54b. output series (1k fallback).
 
-**Step 117.** **C34** 10u/50V — Board B: col 54a → col 55a — **+ leg (the longer one) in col 54**, − leg (stripe side) in col 55. + at op-amp side.
+**Step 119.** **C34** 10u/50V — Board B: col 54a → col 55a — **+ leg (the longer one) in col 54**, − leg (stripe side) in col 55. + at op-amp side.
 
-**Step 118.** **R30** 100kΩ (brown-black-black-orange-brown) — Board B: col 55b → col 59b. jack pull-down.
+**Step 120.** **R30** 10kΩ (brown-black-black-red-brown) — Board B: col 55b → col 59b. jack pull-down; 10k (was 100k), see R12.
 
-**Step 119.** Jumper (blue): Board B col 30j (bottom half) → Board B col 35h (bottom half).
+**Step 121.** Jumper (blue): Board B col 30j (bottom half) → Board B col 35h (bottom half).
 
-**Step 120.** Jumper (black): Board B col 44j (bottom half) → Board B bottom blue rail (GND).
+**Step 122.** Jumper (black): Board B col 44j (bottom half) → Board B bottom blue rail (GND).
 
-**Step 121.** Jumper (blue): Board B col 31a (top half) → Board B col 50c (top half).
+**Step 123.** Jumper (blue): Board B col 31a (top half) → Board B col 50c (top half).
 
-**Step 122.** Jumper (violet): Board B col 32a (top half) → Board B col 46c (top half).
+**Step 124.** Jumper (violet): Board B col 32a (top half) → Board B col 46c (top half).
 
-**Step 123.** Jumper (black): Board B col 59a (top half) → Board B top blue rail (GND).
+**Step 125.** Jumper (black): Board B col 59a (top half) → Board B top blue rail (GND).
 
-**Step 124.** Wire (white): J2 1/4in TS OUT L **tip** → Board B col 40h (bottom half).
+**Step 126.** Wire (white): J2 1/4in TS OUT L **tip** → Board B col 40h (bottom half).
 
-**Step 125.** Wire (black): J2 1/4in TS OUT L **sleeve** → Board B bottom blue rail (GND).
+**Step 127.** Wire (black): J2 1/4in TS OUT L **sleeve** → Board B bottom blue rail (GND).
 
-**Step 126.** Wire (grey): J3 1/4in TS OUT R **tip** → Board B col 55c (top half).
+**Step 128.** Wire (grey): J3 1/4in TS OUT R **tip** → Board B col 55c (top half).
 
-**Step 127.** Wire (black): J3 1/4in TS OUT R **sleeve** → Board B top blue rail (GND).
+**Step 129.** Wire (black): J3 1/4in TS OUT R **sleeve** → Board B top blue rail (GND).
 
 
-**Step 128.** **Checkpoint E.** Measure (black probe on a GND rail unless stated; full tables and reasoning in BREADBOARD.md stage E):
+**Step 130.** **Checkpoint E.** Measure (black probe on a GND rail unless stated; full tables and reasoning in BREADBOARD.md stage E):
 
 | Where | Expect | If not |
 |---|---|---|
 | B col 30 row f (U2 pin 1), DC | 4.30 V ± 0.1 | far off: jumper col 30 → col 35 (R10 feedback) |
-| B col 40 bottom (jack tip), DC | 0.00 V (< 0.05 after 10 s) | 4.3 V: C25 in the wrong columns |
+| B col 40 bottom (jack tip), DC | 0.00 V (< 0.05 within a second of power-up) | 4.3 V: C25 in the wrong columns; slow to settle: R12 is 100 k instead of 10 k |
 | jack tip, AC, tone in, bypass | 0.98 × the pin-18 reading (≈ 0.89 × V_in) | 0: C23/R9; half: R12 in the wrong column |
 | B col 55 top (jack R tip), AC | ≈ same as L | — |
 | amp on OUT L | dry guitar in bypass, echoes with Delay | hum: jack sleeve wire |
@@ -463,120 +469,120 @@ All of this works on USB power alone. Pot lugs, looking at the back of the pot w
 ![stage F](assembly/img/bb_stageF_A.png)
 
 
-**Step 129.** **C28** 100n — Board C: col 25a → col 27a. film, knob 1 wiper to GND.
+**Step 131.** **C28** 100n — Board C: col 25a → col 27a. film, knob 1 wiper to GND.
 
-**Step 130.** **C29** 100n — Board C: col 29a → col 31a. film, knob 2 wiper to GND.
+**Step 132.** **C29** 100n — Board C: col 29a → col 31a. film, knob 2 wiper to GND.
 
-**Step 131.** **C30** 100n — Board C: col 25j → col 27j. film, knob 3 wiper to GND.
+**Step 133.** **C30** 100n — Board C: col 25j → col 27j. film, knob 3 wiper to GND.
 
-**Step 132.** **C31** 100n — Board C: col 29j → col 31j. film, knob 4 wiper to GND.
+**Step 134.** **C31** 100n — Board C: col 29j → col 31j. film, knob 4 wiper to GND.
 
-**Step 133.** **R18** 680 Ω (blue-grey-black-black-brown) — Board C: col 12j → col 16j. red LED series, 1.9 mA (1k on hand = 1.3 mA).
+**Step 135.** **R18** 680 Ω (blue-grey-black-black-brown) — Board C: col 12j → col 16j. red LED series, 1.9 mA (1k on hand = 1.3 mA).
 
-**Step 134.** **R19** 220 Ω (red-red-black-black-brown) — Board C: col 18j → col 22j. blue LED series, 2.0 mA (1k on hand = 0.45 mA, dim).
+**Step 136.** **R19** 220 Ω (red-red-black-black-brown) — Board C: col 18j → col 22j. blue LED series, 2.0 mA (1k on hand = 0.45 mA, dim).
 
-**Step 135.** **R22** 10kΩ (brown-black-black-red-brown) — Board C: col 36a → col 40a. tip series.
+**Step 137.** **R22** 10kΩ (brown-black-black-red-brown) — Board C: col 36a → col 40a. tip series.
 
-**Step 136.** **R23** 1MΩ (brown-black-black-yellow-brown) — Board C: col 44b → col 40b. tip pull-up.
+**Step 138.** **R23** 1MΩ (brown-black-black-yellow-brown) — Board C: col 44b → col 40b. tip pull-up.
 
-**Step 137.** **C16** 100n — Board C: col 40c → col 42c. ceramic, ADC reservoir.
+**Step 139.** **C16** 100n — Board C: col 40c → col 42c. ceramic, ADC reservoir.
 
-**Step 138.** **R24** 1kΩ (brown-black-black-brown-brown) — Board C: col 40j → col 36j. ring supply, current limit.
+**Step 140.** **R24** 1kΩ (brown-black-black-brown-brown) — Board C: col 40j → col 36j. ring supply, current limit.
 
-**Step 139.** **R25** 10kΩ (brown-black-black-red-brown) — Board C: col 36i → col 32i. ring sense series.
+**Step 141.** **R25** 10kΩ (brown-black-black-red-brown) — Board C: col 36i → col 32i. ring sense series.
 
-**Step 140.** **C17** 100n — Board C: col 32j → col 34j. ceramic, ADC reservoir.
+**Step 142.** **C17** 100n — Board C: col 32j → col 34j. ceramic, ADC reservoir.
 
-**Step 141.** Jumper (green): Board C col 25b (top half) → Board A col 52a (top half).
+**Step 143.** Jumper (green): Board C col 25b (top half) → Board A col 52a (top half).
 
-**Step 142.** Jumper (green): Board C col 29b (top half) → Board A col 51a (top half).
+**Step 144.** Jumper (green): Board C col 29b (top half) → Board A col 51a (top half).
 
-**Step 143.** Jumper (green): Board C col 25i (bottom half) → Board A col 50a (top half).
+**Step 145.** Jumper (green): Board C col 25i (bottom half) → Board A col 50a (top half).
 
-**Step 144.** Jumper (green): Board C col 29i (bottom half) → Board A col 49a (top half).
+**Step 146.** Jumper (green): Board C col 29i (bottom half) → Board A col 49a (top half).
 
-**Step 145.** Jumper (black): Board C col 27b (top half) → Board C top blue rail (GND).
+**Step 147.** Jumper (black): Board C col 27b (top half) → Board C top blue rail (GND).
 
-**Step 146.** Jumper (black): Board C col 31b (top half) → Board C top blue rail (GND).
+**Step 148.** Jumper (black): Board C col 31b (top half) → Board C top blue rail (GND).
 
-**Step 147.** Jumper (black): Board C col 27i (bottom half) → Board C bottom blue rail (GND).
+**Step 149.** Jumper (black): Board C col 27i (bottom half) → Board C bottom blue rail (GND).
 
-**Step 148.** Jumper (black): Board C col 31i (bottom half) → Board C bottom blue rail (GND).
+**Step 150.** Jumper (black): Board C col 31i (bottom half) → Board C bottom blue rail (GND).
 
-**Step 149.** Jumper (blue): Board C col 12i (bottom half) → Board A col 36j (bottom half).
+**Step 151.** Jumper (blue): Board C col 12i (bottom half) → Board A col 36j (bottom half).
 
-**Step 150.** Jumper (blue): Board C col 18i (bottom half) → Board A col 37j (bottom half).
+**Step 152.** Jumper (blue): Board C col 18i (bottom half) → Board A col 37j (bottom half).
 
-**Step 151.** Jumper (yellow): Board C col 40d (top half) → Board A col 48a (top half).
+**Step 153.** Jumper (yellow): Board C col 40d (top half) → Board A col 48a (top half).
 
-**Step 152.** Jumper (yellow): Board C col 32h (bottom half) → Board A col 47a (top half).
+**Step 154.** Jumper (yellow): Board C col 32h (bottom half) → Board A col 47a (top half).
 
-**Step 153.** Jumper (orange): Board C col 44a (top half) → Board C top red rail (+3V3A).
+**Step 155.** Jumper (orange): Board C col 44a (top half) → Board C top red rail (+3V3A).
 
-**Step 154.** Jumper (black): Board C col 42a (top half) → Board C top blue rail (GND).
+**Step 156.** Jumper (black): Board C col 42a (top half) → Board C top blue rail (GND).
 
-**Step 155.** Jumper (orange): Board C col 40i (bottom half) → Board C bottom red rail (+3V3A).
+**Step 157.** Jumper (orange): Board C col 40i (bottom half) → Board C bottom red rail (+3V3A).
 
-**Step 156.** Jumper (black): Board C col 34i (bottom half) → Board C bottom blue rail (GND).
+**Step 158.** Jumper (black): Board C col 34i (bottom half) → Board C bottom blue rail (GND).
 
-**Step 157.** Wire (green): RV1 B10K **lug 2** → Board C col 25c (top half).
+**Step 159.** Wire (green): RV1 B10K **lug 2** → Board C col 25c (top half).
 
-**Step 158.** Wire (orange): RV1 B10K **lug 3** → Board C top red rail (+3V3A).
+**Step 160.** Wire (orange): RV1 B10K **lug 3** → Board C top red rail (+3V3A).
 
-**Step 159.** Wire (black): RV1 B10K **lug 1** → Board C top blue rail (GND).
+**Step 161.** Wire (black): RV1 B10K **lug 1** → Board C top blue rail (GND).
 
-**Step 160.** Wire (green): RV2 B10K **lug 2** → Board C col 29c (top half).
+**Step 162.** Wire (green): RV2 B10K **lug 2** → Board C col 29c (top half).
 
-**Step 161.** Wire (orange): RV2 B10K **lug 3** → Board C top red rail (+3V3A).
+**Step 163.** Wire (orange): RV2 B10K **lug 3** → Board C top red rail (+3V3A).
 
-**Step 162.** Wire (black): RV2 B10K **lug 1** → Board C top blue rail (GND).
+**Step 164.** Wire (black): RV2 B10K **lug 1** → Board C top blue rail (GND).
 
-**Step 163.** Wire (green): RV3 B10K **lug 2** → Board C col 25h (bottom half).
+**Step 165.** Wire (green): RV3 B10K **lug 2** → Board C col 25h (bottom half).
 
-**Step 164.** Wire (orange): RV3 B10K **lug 3** → Board C bottom red rail (+3V3A).
+**Step 166.** Wire (orange): RV3 B10K **lug 3** → Board C bottom red rail (+3V3A).
 
-**Step 165.** Wire (black): RV3 B10K **lug 1** → Board C bottom blue rail (GND).
+**Step 167.** Wire (black): RV3 B10K **lug 1** → Board C bottom blue rail (GND).
 
-**Step 166.** Wire (green): RV4 B10K **lug 2** → Board C col 29h (bottom half).
+**Step 168.** Wire (green): RV4 B10K **lug 2** → Board C col 29h (bottom half).
 
-**Step 167.** Wire (orange): RV4 B10K **lug 3** → Board C bottom red rail (+3V3A).
+**Step 169.** Wire (orange): RV4 B10K **lug 3** → Board C bottom red rail (+3V3A).
 
-**Step 168.** Wire (black): RV4 B10K **lug 1** → Board C bottom blue rail (GND).
+**Step 170.** Wire (black): RV4 B10K **lug 1** → Board C bottom blue rail (GND).
 
-**Step 169.** Wire (blue): SW1 FOOTSW 1 **1** → Board A col 34j (bottom half).
+**Step 171.** Wire (blue): SW1 FOOTSW 1 **1** → Board A col 34j (bottom half).
 
-**Step 170.** Wire (black): SW1 FOOTSW 1 **2** → Board A bottom blue rail (GND).
+**Step 172.** Wire (black): SW1 FOOTSW 1 **2** → Board A bottom blue rail (GND).
 
-**Step 171.** Wire (blue): SW2 FOOTSW 2 **1** → Board A col 35j (bottom half).
+**Step 173.** Wire (blue): SW2 FOOTSW 2 **1** → Board A col 35j (bottom half).
 
-**Step 172.** Wire (black): SW2 FOOTSW 2 **2** → Board A bottom blue rail (GND).
+**Step 174.** Wire (black): SW2 FOOTSW 2 **2** → Board A bottom blue rail (GND).
 
-**Step 173.** Wire (green): ENC1 EC11 **A** → Board A col 38j (bottom half).
+**Step 175.** Wire (green): ENC1 EC11 **A** → Board A col 38j (bottom half).
 
-**Step 174.** Wire (green): ENC1 EC11 **B** → Board A col 39j (bottom half).
+**Step 176.** Wire (green): ENC1 EC11 **B** → Board A col 39j (bottom half).
 
-**Step 175.** Wire (black): ENC1 EC11 **C (common, middle of the 3)** → Board A bottom blue rail (GND).
+**Step 177.** Wire (black): ENC1 EC11 **C (common, middle of the 3)** → Board A bottom blue rail (GND).
 
-**Step 176.** Wire (blue): ENC1 EC11 **switch 1** → Board A col 40j (bottom half).
+**Step 178.** Wire (blue): ENC1 EC11 **switch 1** → Board A col 40j (bottom half).
 
-**Step 177.** Wire (black): ENC1 EC11 **switch 2** → Board A bottom blue rail (GND).
+**Step 179.** Wire (black): ENC1 EC11 **switch 2** → Board A bottom blue rail (GND).
 
-**Step 178.** Wire (red): D6 RED 5mm **anode (long leg)** → Board C col 16i (bottom half).
+**Step 180.** Wire (red): D6 RED 5mm **anode (long leg)** → Board C col 16i (bottom half).
 
-**Step 179.** Wire (black): D6 RED 5mm **cathode (short leg)** → Board C bottom blue rail (GND).
+**Step 181.** Wire (black): D6 RED 5mm **cathode (short leg)** → Board C bottom blue rail (GND).
 
-**Step 180.** Wire (blue): D7 BLUE 5mm **anode (long leg)** → Board C col 22i (bottom half).
+**Step 182.** Wire (blue): D7 BLUE 5mm **anode (long leg)** → Board C col 22i (bottom half).
 
-**Step 181.** Wire (black): D7 BLUE 5mm **cathode (short leg)** → Board C bottom blue rail (GND).
+**Step 183.** Wire (black): D7 BLUE 5mm **cathode (short leg)** → Board C bottom blue rail (GND).
 
-**Step 182.** Wire (yellow): J5 1/4in TRS EXP **tip** → Board C col 36b (top half).
+**Step 184.** Wire (yellow): J5 1/4in TRS EXP **tip** → Board C col 36b (top half).
 
-**Step 183.** Wire (orange): J5 1/4in TRS EXP **ring** → Board C col 36h (bottom half).
+**Step 185.** Wire (orange): J5 1/4in TRS EXP **ring** → Board C col 36h (bottom half).
 
-**Step 184.** Wire (black): J5 1/4in TRS EXP **sleeve** → Board C top blue rail (GND).
+**Step 186.** Wire (black): J5 1/4in TRS EXP **sleeve** → Board C top blue rail (GND).
 
 
-**Step 185.** **Checkpoint F.** Measure (black probe on a GND rail unless stated; full tables and reasoning in BREADBOARD.md stage F):
+**Step 187.** **Checkpoint F.** Measure (black probe on a GND rail unless stated; full tables and reasoning in BREADBOARD.md stage F):
 
 | Where | Expect | If not |
 |---|---|---|
@@ -610,30 +616,30 @@ Wire the module **by the names printed on it** (GND, VCC, SCK or D0, SDA or D1, 
 ![stage G](assembly/img/bb_stageG_A.png)
 
 
-**Step 186.** **C10** 47u/25V — Board A: col 28a → col 29a — **+ leg (the longer one) in col 28**, − leg (stripe side) in col 29. OLED supply bulk, at the OLED header.
+**Step 188.** **C10** 47u/25V — Board A: col 28a → col 29a — **+ leg (the longer one) in col 28**, − leg (stripe side) in col 29. OLED supply bulk, at the OLED header.
 
-**Step 187.** **C11** 100n — Board A: col 28b → col 29b. ceramic at OLED header.
+**Step 189.** **C11** 100n — Board A: col 28b → col 29b. ceramic at OLED header.
 
-**Step 188.** Jumper (orange): Board A col 36a (top half) → Board A col 28c (top half).
+**Step 190.** Jumper (orange): Board A col 36a (top half) → Board A col 28c (top half).
 
-**Step 189.** Jumper (black): Board A col 29c (top half) → Board A top blue rail (GND).
+**Step 191.** Jumper (black): Board A col 29c (top half) → Board A top blue rail (GND).
 
-**Step 190.** Wire (black): J6 OLED 2.42in SSD1309 **GND** → Board A col 29d (top half).
+**Step 192.** Wire (black): J6 OLED 2.42in SSD1309 **GND** → Board A col 29d (top half).
 
-**Step 191.** Wire (orange): J6 OLED 2.42in SSD1309 **VCC** → Board A col 28d (top half).
+**Step 193.** Wire (orange): J6 OLED 2.42in SSD1309 **VCC** → Board A col 28d (top half).
 
-**Step 192.** Wire (yellow): J6 OLED 2.42in SSD1309 **SCK** → Board A col 42j (bottom half).
+**Step 194.** Wire (yellow): J6 OLED 2.42in SSD1309 **SCK** → Board A col 42j (bottom half).
 
-**Step 193.** Wire (blue): J6 OLED 2.42in SSD1309 **SDA** → Board A col 44j (bottom half).
+**Step 195.** Wire (blue): J6 OLED 2.42in SSD1309 **SDA** → Board A col 44j (bottom half).
 
-**Step 194.** Wire (white): J6 OLED 2.42in SSD1309 **RES** → Board A col 45j (bottom half).
+**Step 196.** Wire (white): J6 OLED 2.42in SSD1309 **RES** → Board A col 45j (bottom half).
 
-**Step 195.** Wire (green): J6 OLED 2.42in SSD1309 **DC** → Board A col 43j (bottom half).
+**Step 197.** Wire (green): J6 OLED 2.42in SSD1309 **DC** → Board A col 43j (bottom half).
 
-**Step 196.** Wire (grey): J6 OLED 2.42in SSD1309 **CS** → Board A col 41j (bottom half).
+**Step 198.** Wire (grey): J6 OLED 2.42in SSD1309 **CS** → Board A col 41j (bottom half).
 
 
-**Step 197.** **Checkpoint G.** Measure (black probe on a GND rail unless stated; full tables and reasoning in BREADBOARD.md stage G):
+**Step 199.** **Checkpoint G.** Measure (black probe on a GND rail unless stated; full tables and reasoning in BREADBOARD.md stage G):
 
 | Where | Expect | If not |
 |---|---|---|
@@ -664,26 +670,26 @@ The ESP32-C3 Super Mini straddles board C columns 2–9 with its USB-C pointing 
 ![stage H](assembly/img/bb_stageH_A.png)
 
 
-**Step 198.** **A2 ESP32-C3 Super Mini** — Board C, columns 2–9, pins in rows d and h. ESP32-C3 Super Mini (USB to the LEFT).
+**Step 200.** **A2 ESP32-C3 Super Mini** — Board C, columns 2–9, pins in rows d and h. ESP32-C3 Super Mini (USB to the LEFT).
 
-**Step 199.** **R20** 1kΩ (brown-black-black-brown-brown) — Board C: col 12a → col 16a. Seed3 TX -> ESP32 GPIO4 series.
+**Step 201.** **R20** 1kΩ (brown-black-black-brown-brown) — Board C: col 12a → col 16a. Seed3 TX -> ESP32 GPIO4 series.
 
-**Step 200.** **R21** 1kΩ (brown-black-black-brown-brown) — Board C: col 18a → col 22a. ESP32 GPIO5 -> Seed3 RX series.
+**Step 202.** **R21** 1kΩ (brown-black-black-brown-brown) — Board C: col 18a → col 22a. ESP32 GPIO5 -> Seed3 RX series.
 
-**Step 201.** Jumper (red): Board A col 18d (top half) → Board C col 2j (bottom half).
+**Step 203.** Jumper (red): Board A col 18d (top half) → Board C col 2j (bottom half).
 
-**Step 202.** Jumper (black): Board C col 3j (bottom half) → Board C bottom blue rail (GND).
+**Step 204.** Jumper (black): Board C col 3j (bottom half) → Board C bottom blue rail (GND).
 
-**Step 203.** Jumper (blue): Board A col 47j (bottom half) → Board C col 12b (top half).
+**Step 205.** Jumper (blue): Board A col 47j (bottom half) → Board C col 12b (top half).
 
-**Step 204.** Jumper (blue): Board C col 16b (top half) → Board C col 5j (bottom half).
+**Step 206.** Jumper (blue): Board C col 16b (top half) → Board C col 5j (bottom half).
 
-**Step 205.** Jumper (white): Board C col 2a (top half) → Board C col 18b (top half).
+**Step 207.** Jumper (white): Board C col 2a (top half) → Board C col 18b (top half).
 
-**Step 206.** Jumper (white): Board C col 22b (top half) → Board A col 48j (bottom half).
+**Step 208.** Jumper (white): Board C col 22b (top half) → Board A col 48j (bottom half).
 
 
-**Step 207.** **Checkpoint H.** Measure (black probe on a GND rail unless stated; full tables and reasoning in BREADBOARD.md stage H):
+**Step 209.** **Checkpoint H.** Measure (black probe on a GND rail unless stated; full tables and reasoning in BREADBOARD.md stage H):
 
 | Probe pair / point | Expect | If not |
 |---|---|---|
@@ -754,25 +760,25 @@ Only start this after the breadboard passes stage H: the perfboard is the breadb
 ![bottom](assembly/img/pb_bottom.png)
 
 
-**Step 208.** **Prepare the board.** Decide which face is the top (component side) and mark row A / column 1 with a permanent marker on both faces (on the bottom face column 1 is on the *right*). Drill the four Ø3.2 mm standoff holes 4 mm in from each corner (the enclosure's printed Ø8 posts match that), unless your board already has mounting holes — then tell the enclosure agent their positions. The Ø8 post tops reach to 8 mm from each edge: the pads at 30A and 30X (ends of the GND bus) are 4.5 mm from the post centres, so keep their solder joints low, or trim the bus to end at column 29 if a joint touches a post. Clean the copper with isopropyl alcohol.
+**Step 210.** **Prepare the board.** Decide which face is the top (component side) and mark row A / column 1 with a permanent marker on both faces (on the bottom face column 1 is on the *right*). Drill the four Ø3.2 mm standoff holes 4 mm in from each corner (the enclosure's printed Ø8 posts match that), unless your board already has mounting holes — then tell the enclosure agent their positions. The Ø8 post tops reach to 8 mm from each edge: the pads at 30A and 30X (ends of the GND bus) are 4.5 mm from the post centres, so keep their solder joints low, or trim the bus to end at column 29 if a joint touches a post. Clean the copper with isopropyl alcohol.
 
-**Step 209.** **Sockets.** Cut the female header strip into two 1×20 pieces (score with a knife at the 21st position and snap; you lose one position per cut), two 1×8 pieces and, if the OLED needs it, one 1×7. Place the two 1×20 strips in holes 6R…25R and 6X…25X. Plug the Seed3 into them *before* soldering so they stay parallel, solder one end pin of each strip, check they sit flat, solder the rest, then unplug the Seed3. Same for the ESP32's two 1×8 strips in column 2 rows B…I and column 8 rows B…I (ESP plugged in while soldering), and for the two DIP-8 sockets: U1 pins in 26I 27I 28I 29I / 26L 27L 28L 29L, U2 in 10I…13I / 10L…13L, notch (the little cut-out at one short end) toward column 1 — the lower-numbered column end.
+**Step 211.** **Sockets.** Cut the female header strip into two 1×20 pieces (score with a knife at the 21st position and snap; you lose one position per cut), two 1×8 pieces and, if the OLED needs it, one 1×7. Place the two 1×20 strips in holes 6R…25R and 6X…25X. Plug the Seed3 into them *before* soldering so they stay parallel, solder one end pin of each strip, check they sit flat, solder the rest, then unplug the Seed3. Same for the ESP32's two 1×8 strips in column 2 rows B…I and column 8 rows B…I (ESP plugged in while soldering), and for the two DIP-8 sockets: U1 pins in 26I 27I 28I 29I / 26L 27L 28L 29L, U2 in 10I…13I / 10L…13L, notch (the little cut-out at one short end) toward column 1 — the lower-numbered column end.
 
-**Step 210.** **Buses.** On the bottom face, lay bare 0.6 mm wire along these runs and solder it to every pad it crosses: GND row A cols 9–30; GND row G cols 9–30; GND column 19 rows H–Q; GND column 30 rows H–P; GND column 5 rows S–X; GND row X cols 26–30; +9V row F cols 9–30; +3V3A row Q cols 25–26; +3V3A row E cols 9–16. Tack one end, pull the wire straight with pliers, solder along. Then with the meter: every GND run OL to the +9V run and to the 3V3A runs (they are joined only later by the link wires).
+**Step 212.** **Buses.** On the bottom face, lay bare 0.6 mm wire along these runs and solder it to every pad it crosses: GND row A cols 9–30; GND row G cols 9–30; GND column 19 rows H–Q; GND column 30 rows H–P and U–X; GND column 5 rows S–X; GND row X cols 26–30; +9V row F cols 9–30; +3V3A row Q cols 25–26; +3V3A row E cols 9–16. Tack one end, pull the wire straight with pliers, solder along. Then with the meter: every GND run OL to the +9V run and to the 3V3A runs (they are joined only later by the link wires).
 
-**Step 211.** **Flat resistors.** Insert each at its two holes (table below), bend the leads outward 30° on the bottom, solder, trim. Measure the value before inserting.
+**Step 213.** **Flat resistors.** Insert each at its two holes (table below), bend the leads outward 30° on the bottom, solder, trim. Measure the value before inserting. (R31, the 1 MΩ tip bleed at 30R–30U, is new since the design review; R12/R30 are now 10 kΩ, not 100 kΩ.)
 
-**Step 212.** **Diodes** D1 and D3 (1N5817, black body, white band) and D2, D4, D5 (1N4148, glass, black band): the band goes at the pin-1 hole of the table.
+**Step 214.** **Diodes** D1 and D3 (1N5817, black body, white band) and D2, D4, D5 (1N4148, glass, black band): the band goes at the pin-1 hole of the table.
 
-**Step 213.** **Standing resistors** (R3, R5, R10, R11, R12, R13, R23, R24, R28, R29, R30): body vertical in the first hole, the other lead bent over the top and down into the neighbouring hole. **Exception — R23 (15E–15D) sits under the DC jack body**, which leaves only 9 mm of headroom there (columns 13–18, rows A–G): fit R23 as a hairpin lying flat (body horizontal 2 mm above the board, lead folded back down into the neighbouring hole) and keep everything else in that patch under 9 mm tall (the ceramics and diodes there are).
+**Step 215.** **Standing resistors** (R3, R5, R10, R11, R12, R13, R23, R24, R28, R29, R30): body vertical in the first hole, the other lead bent over the top and down into the neighbouring hole. **Exception — R23 (15E–15D) sits under the DC jack body**, which leaves only 9 mm of headroom there (columns 13–18, rows A–G): fit R23 as a hairpin lying flat (body horizontal 2 mm above the board, lead folded back down into the neighbouring hole) and keep everything else in that patch under 9 mm tall (the ceramics and diodes there are).
 
-**Step 214.** **Ceramic and film capacitors** (no polarity): C2, C3, C5, C7, C9, C11, C13, C14, C16, C17, C20, C27, C28–C31.
+**Step 216.** **Ceramic and film capacitors** (no polarity): C2, C3, C5, C7, C9, C11, C13, C14, C16, C17, C20, C27, C28–C31.
 
-**Step 215.** **Electrolytics**: + leg (long) in the pin-1 hole, striped − leg in the pin-2 hole. C22, C23, C25, C32, C34 have their + toward the op-amp side; C1, C4, C6, C8, C10, C12, C15, C26 have − on a GND pad. Double-check each against the table — a reversed 10 µF across 5 V will not explode, but a reversed C1 on 9 V may.
+**Step 217.** **Electrolytics**: + leg (long) in the pin-1 hole, striped − leg in the pin-2 hole. C22, C23, C25, C32, C34 have their + toward the op-amp side; C1, C4, C6, C8, C10, C12, C15, C26 have − on a GND pad. Double-check each against the table — a reversed 10 µF across 5 V will not explode, but a reversed C1 on 9 V may.
 
-**Step 216.** **Ferrite beads** FB1 (4O–4S) and FB2 (30E–30B): no polarity.
+**Step 218.** **Ferrite beads** FB1 (4O–4S) and FB2 (30E–30B): no polarity.
 
-**Step 217.** **7805**: with the printed face toward you (toward the front, row X) and the metal tab at the back (toward row A), the legs are IN–GND–OUT left to right — they go into **24C (IN), 25C (GND), 26C (OUT)**. Body upright, heatsink clipped on, fins vertical. Solder, then **before plugging any IC in**, apply 9 V to the DC pads (sleeve wire 18E, centre wire 18A): expect 8.6 V on row F, 5.00 V at 28C, 4.7 V at 25B, 0 V on every GND bus.
+**Step 219.** **7805**: with the printed face toward you (toward the front, row X) and the metal tab at the back (toward row A), the legs are IN–GND–OUT left to right — they go into **24C (IN), 25C (GND), 26C (OUT)**. Body upright, heatsink clipped on, fins vertical. Solder, then **before plugging any IC in**, apply 9 V to the DC pads (sleeve wire 18E, centre wire 18A): expect 8.6 V on row F, 5.00 V at 28C, 4.7 V at 25B, 0 V on every GND bus.
 
 
 Placement table (also in PERFBOARD.md):
@@ -817,7 +823,7 @@ Placement table (also in PERFBOARD.md):
 | FB2 | 76R@100MHz | 30E | 30B | flat |  bead to ESP32 branch |
 | R1 | 10k (brown-black-black-red-brown) | 23F | 23J | flat |  VBIAS_IN divider top (with R26) |
 | R2 | 22k (red-red-black-red-brown) | 25N | 25K | flat |  VBIAS_IN divider bottom -> 5.15 V |
-| R3 | 1M (brown-black-black-yellow-brown) | 29P | 29O | standing (one lead folded over the top) |  input impedance / bias |
+| R3 | 1M (brown-black-black-yellow-brown) | 29P | 29O | standing (one lead folded over the top) |  input bias; Zin = R31 || R3 = 500k |
 | R4 | 1k (brown-black-black-brown-brown) | 28P | 28M | flat |  gate series |
 | R5 | 4.7k (yellow-violet-black-brown-brown) | 26M | 27M | standing (one lead folded over the top) |  feedback |
 | R6 | 22k (red-red-black-red-brown) | 27N | 27Q | flat |  gain set: G = 1 + 4.7k/22k = 1.21; omit for unity |
@@ -826,7 +832,7 @@ Placement table (also in PERFBOARD.md):
 | R9 | 10k (brown-black-black-red-brown) | 14N | 11N | flat |  inverting input R |
 | R10 | 10k (brown-black-black-red-brown) | 10M | 11M | standing (one lead folded over the top) |  feedback, gain -1 |
 | R11 | 100R (brown-black-black-black-brown) | 10N | 10O | standing (one lead folded over the top) |  output series (1k fallback) |
-| R12 | 100k (brown-black-black-orange-brown) | 12P | 13P | standing (one lead folded over the top) |  jack pull-down |
+| R12 | 10k (brown-black-black-red-brown) | 12P | 13P | standing (one lead folded over the top) |  jack pull-down; 10k (was 100k) so the bias power-up ramp is differentiated away (review 2026-12-31) |
 | R13 | 10k (brown-black-black-red-brown) | 20O | 20P | standing (one lead folded over the top) |  mutes the unused Audio In R |
 | R14 | 22k (red-red-black-red-brown) | 18F | 18J | flat |  VBIAS_OUT divider top |
 | R15 | 22k (red-red-black-red-brown) | 16J | 16N | flat |  VBIAS_OUT divider bottom -> 4.3 V |
@@ -844,12 +850,13 @@ Placement table (also in PERFBOARD.md):
 | R27 | 10k (brown-black-black-red-brown) | 15M | 15J | flat |   |
 | R28 | 10k (brown-black-black-red-brown) | 11H | 12H | standing (one lead folded over the top) |   |
 | R29 | 100R (brown-black-black-black-brown) | 14H | 15H | standing (one lead folded over the top) |  output series (1k fallback) |
-| R30 | 100k (brown-black-black-orange-brown) | 15I | 14I | standing (one lead folded over the top) |  jack pull-down |
+| R30 | 10k (brown-black-black-red-brown) | 15I | 14I | standing (one lead folded over the top) |  jack pull-down; 10k (was 100k), see R12 |
+| R31 | 1M (brown-black-black-yellow-brown) | 30R | 30U | flat |  tip bleed: keeps the unplugged tip at 0 V so plugging in does not pop (review 2026-12-31) |
 
 Modules: Seed3 pins 40…21 in holes 6R…25R (rear row), pins 1…20 in 6X…25X (front row). ESP32-C3: col 8 rows B…I = GPIO0, GPIO1, GPIO2, GPIO3, GPIO4, 3V3, GND, 5V; col 2 rows B…I = GPIO21, GPIO20, GPIO10, GPIO9, GPIO8, GPIO7, GPIO6, GPIO5. U1: 26L 27L 28L 29L = pins 1 2 3 4, 26I 27I 28I 29I = pins 8 7 6 5. U2: 10L…13L = pins 1…4, 10I…13I = pins 8…5. U4 7805: 24C IN, 25C GND, 26C OUT.
 
 
-**Step 218.** **Solder bridges and insulated wires** on the bottom face, in the order of the list below (GND first, then +9V, then 3V3A, then signal nets). A bridge = a blob of solder joining two neighbouring pads. A wire = 22 AWG solid, stripped 3 mm each end, soldered onto the pad (or onto the joint where a lead already is). Keep wires flat and short; route around the bus runs, never along them. Tick each row as you go.
+**Step 220.** **Solder bridges and insulated wires** on the bottom face, in the order of the list below (GND first, then +9V, then 3V3A, then signal nets). A bridge = a blob of solder joining two neighbouring pads. A wire = 22 AWG solid, stripped 3 mm each end, soldered onto the pad (or onto the joint where a lead already is). Keep wires flat and short; route around the bus runs, never along them. Tick each row as you go.
 
 
 | Net | From | To | How | Length (mm, straight) |
@@ -858,12 +865,13 @@ Modules: Seed3 pins 40…21 in holes 6R…25R (rear row), pins 1…20 in 6X…25
 | GND | 9G | 30G | bare bus wire | 53 |
 | GND | 19H | 19Q | bare bus wire | 23 |
 | GND | 30H | 30P | bare bus wire | 20 |
+| GND | 30U | 30X | bare bus wire | 8 |
 | GND | 5S | 5X | bare bus wire | 13 |
 | GND | 26X | 30X | bare bus wire | 10 |
-| GND | 22A | 22G | insulated wire | 15 |
+| GND | 21A | 21G | insulated wire | 15 |
 | GND | 19G | 19H | solder bridge | 3 |
 | GND | 30G | 30H | solder bridge | 3 |
-| GND | 30P | 30X | insulated wire | 20 |
+| GND | 30P | 30U | insulated wire | 13 |
 | GND | 9G | 5S | insulated wire | 32 |
 | GND | 20D | 20G | insulated wire | 8 |
 | GND | 25C | 25A | insulated wire | 5 |
@@ -939,6 +947,7 @@ Modules: Seed3 pins 40…21 in holes 6R…25R (rear row), pins 1…20 in 6X…25
 | INN_R | 12I | 11H | insulated wire | 4 |
 | INN_R | 12I | 15J | insulated wire | 8 |
 | INP | 28L | 28M | solder bridge | 3 |
+| IN_TIP | 30Q | 30R | solder bridge | 3 |
 | KNOB1 | 24R | 16C | insulated wire | 43 |
 | KNOB2 | 23R | 17C | insulated wire | 41 |
 | KNOB3 | 22R | 18C | insulated wire | 39 |
@@ -985,9 +994,9 @@ Modules: Seed3 pins 40…21 in holes 6R…25R (rear row), pins 1…20 in 6X…25
 | VMID | 21K | 20K | solder bridge | 3 |
 
 
-**Step 219.** **Checkpoint P1 (continuity, power off, nothing plugged into the sockets).** Resistance between: +9V bus (row F) and GND bus (row A) = OL until the TL072s are in (then ≈ 20 kΩ+, falling as caps charge — no beep); 3V3A bus (25Q) to GND = OL; Seed socket pin 16 (21X) to 22P = 0 Ω, and 22P to 26P = 1.0 kΩ (R7); Seed socket pin 18 (23X) to 14P = 0 Ω; U2 socket pin 2 (11L) to 14N ≈ 10 kΩ (R9); Seed socket pin 14 (19X) to ESP socket GPIO4 (8F) ≈ 1.0 kΩ; Seed pin 15 (20X) to ESP GPIO5 (2I) ≈ 1.0 kΩ; Seed pin 14 to GPIO5 = OL; every pot pad on row E (10E 11E 12E 16E) = 0 Ω to 25Q; every GND pad on row A = 0 Ω to 5X.
+**Step 221.** **Checkpoint P1 (continuity, power off, nothing plugged into the sockets).** Resistance between: +9V bus (row F) and GND bus (row A) = OL until the TL072s are in (then ≈ 20 kΩ+, falling as caps charge — no beep); 3V3A bus (25Q) to GND = OL; Seed socket pin 16 (21X) to 22P = 0 Ω, and 22P to 26P = 1.0 kΩ (R7); Seed socket pin 18 (23X) to 14P = 0 Ω; U2 socket pin 2 (11L) to 14N ≈ 10 kΩ (R9); Seed socket pin 14 (19X) to ESP socket GPIO4 (8F) ≈ 1.0 kΩ; Seed pin 15 (20X) to ESP GPIO5 (2I) ≈ 1.0 kΩ; Seed pin 14 to GPIO5 = OL; every pot pad on row E (10E 11E 12E 16E) = 0 Ω to 25Q; every GND pad on row A = 0 Ω to 5X.
 
-**Step 220.** **Checkpoint P2 (voltages).** Plug in the two TL072s (notch toward column 1), then apply 9 V: VBIAS_IN at 27I (U1 pin 7, probe the socket pin from below) = 5.15 V (4.9–5.4); VBIAS_OUT at 18J = 4.30 V (4.1–4.6); U1 pin 1 (26L) = 5.15 V; U2 pin 1 (10L) = 4.3 V; current 10–20 mA. Then unplug, insert the Seed3 (USB-C toward column 1) and the ESP32 (antenna toward row A), repeat the stage-D and stage-H checks of Part 1 on the corresponding pads (3V3D at 1P, 3V3A at 25Q, SEED_IN node at 22P = 1.65 V, ESP 5V pin 8I = 4.7 V).
+**Step 222.** **Checkpoint P2 (voltages).** Plug in U1 (TLC2272, or a TL072 until it arrives) and U2 (TL072), notch toward column 1, then apply 9 V: VBIAS_IN at 27I (U1 pin 7, probe the socket pin from below) = 5.15 V (4.9–5.4); VBIAS_OUT at 18J = 4.30 V (4.1–4.6); U1 pin 1 (26L) = 5.15 V; U2 pin 1 (10L) = 4.3 V; current 10–20 mA; jack tip pads 30Q (input) and 11P (output L) = 0.00 V. Then unplug, insert the Seed3 (USB-C toward column 1) and the ESP32 (antenna toward row A), repeat the stage-D and stage-H checks of Part 1 on the corresponding pads (3V3D at 1P, 3V3A at 25Q, SEED_IN node at 22P = 1.65 V, ESP 5V pin 8I = 4.7 V).
 
 
 ## Part 3 — panel parts into lid and base, and the harness
@@ -1008,45 +1017,45 @@ Solder the wires to each panel part **before** mounting it (easier on the bench,
 | USB-C panel extension J7 (flanged, SparkFun CAB-15455 / Amazon type) | rectangular cut-out + 2 holes on 18 mm centres (per DIMENSIONS.md) | 2 × M3 × 8–10 (or M2.5 self-tappers) | any — flange screws through the wall | 3 mm ✓ | flange on the wall, screws through, pigtail to the Seed3 with a loop + one zip tie |
 
 
-**Step 221.** **J4, the DC jack** (rear wall, centre). Wires: red 80 mm on the SLEEVE lug, black 80 mm on the CENTRE-PIN lug, nothing on the third (switch) lug. Heat-shrink both. Before mounting, plug the adapter in and measure between the two wire ends: red probe on the red wire must read **+9 V**; if it reads −9 V, you have the lugs swapped (the lug diagram shows the usual arrangement, but jacks vary). Mount: nut outside the rear wall. Route the pair to board pads **18E** (red, +9V_RAW) and **18A** (black, GND).
+**Step 223.** **J4, the DC jack** (rear wall, centre). Wires: red 80 mm on the SLEEVE lug, black 80 mm on the CENTRE-PIN lug, nothing on the third (switch) lug. Heat-shrink both. Before mounting, plug the adapter in and measure between the two wire ends: red probe on the red wire must read **+9 V**; if it reads −9 V, you have the lugs swapped (the lug diagram shows the usual arrangement, but jacks vary). Mount: nut outside the rear wall. Route the pair to board pads **18E** (red, +9V_RAW) and **18A** (black, GND).
 
 ![J4](assembly/img/lug_J4.png)
 
-**Step 222.** **J1 input jack** (right wall). white 70 mm on the TIP lug, black 70 mm on the SLEEVE lug (the lug joined to the threaded bushing — confirm with the meter: bushing ↔ lug = 0 Ω). Twist the pair. Mount nut-outside with the lugs pointing toward the board. Pads: tip → **30Q**, sleeve → **30P**.
+**Step 224.** **J1 input jack** (right wall). white 70 mm on the TIP lug, black 70 mm on the SLEEVE lug (the lug joined to the threaded bushing — confirm with the meter: bushing ↔ lug = 0 Ω). Twist the pair. Mount nut-outside with the lugs pointing toward the board. Pads: tip → **30Q**, sleeve → **30P**.
 
 ![J1](assembly/img/lug_J1.png)
 
-**Step 223.** **J2 output L and J3 output R** (left wall; J3 optional). Same as J1 with 90 mm wires. J2: tip → **11P**, sleeve → **9G**. J3: tip → **16I**, sleeve → **13G**.
+**Step 225.** **J2 output L and J3 output R** (left wall; J3 optional). Same as J1 with 90 mm wires. J2: tip → **11P**, sleeve → **9G**. J3: tip → **16I**, sleeve → **13G**.
 
-**Step 224.** **J5 expression/switch TRS jack** (rear wall, right of the vents). yellow 180 mm on TIP, brown 180 mm on RING, black 180 mm on SLEEVE. Identify tip/ring/sleeve with a TRS cable plugged in and the meter against the plug. Pads: tip → **9C**, ring → **9D**, sleeve → **9A**. Route: the jack sits at the right end of the rear wall and its pads are left of centre, so run the twisted triple along the inside of the rear wall just under the lip (Z ≈ 45 mm), which passes ≥ 10 mm above the 7805 heatsink, then drop to the board at column 9.
+**Step 226.** **J5 expression/switch TRS jack** (rear wall, right of the vents). yellow 180 mm on TIP, brown 180 mm on RING, black 180 mm on SLEEVE. Identify tip/ring/sleeve with a TRS cable plugged in and the meter against the plug. Pads: tip → **9C**, ring → **9D**, sleeve → **9A**. Route: the jack sits at the right end of the rear wall and its pads are left of centre, so run the twisted triple along the inside of the rear wall just under the lip (Z ≈ 45 mm), which passes ≥ 10 mm above the 7805 heatsink, then drop to the board at column 9.
 
 ![J5](assembly/img/lug_J5.png)
 
-**Step 225.** **RV1–RV4, the pots** (lid, top row, knob 1 on the left when you look at the pedal from the player's position). Looking at the **back** of the pot with the shaft toward you and the lugs at the bottom: lug 1 (left) black, lug 2 (middle, wiper) green, lug 3 (right) orange; 160 mm for RV1–RV3, 170 mm for RV4. Lug 3 to 3V3A makes clockwise = more. Mount with the lugs facing the rear wall. Pads (lug 1 / lug 2 / lug 3) — RV1: 10A / 16C / 16E; RV2: 11A / 17C / 12E; RV3: 13A / 18C / 11E; RV4: 15A / 10B / 10E.
+**Step 227.** **RV1–RV4, the pots** (lid, top row, knob 1 on the left when you look at the pedal from the player's position). Looking at the **back** of the pot with the shaft toward you and the lugs at the bottom: lug 1 (left) black, lug 2 (middle, wiper) green, lug 3 (right) orange; 160 mm for RV1–RV3, 170 mm for RV4. Lug 3 to 3V3A makes clockwise = more. Mount with the lugs facing the rear wall. Pads (lug 1 / lug 2 / lug 3) — RV1: 10A / 16C / 16E; RV2: 11A / 17C / 12E; RV3: 13A / 18C / 11E; RV4: 15A / 10B / 10E.
 
 ![RV1](assembly/img/lug_RV1.png)
 
-**Step 226.** **ENC1, the encoder** (lid, right of the OLED). Three lugs on one side: A, C (middle), B; two on the other: S1, S2. grey 170 mm on A, B, S1; black 170 mm on C and S2. Pads: A → **10X**, B → **11X**, C → **5U**, S1 → **12X**, S2 → **5T**. If turning later goes the wrong way, swap A and B at the board.
+**Step 228.** **ENC1, the encoder** (lid, right of the OLED). Three lugs on one side: A, C (middle), B; two on the other: S1, S2. grey 170 mm on A, B, S1; black 170 mm on C and S2. Pads: A → **10X**, B → **11X**, C → **5U**, S1 → **12X**, S2 → **5T**. If turning later goes the wrong way, swap A and B at the board.
 
 ![ENC1](assembly/img/lug_ENC1.png)
 
-**Step 227.** **D6 red and D7 blue LEDs** (lid, between pots and footswitches). Solder violet 150 mm to the **long leg (anode)** and black 150 mm to the **short leg (cathode)**, heat-shrink each leg separately (they are 2.5 mm apart). Bezels from the outside, nut inside, LED pushed in from inside with its retaining clip. Pads: D6 anode → **1N**, cathode → **5S**; D7 anode → **2N**, cathode → **5X**. The series resistors are already on the board.
+**Step 229.** **D6 red and D7 blue LEDs** (lid, between pots and footswitches). Solder violet 150 mm to the **long leg (anode)** and black 150 mm to the **short leg (cathode)**, heat-shrink each leg separately (they are 2.5 mm apart). Bezels from the outside, nut inside, LED pushed in from inside with its retaining clip. Pads: D6 anode → **1N**, cathode → **5S**; D7 anode → **2N**, cathode → **5X**. The series resistors are already on the board.
 
 ![D6](assembly/img/lug_D6.png)
 
-**Step 228.** **SW1 and SW2 footswitches** (lid, bottom row). grey 120 mm and black 120 mm on the two lugs that are **open until pressed** (meter: OL, beep while pressed). Mount with the big nut and washer outside, lock washer inside; tighten firmly — these take the stomp. Pads: SW1 grey → **6X**, black → **5W**; SW2 grey → **7X**, black → **5V**.
+**Step 230.** **SW1 and SW2 footswitches** (lid, bottom row). grey 120 mm and black 120 mm on the two lugs that are **open until pressed** (meter: OL, beep while pressed). Mount with the big nut and washer outside, lock washer inside; tighten firmly — these take the stomp. Pads: SW1 grey → **6X**, black → **5W**; SW2 grey → **7X**, black → **5V**.
 
 ![SW1](assembly/img/lug_SW1.png)
 
-**Step 229.** **J6, the OLED** (lid, centre). Solder a 7-wire lead to the module's header *by the names on its silkscreen*: GND black, VCC orange, SCK (D0) blue, SDA (D1) blue, RES blue, DC blue, CS blue — mark the five same-coloured ones with tape flags, 140 mm each. Mount the glass into the lid recess with the M2.5 screws. Pads: GND → **1Q**, VCC → **1P**, SCK → **14X**, SDA → **16X**, RES → **17X**, DC → **15X**, CS → **13X**.
+**Step 231.** **J6, the OLED** (lid, centre). Solder a 7-wire lead to the module's header *by the names on its silkscreen*: GND black, VCC orange, SCK (D0) blue, SDA (D1) blue, RES blue, DC blue, CS blue — mark the five same-coloured ones with tape flags, 140 mm each. Mount the glass into the lid recess with the M2.5 screws. Pads: GND → **1Q**, VCC → **1P**, SCK → **14X**, SDA → **16X**, RES → **17X**, DC → **15X**, CS → **13X**.
 
 ![J6](assembly/img/lug_J6.png)
 
-**Step 230.** **J7, the rear USB-C port** (base wall, position and hole per `enclosure/DIMENSIONS.md`). A flanged panel-mount USB-C extension: the female socket sits on the flange outside, the 20–30 cm pigtail ends in a USB-C plug. Offer the flange to the wall from the inside or outside as the enclosure drawing shows, fit the **two M3 screws** (supplied pan-heads, or the countersunk ones the enclosure agent specifies — M2.5 self-tappers if the wall has pilot holes instead), snug only, PETG strips. Nothing else connects to it: it is the Seed3's own USB brought to the wall.
+**Step 232.** **J7, the rear USB-C port** (base wall, position and hole per `enclosure/DIMENSIONS.md`). A flanged panel-mount USB-C extension: the female socket sits on the flange outside, the 20–30 cm pigtail ends in a USB-C plug. Offer the flange to the wall from the inside or outside as the enclosure drawing shows, fit the **two M3 screws** (supplied pan-heads, or the countersunk ones the enclosure agent specifies — M2.5 self-tappers if the wall has pilot holes instead), snug only, PETG strips. Nothing else connects to it: it is the Seed3's own USB brought to the wall.
 
-**Step 231.** **J7 pigtail.** Plug the USB-C into the Seed3 (socket at the left wall) with a **gentle loop** — no tight bend at either plug — and fix the cable once with **one zip tie around the nearest board standoff**, so a tug on the outside socket pulls on the tie, not on the Seed3's connector. Keep the loop away from the 7805 heatsink and off the analog area around U1 (the cable is shielded, but the loop is a handy place for the 9 V wiring to rest against otherwise).
+**Step 233.** **J7 pigtail.** Plug the USB-C into the Seed3 (socket at the left wall) with a **gentle loop** — no tight bend at either plug — and fix the cable once with **one zip tie around the nearest board standoff**, so a tug on the outside socket pulls on the tie, not on the Seed3's connector. Keep the loop away from the 7805 heatsink and off the analog area around U1 (the cable is shielded, but the loop is a handy place for the 9 V wiring to rest against otherwise).
 
-**Step 232.** **Route and relieve.** Bundle each part's wires with small zip ties every 50 mm; the pot/encoder/LED/OLED bundles run along the inside of the lid to the rear edge and drop to the board together, with a 60 mm service loop so the lid can lie face-down next to the base while open. Jack and DC bundles run along the walls. Anchor each bundle once near the board with a zip tie around a standoff (or a dab of hot glue on the base), never on a solder joint. Keep every wire ≥ 10 mm from the 7805 heatsink. Twist each audio tip wire with its own sleeve (GND) wire.
+**Step 234.** **Route and relieve.** Bundle each part's wires with small zip ties every 50 mm; the pot/encoder/LED/OLED bundles run along the inside of the lid to the rear edge and drop to the board together, with a 60 mm service loop so the lid can lie face-down next to the base while open. Jack and DC bundles run along the walls. Anchor each bundle once near the board with a zip tie around a standoff (or a dab of hot glue on the base), never on a solder joint. Keep every wire ≥ 10 mm from the 7805 heatsink. Twist each audio tip wire with its own sleeve (GND) wire.
 
 ![harness](assembly/img/harness.png)
 
@@ -1104,17 +1113,17 @@ Harness table (generated; also `assembly/generated/harness.md`):
 ## Part 4 — closing up and first power-on
 
 
-**Step 233.** **Board in.** The base has four printed Ø8 × 8 mm posts with heat-set M3 inserts (set them per `enclosure/PRINT.md`). Board on the posts, column 1 at the left wall, row A at the rear wall, four M3 × 6 screws. Checks: the Seed3's USB-C points at the left wall with ≥ 30 mm free in front of it; the 7805 at 24C–26C lands under the far-wall exhaust slots (enclosure global X ≈ +24, Y ≈ +35: inside the agreed X 12–40 / Y 28–46 window, ≈ 13 mm from the far wall) with its fins vertical and nothing above it; the DC jack body sits over columns 13–18 rows A–G where nothing stands taller than 9 mm (R23 hairpin, Part 2); the ESP32's antenna end faces the rear wall in the rear-left corner.
+**Step 235.** **Board in.** The base has four printed Ø8 × 8 mm posts with heat-set M3 inserts (set them per `enclosure/PRINT.md`). Board on the posts, column 1 at the left wall, row A at the rear wall, four M3 × 6 screws. Checks: the Seed3's USB-C points at the left wall with ≥ 30 mm free in front of it; the 7805 at 24C–26C lands under the far-wall exhaust slots (enclosure global X ≈ +24, Y ≈ +35: inside the agreed X 12–40 / Y 28–46 window, ≈ 13 mm from the far wall) with its fins vertical and nothing above it; the DC jack body sits over columns 13–18 rows A–G where nothing stands taller than 9 mm (R23 hairpin, Part 2); the ESP32's antenna end faces the rear wall in the rear-left corner.
 
-**Step 234.** **Last look before power.** With the meter: +9V bus to GND bus = no beep (a few kΩ reading that climbs is normal); every jack sleeve to a GND pad = 0 Ω; no wire touches the heatsink; every socketed part fully seated (Seed3: all 40 pins; TL072 notches toward column 1; ESP32 antenna to the rear). Pots turn freely, knobs not yet fitted.
+**Step 236.** **Last look before power.** With the meter: +9V bus to GND bus = no beep (a few kΩ reading that climbs is normal); every jack sleeve to a GND pad = 0 Ω; no wire touches the heatsink; every socketed part fully seated (Seed3: all 40 pins; op-amp notches toward column 1, TLC2272 in U1; ESP32 antenna to the rear). Pots turn freely, knobs not yet fitted.
 
-**Step 235.** **First power-on (lid open, nothing in the jacks).** Plug in the 9 V adapter with the meter in series if you can: **0.15–0.35 A** settling after 2 s, OLED home screen, Seed3 power LED on, ESP32 LED off (no phone yet). Over 0.5 A or anything hot: unplug and go back to the P1/P2 checkpoints. Flashing is never done here — the firmware and bootloader were loaded in Part 1 stage D per `firmware/HARDWARE-BRINGUP.md` step 0; if the Seed3 is new or blank, do that step over USB now, lid open.
+**Step 237.** **First power-on (lid open, nothing in the jacks).** Plug in the 9 V adapter with the meter in series if you can: **0.15–0.35 A** settling after 2 s, OLED home screen, Seed3 power LED on, ESP32 LED off (no phone yet). Over 0.5 A or anything hot: unplug and go back to the P1/P2 checkpoints. Flashing is never done here — the firmware and bootloader were loaded in Part 1 stage D per `firmware/HARDWARE-BRINGUP.md` step 0; if the Seed3 is new or blank, do that step over USB now, lid open.
 
-**Step 236.** **Function pass.** Run `firmware/HARDWARE-BRINGUP.md` sections 1–5 (audio path, footswitches and LEDs, knobs and expression, OLED, ESP32 link) exactly as written. They are the acceptance test for the whole pedal; the electrical expectations behind them are the Part 1 checkpoints.
+**Step 238.** **Function pass.** Run `firmware/HARDWARE-BRINGUP.md` sections 1–5 (audio path, footswitches and LEDs, knobs and expression, OLED, ESP32 link) exactly as written. They are the acceptance test for the whole pedal; the electrical expectations behind them are the Part 1 checkpoints.
 
-**Step 237.** **Rear-port check (closed box).** Screw the lid on, plug a laptop into the rear USB-C port with the 9 V still connected: a serial terminal on the Seed3's port shows the one-line DIAG log every second (`in_peak … | adc … | cpu …`); on the pedal, encoder long-push three times to **Settings → Update firmware (USB)**, push twice — the OLED says *USB UPDATE MODE* and `dfu-util -l` on the laptop lists `0483:df11` (the bootloader then waits; `make program-dfu` flashes and restarts the pedal, or power-cycle to leave it without flashing). Both work with the box closed = the port is good. While the laptop is attached the amp may hum (ground loop) — normal; unplug the USB after flashing. If DFU does not enumerate: cable is charge-only, or the plug is not fully home in the Seed3.
+**Step 239.** **Rear-port check (closed box).** Screw the lid on, plug a laptop into the rear USB-C port with the 9 V still connected: a serial terminal on the Seed3's port shows the one-line DIAG log every second (`in_peak … | adc … | cpu …`); on the pedal, encoder long-push three times to **Settings → Update firmware (USB)**, push twice — the OLED says *USB UPDATE MODE* and `dfu-util -l` on the laptop lists `0483:df11` (the bootloader then waits; `make program-dfu` flashes and restarts the pedal, or power-cycle to leave it without flashing). Both work with the box closed = the port is good. While the laptop is attached the amp may hum (ground loop) — normal; unplug the USB after flashing. If DFU does not enumerate: cable is charge-only, or the plug is not fully home in the Seed3.
 
-**Step 238.** **Close.** Fit the knobs (grub screw on the D flat, 1 mm gap to the lid), screw the lid down with the four M3 countersunk screws into the corner-post inserts (10–12 mm long; do not overtighten PETG), add the rubber feet. Play. If the 7805 heatsink is uncomfortably hot after 30 minutes with the lid closed (> 60 °C, cannot hold a finger on it for 3 s through the vent), fit the TSR 1-2450 drop-in switching regulator listed in STATUS.md — same three holes.
+**Step 240.** **Close.** Fit the knobs (grub screw on the D flat, 1 mm gap to the lid), screw the lid down with the four M3 countersunk screws into the corner-post inserts (10–12 mm long; do not overtighten PETG), add the rubber feet. Play. If the 7805 heatsink is uncomfortably hot after 30 minutes with the lid closed (> 60 °C, cannot hold a finger on it for 3 s through the vent), fit the TSR 1-2450 drop-in switching regulator listed in STATUS.md — same three holes.
 
 
 ---

@@ -11,11 +11,11 @@ BB_STAGE = {
     "A": ("Power rails from the 9 V supply (Board A)", ["bb_stageA_A.png"],
           "Power **off** (adapter unplugged) while placing parts. Rail colours: top red = +9V, top blue = GND, bottom red = +3V3A, bottom blue = GND on boards A and B; on board C both red rails are +3V3A.",
           table_md("A")),
-    "B": ("Bias voltages — TL072s powered (Board B)", ["bb_stageB_B.png"],
-          "Both TL072s go in with the **notch pointing LEFT** (toward column 1). Then row f (below the channel) holds pins 1-2-3-4 left→right and row e holds pins 8-7-6-5. Look from the side: every pin must be in a hole, none folded under.",
+    "B": ("Bias voltages — op-amps powered (Board B)", ["bb_stageB_B.png"],
+          "Both op-amps — U1 is the **TLC2272** (or a TL072 until it arrives, same pinout), U2 a TL072 — go in with the **notch pointing LEFT** (toward column 1). Then row f (below the channel) holds pins 1-2-3-4 left→right and row e holds pins 8-7-6-5. Look from the side: every pin must be in a hole, none folded under.",
           table_md("B")),
     "C": ("Input buffer and clamps (Board B)", ["bb_stageC_B.png"],
-          "This stage also wires the input jack: tip lug → white wire → B col 18 bottom half; sleeve lug → black → board B bottom GND rail. Measure your phone's tone output first and call it V_in.",
+          "This stage also wires the input jack: tip lug → white wire → B col 18 bottom half; sleeve lug → black → board B bottom GND rail. R31 (1 MΩ from the tip column to GND) is the plug-in-pop fix from the design review: it holds the unplugged tip at 0 V. Measure your phone's tone output first and call it V_in.",
           table_md("C")),
     "D": ("Seed3 in — USB first, then 9 V (Boards A + B)", ["bb_stageD_A.png", "bb_stageD_B.png"],
           "Adapter **unplugged**. Seat the Seed3 with its USB-C pointing **left**: pin 1 (the corner pin nearest the USB connector) goes to column 34 row h; pins 1–20 run along row h to column 53; pins 40–21 run along row d from column 34 to 53. Press it in evenly. Flash it per `firmware/HARDWARE-BRINGUP.md` step 0 (bootloader once, then the firmware) over USB **before** adding the 9 V.",
@@ -38,10 +38,10 @@ BB_STAGE = {
 # ---- Part 0 (steps 1-6 of ASSEMBLY.md), also the viewer's intro screen
 PART0 = [
     "**Tools.** Multimeter (DC V, AC V, resistance/continuity, diode mode; DC amps is a bonus), small flush cutters, needle-nose pliers, wire strippers for 22 AWG, a temperature-controlled soldering iron (330 °C, fine tip) with 0.5–0.8 mm leaded or SAC solder, flux pen, desoldering braid, heat-shrink (2 and 3 mm), a USB-C cable that carries data, your phone with a 1 kHz tone, a 3.5 mm-to-1/4\" adapter, the 9 V centre-negative adapter (≥ 1 A). All at Noisebridge.",
-    "**Parts.** Tick the rows of `hardware/BOM.csv` against what you have; buy the short list in `hardware/SHOPPING-DELTA.md` (2 × 100 Ω, 680 Ω, 220 Ω, the fourth B10K pot, one more 100 µF, one more female header strip). Until the 100 Ω/680 Ω/220 Ω arrive, 1 kΩ works in their places (quieter LEDs, −0.8 dB output into a 10 kΩ amp).",
+    "**Parts.** Tick the rows of `hardware/BOM.csv` against what you have; buy the short list in `hardware/SHOPPING-DELTA.md` (2 × 100 Ω, 680 Ω, 220 Ω, the fourth B10K pot, one more 100 µF, one more female header strip). Until the 100 Ω/680 Ω/220 Ω arrive, 1 kΩ works in their places (quieter LEDs, −0.8 dB output into a 10 kΩ amp); until the TLC2272 arrives, a TL072 works in U1's socket.",
     "**Resistor colours.** 1 % resistors have five bands; the first three are digits, the fourth the multiplier, the fifth (brown) the tolerance. Every step names the bands, but **measure each resistor with the meter before using it** — it is faster than reading bands.",
     "**Reading the breadboard diagrams.** Columns are numbered 1–63 left→right, rows a–e above the centre channel and f–j below. \"col 13b\" = column 13, row b. The five holes a–e of one column are connected underneath; so are f–j; a–e and f–j are not. Rails run along the top and bottom (red = positive, blue = GND). Full-colour parts = place in this step; faded parts = already there. Dashed lines = wires that go to a panel part. Boards sit side by side **B · A · C** (left to right).",
-    "**Polarity reminders.** Electrolytic capacitors: long leg = +, the stripe marks −. Diodes: the band is the cathode (pin 1 in all tables here). LEDs: long leg = anode (+). TL072: notch/dot marks pin 1's end. Daisy Seed3: pin 1 is the corner pin next to the USB-C connector. Never insert or remove the Seed3, the ESP32 or a TL072 with power applied.",
+    "**Polarity reminders.** Electrolytic capacitors: long leg = +, the stripe marks −. Diodes: the band is the cathode (pin 1 in all tables here). LEDs: long leg = anode (+). TLC2272 / TL072: notch/dot marks pin 1's end. Daisy Seed3: pin 1 is the corner pin next to the USB-C connector. Never insert or remove the Seed3, the ESP32 or an op-amp with power applied.",
     "**The 9 V adapter** is centre-negative: the plug's centre pin is 0 V and the outer sleeve is +9 V. Our DC jack is wired accordingly (Part 3, J4). Any other pedal supply with the same marking works; a centre-positive supply will simply do nothing (D1 blocks it).",
 ]
 

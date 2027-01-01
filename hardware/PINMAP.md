@@ -19,6 +19,8 @@ Physical pin numbering: pin 1 is D0 at the corner nearest the USB connector; pin
 down one long side, 21–40 run back up the other side (20 = AGND and 21 = 3V3A are at the
 far end, 40 = GND and 39 = VIN are next to pin 1). Same as every Daisy Seed pinout card.
 
+**Board:** Electrosmith Daisy Seed3, **65 MB SDRAM variant** (confirmed from Ben's order, 2026-12-31) — the firmware's delay/reverb pools are sized for it; the 1 MB variant would not run the same build. Pin-out is identical for both.
+
 ## Seed3 header
 
 | Function | libDaisy pin | STM32 | Phys. pin | Electrical notes |

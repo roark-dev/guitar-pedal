@@ -35,8 +35,8 @@ NET_HUMAN = {
     "5V_FB": "5 V after the ferrite, before D3", "ESP_5V": "ESP32 5 V pin (≈ 4.7 V)", "SEED_VIN": "Seed3 VIN (≈ 8.5 V)",
     "+3V3A": "Seed3 3.3 V analog (pots, bias)", "+3V3D": "Seed3 3.3 V digital (OLED)", "GND": "ground",
     "VDIV_IN": "5.15 V divider node", "VBIAS_IN": "5.15 V buffered input bias", "VBIAS_OUT": "4.3 V output bias",
-    "VMID": "1.65 V codec-side bias", "R1MID": "divider mid node (R1/R26)", "IN_TIP": "guitar jack tip",
-    "IN1": "guitar signal after C20 (1 MΩ node)", "INP": "U1A + input", "FB": "U1A feedback node", "OUTA": "U1A output",
+    "VMID": "1.65 V codec-side bias", "R1MID": "divider mid node (R1/R26)", "IN_TIP": "guitar jack tip (held at 0 V by R31)",
+    "IN1": "guitar signal after C20 (bias side)", "INP": "U1A + input", "FB": "U1A feedback node", "OUTA": "U1A output",
     "CIN": "after C22 (AC-coupled)", "SEED_IN_L": "codec input L (Seed3 pin 16)", "SEED_IN_R": "codec input R (muted)",
     "SEED_OUT_L": "codec output L (Seed3 pin 18)", "SEED_OUT_R": "codec output R (Seed3 pin 19)",
     "OIN": "U2A input side of C23", "INN": "U2A − input", "OUTB": "U2A output", "OC": "after R11", "OUT_TIP_L": "output jack L tip",
@@ -48,9 +48,9 @@ NET_HUMAN = {
     "OLED_CS": "OLED CS ← D7", "OLED_SCK": "OLED clock ← D8", "OLED_DC": "OLED D/C ← D9", "OLED_MOSI": "OLED data ← D10", "OLED_RES": "OLED reset ← D11",
     "UART_TX": "Seed3 TX (D13) → ESP32", "UART_RX": "Seed3 RX (D14) ← ESP32", "ESP_RX": "ESP32 GPIO4 (RX)", "ESP_TX": "ESP32 GPIO5 (TX)",
 }
-TL072_PIN = {"1": "OUT A", "2": "−IN A", "3": "+IN A", "4": "V−", "5": "+IN B", "6": "−IN B", "7": "OUT B", "8": "V+"}
+TL072_PIN = {"1": "OUT A", "2": "−IN A", "3": "+IN A", "4": "V−", "5": "+IN B", "6": "−IN B", "7": "OUT B", "8": "V+"}   # TLC2272 identical
 MODULE_WHY = {
-    "U1": "TL072 #1: U1A is the 1 MΩ guitar input buffer, U1B buffers the 5.15 V input bias.",
+    "U1": "TLC2272 (CMOS op-amp, inputs work down to 0 V — the TL072 fallback is fine until it arrives): U1A is the guitar input buffer, U1B buffers the 5.15 V input bias.",
     "U2": "TL072 #2: U2A/U2B are the inverting output buffers that drive the amp.",
     "A1": "Daisy Seed3: the audio codec and the processor — all the DSP, the knobs, switches and OLED hang off it.",
     "A2": "ESP32-C3 Super Mini: the Bluetooth bridge; talks to the Seed3 over two UART wires.",
@@ -212,7 +212,7 @@ for stage in L.STAGES:
                 d["orient"] = f"Standing upright, printed face toward you (toward the bottom rails), metal tab and clip-on heatsink toward the top rails. Legs left→right IN · GND · OUT into columns {cols[0]} · {cols[1]} · {cols[2]}, row {m['rows'][0]}."
                 d["connects"] = "IN ← +9V (col 9, via the jumper from the red rail), GND (col 10), OUT → +5V (col 11)."
             d["win"] = {m["board"]: [cols[0], cols[-1]]}
-            d["pic"] = pic({"U1": "TL072", "U2": "TL072", "A1": "A1", "A2": "A2", "U4": "U4"}[ref])
+            d["pic"] = pic({"U1": C["U1"]["value"], "U2": C["U2"]["value"], "A1": "A1", "A2": "A2", "U4": "U4"}[ref])
             holes = []
             for i, p in enumerate(m["top_pins"]):
                 holes.append([hx(m["col0"] + i), hy(m["rows"][0])])

@@ -1,0 +1,46 @@
+BT-pedal AFE -- 06 plug-in pop: a guitar (10k source) is plugged into the input jack at t = 0.5 s
+* Without R31 the unplugged tip floats up to the bias (C20 discharged through R3 to 5.15 V, the
+* review's finding); plugging in then dumps a -5 V step into U1's input.  With R31 the tip sits at
+* 0 V and C20 is pre-charged, so plugging in does nothing.  Steady supply, TL072 model (as in 01).
+* S2 stands for the leakage that parks the floating tip at the bias voltage (case B only).
+* Run:  ngspice -b 06_plugin_pop.cir
+.include afe_common.inc
+
+* guitar: 10k source at 0 V, connected through a switch closing at 0.5 s
+Vg GSRC 0 DC 0
+Rg GSRC GOUT 10k
+Vsw SWC 0 PWL(0 0 0.5 0 0.5001 1 3 1)
+S1 GOUT JACK_IN SWC 0 SWMOD
+* "leakage" that holds the floating tip at the bias until 0.4 s (case B)
+Vpre PRE 0 DC 5.15
+Vsw2 SWC2 0 PWL(0 0 3 0)
+S2 PRE JACK_IN SWC2 0 SWMOD
+.model SWMOD SW(Ron=1 Roff=1G Vt=0.5 Vh=0.1)
+* codec output idle
+Vcodec CODEC_SRC 0 DC 0
+Rcodec CODEC_SRC SEED_OUT {RSEEDOUT}
+RL  JACK_OUT 0 {RLOAD}
+CL  JACK_OUT 0 {CLOAD}
+
+.options reltol=1e-4 abstol=1e-10 vntol=1e-6 gmin=1e-12
+.control
+set wr_singlescale
+set wr_vecnames
+set filetype=ascii
+* --- case A: as designed (R31 fitted): tip sits at 0 V
+tran 0.2m 1.5 0 0.1m
+wrdata out/06_plugin_withR31.txt v(JACK_IN) v(IN1) v(OUTA) v(SEED_IN)
+let dev = abs(v(SEED_IN)-1.65)
+meas tran pk_with MAX dev from=0.5 to=1.5
+* --- case B: R31 removed (open); the tip has floated to the bias voltage before plug-in
+alter R31 = 1T
+alter @vsw2[pwl] = [ 0 1 0.4 1 0.4001 0 3 0 ]
+tran 0.2m 1.5 0 0.1m
+wrdata out/06_plugin_noR31_floating.txt v(JACK_IN) v(IN1) v(OUTA) v(SEED_IN)
+let dev = abs(v(SEED_IN)-1.65)
+meas tran pk_without MAX dev from=0.5 to=1.5
+echo "peak |SEED_IN - 1.65| after plug-in: with R31 / without R31" > out/06_summary.txt
+print pk_with pk_without >> out/06_summary.txt
+quit
+.endc
+.end

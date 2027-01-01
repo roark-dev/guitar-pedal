@@ -73,6 +73,8 @@ CHECKS = {
             "0.0: short; OL both ways: wrong column", "DIODE", "off", [P(("col", "B", "b", 5), ("rail", "B", "rb+", 5))]),
         row("diode mode: red on GND rail, black col 5 bottom", "0.55–0.70 V (D5); swapped: OL", "", "—",
             "DIODE", "off", [P(("rail", "B", "rb-", 5), ("col", "B", "b", 5))]),
+        row("B col 18 bottom (jack tip), DC, nothing plugged in", "0.00 V", "(< 0.02)", "drifts up toward 5 V: R31 missing or its GND jumper (col 22) — that drift is the plug-in pop R31 prevents",
+            "DCV", "on", [P(("col", "B", "b", 18))]),
     ],
     "D": [
         row("USB only: A col 36 top (3V3D)", "3.30 V", "(3.20–3.40)", "0: Seed not seated / USB cable charge-only", "DCV", "usb", [P(("col", "A", "t", 36))]),
@@ -89,7 +91,7 @@ CHECKS = {
     ],
     "E": [
         row("B col 30 row f (U2 pin 1), DC", "4.30 V", "± 0.1", "far off: jumper col 30 → col 35 (R10 feedback)", "DCV", "on", [P(("col", "B", "b", 30))]),
-        row("B col 40 bottom (jack tip), DC", "0.00 V", "(< 0.05 after 10 s)", "4.3 V: C25 in the wrong columns", "DCV", "on", [P(("col", "B", "b", 40))]),
+        row("B col 40 bottom (jack tip), DC", "0.00 V", "(< 0.05 within a second of power-up)", "4.3 V: C25 in the wrong columns; slow to settle: R12 is 100 k instead of 10 k", "DCV", "on", [P(("col", "B", "b", 40))]),
         row("jack tip, AC, tone in, bypass", "0.98 × the pin-18 reading", "(≈ 0.89 × V_in)", "0: C23/R9; half: R12 in the wrong column", "ACV", "on", [P(("lug", "J2", "T"))]),
         row("B col 55 top (jack R tip), AC", "≈ same as L", "", "—", "ACV", "on", [P(("col", "B", "t", 55))]),
         row("amp on OUT L", "dry guitar in bypass, echoes with Delay", "", "hum: jack sleeve wire", "look", "on", None),

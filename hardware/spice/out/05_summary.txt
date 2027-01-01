@@ -1,0 +1,24 @@
+R12=100k RL=1meg
+vmax = 1.496612e+00
+vmin = 4.295252e-03
+R12=100k RL=10k
+vmax = 1.466725e+00
+vmin = 1.495811e-03
+R12=10k RL=1meg
+vmax = 1.469398e+00
+vmin = 1.642298e-03
+R12=10k RL=10k
+vmax = 1.440477e+00
+vmin = 1.876755e-04
+R12=100k RL=1meg
+vmax = 1.496612e+00
+vmin = 4.295252e-03
+R12=100k RL=10k
+vmax = 1.466725e+00
+vmin = 1.495811e-03
+R12=10k RL=1meg
+vmax = 1.469398e+00
+vmin = 1.642298e-03
+R12=10k RL=10k
+vmax = 1.440477e+00
+vmin = 1.876755e-04

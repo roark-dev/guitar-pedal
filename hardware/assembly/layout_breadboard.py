@@ -48,7 +48,7 @@ MODULES = {
                bot_pins=[str(n) for n in range(1, 21)],            # 1..20
                label="Daisy Seed3 (USB-C to the LEFT)"),
     "U1": dict(board="B", col0=10, rows=("e", "f"), stage="B",
-               top_pins=["8", "7", "6", "5"], bot_pins=["1", "2", "3", "4"], label="U1 TL072 (notch LEFT)"),
+               top_pins=["8", "7", "6", "5"], bot_pins=["1", "2", "3", "4"], label="U1 TLC2272 (notch LEFT)"),
     "U2": dict(board="B", col0=30, rows=("e", "f"), stage="B",
                top_pins=["8", "7", "6", "5"], bot_pins=["1", "2", "3", "4"], label="U2 TL072 (notch LEFT)"),
     # ESP32-C3 Super Mini, USB pointing LEFT: bottom row = 5V GND 3V3 GPIO4 GPIO3 GPIO2 GPIO1 GPIO0 (left->right),
@@ -106,6 +106,7 @@ part("R15", "B", (B, "t", 33), (B, "t", 29))
 part("C26", "B", (B, "t", 33), (B, "t", 34))
 # ---- stage C: input buffer on board B (bottom half around U1A)
 part("C20", "C", (B, "b", 18), (B, "b", 16))         # pin1 IN_TIP col 18, pin2 IN1 col 16
+part("R31", "C", (B, "b", 18), (B, "b", 22))         # tip bleed: IN_TIP col 18 -> col 22 (jumpered to GND); review 2026-12-31
 part("R3", "C", (B, "b", 16), (B, "b", 20))          # IN1 -> VBIAS_IN node col 20
 part("R4", "C", (B, "b", 16), (B, "b", 12))          # IN1 -> INP (U1 pin 3)
 part("R5", "C", (B, "b", 10), (B, "b", 7))           # OUTA -> FB node col 7
@@ -202,6 +203,7 @@ jumper("C", (B, "b", 7), (B, "b", 11), BLU, note="FB node <-> U1 pin 2")
 jumper("C", (B, "b", 3), (B, "t", 11), GRN, note="VBIAS_IN -> R6 end")
 jumper("C", (B, "b", 20), (B, "t", 11), GRN, note="VBIAS_IN -> R3 end")
 jumper("C", (B, "b", 2), (B, "rb-"), BLK, note="D5 anode GND")
+jumper("C", (B, "b", 22), (B, "rb-"), BLK, note="R31 tip-bleed end to GND")
 jumper("C", (B, "b", 8), (B, "rb+"), ORG, note="D4 cathode 3V3A")
 jumper("C", (B, "b", 4), (B, "b", 5), YEL, note="SEED_IN node extension")
 jumper("C", (B, "t", 1), (B, "rb+"), ORG, note="R16 top -> 3V3A (long, to the bottom rail)")

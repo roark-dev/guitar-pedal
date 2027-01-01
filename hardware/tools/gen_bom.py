@@ -33,7 +33,7 @@ def category(c):
     if lib == "Device:C_Polarized":
         return ("C_el", v)
     if lib.startswith("Amplifier"):
-        return ("IC", "TL072")
+        return ("IC", v)                      # TL072 (U2) or TLC2272 (U1, review 2026-12-31)
     if lib.startswith("Regulator"):
         return ("IC", "7805")
     if lib in ("Device:D", "Device:D_Schottky"):
@@ -115,6 +115,7 @@ must = [
     (("R", "220R"), "R19 blue LED series", "≈2.0 mA; blue LEDs need the lower value because Vf ≈ 2.75 V. 1 kΩ on hand gives 0.45 mA (visible but dim). 150–330 Ω fine."),
     (("Pot", "B10K"), "RV4 knob 4", "Ben decided on four knobs; the brief lists three. Alpha 16 mm B10K, same as the others."),
     (("C_el", "100u/25V"), "C1, C4, C6, C15, C26", "Design uses 5, brief lists 4. Alternative without buying: make C26 a 47 µF **and** drop C12 (bias PSRR at 100 Hz goes from −63 to −56 dB — still fine)."),
+    (("IC", "TLC2272"), "U1 input buffer + bias follower (design review 2026-12-31, item 3)", "**TLC2272IP** (TI, DIP-8, industrial grade; DigiKey 296-7117-5-ND ≈ US$9, in stock — the cheaper TLC2272CP is on 26-week backorder; Mouser 595-TLC2272IP). CMOS input works down to 0 V so 1.5 V peaks on the 5.15 V bias cannot phase-reverse; same pinout and socket as the TL072. **TL072 (on hand) stays an acceptable fallback** until it arrives. Cheaper substitute if stocked: TLC2262CP (same input range, 0.7 MHz GBW — enough for ×1.2 at 20 kHz)."),
 ]
 for cat, used_for, why in must:
     need = len(use.get(cat, []))
@@ -128,22 +129,23 @@ lines.append("| USB-C panel-mount extension, female flange → male plug, 0.2–
 
 lines += ["", "## Zero spares — buy a few extra (cheap insurance for a first build)", "",
           "| Part | Qty needed | On hand | Comment |", "|---|---:|---:|---|"]
-for cat in [("C_el", "10u/50V"), ("C_el", "47u/25V"), ("D", "1N5817"), ("FB", "76R@100MHz")]:
+for cat in [("C_el", "10u/50V"), ("C_el", "47u/25V"), ("D", "1N5817"), ("FB", "76R@100MHz"), ("R", "10k")]:
     lines.append(f"| {cat[1]} | {len(use.get(cat, []))} | {INV.get(cat, 0)} | used: {', '.join(sorted(use.get(cat, []), key=refkey))} |")
 lines += ["| female 2.54 mm header positions | 40 (Seed3) + 16 (ESP32) + 7 (OLED) = 63 | 40 (one strip) | **buy one more 40-pin female strip** (or two 1×8 + one 1×7). The male strip (40) is enough for the OLED/ESP32 pins if the modules come without headers. |",
           "", "## Nice to have (not needed to pass any test)", "",
           "- 4 knobs for the 6 mm D-shaft pots (enclosure agent's list).",
+          "- 2 × 2.2 MΩ if Ben wants the input impedance back above 1 MΩ: R3 and R31 both 2.2 MΩ give 1.1 MΩ (with the on-hand 1 MΩ pair it is 500 kΩ — fine for passive pickups, a shade less sparkle than 1 MΩ). Not needed to pass any test.",
           "- 2 × 2N3904 + 2 × 470 Ω if a *much* brighter LED is wanted later (transistor low-side switch from +5 V); not in the schematic.",
           "- 1 × 470 kΩ (on hand, 10) if Ben builds the single-cable (TS) two-button switch box — see PINMAP.md.",
           "- Thermal pad or mica + M3 screw for the 7805 heatsink if the heatsink is not the clip-on type.",
           "", "## Everything else: covered by the parts on hand", "",
           "| Part | Needed | On hand | Used for |", "|---|---:|---:|---|"]
 for cat in sorted(use, key=lambda k: (k[0], k[1])):
-    if cat in [m[0] for m in must] or cat in [("C_el", "10u/50V"), ("C_el", "47u/25V"), ("D", "1N5817"), ("FB", "76R@100MHz")]:
+    if cat in [m[0] for m in must] or cat in [("C_el", "10u/50V"), ("C_el", "47u/25V"), ("D", "1N5817"), ("FB", "76R@100MHz"), ("R", "10k")]:
         continue
     need = len(use[cat]); have = INV.get(cat, "?")
     lines.append(f"| {cat[0]} {cat[1]} | {need} | {have} | {', '.join(sorted(use[cat], key=refkey))} |")
-lines += ["", "Spare after the build: TL072 ×1 (U3, keep it), 7805 ×1, 1N4148 ×7, 22 pF ×8, 10 nF ×5, 1 µF ×2, 470 kΩ ×10, 1k ×5, 10k ×2, 22k ×6, 100k ×5, 1M ×8, 4.7k ×8."]
+lines += ["", "Spare after the build: TL072 ×2 (U3 spare + the U1 fallback once the TLC2272 is in), 7805 ×1, 1N4148 ×7, 22 pF ×8, 10 nF ×5, 1 µF ×2, 470 kΩ ×10, 1k ×5, 10k ×0 (all ten used since R12/R30 became 10k — buy a few), 22k ×6, 100k ×7, 1M ×7, 4.7k ×8."]
 with open(os.path.join(HW, "SHOPPING-DELTA.md"), "w") as f:
     f.write("\n".join(lines) + "\n")
 print("wrote BOM.csv and SHOPPING-DELTA.md")

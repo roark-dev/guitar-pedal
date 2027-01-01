@@ -1,0 +1,54 @@
+BT-pedal AFE -- 05 power-up thump at the output jack (supply from 0 V; R12 = 100k old vs 10k new)
+* The TL072 Boyle macromodel does not converge from a 0 V supply, so the op-amp here is a
+* behavioural dominant-pole amplifier (A0 = 2e5, fp = 10 Hz -> GBW 2 MHz) whose output is clamped
+* to [V- + 1.5 V, V+ - 1.5 V] like a TL072 (it cannot reach either rail).  Only the output stage
+* matters for the thump (the codec is muted during boot and its output sits at 0 V through 100R).
+* Run:  ngspice -b 05_powerup.cir
+.param RLOAD=1Meg         ; guitar-amp input (1 MOhm is the common case and the worst case for the thump); 10k also run
+.param R12VAL=10k
+
+.subckt OPAB inp inn vcc vee out
+B1 x 0 V = 2e5*(V(inp)-V(inn))
+R1 x y 1k
+C1 y 0 15.9u
+B2 out 0 V = max(V(vee)+min(1.5, 0.5*(V(vcc)-V(vee))), min(max(V(vcc)-1.5, V(vee)+min(1.5, 0.5*(V(vcc)-V(vee)))), V(y)))
+.ends
+
+* supply: 0 -> 8.6 V in 5 ms (C1 100u behind the 1N5817 on a wall adapter)
+V9 P9V 0 PWL(0 0 5m 8.6 10 8.6)
+R14 P9V VBIAS_OUT 22k
+R15 VBIAS_OUT 0 22k
+C26 VBIAS_OUT 0 100u
+Vcodec SEED_OUT0 0 DC 0
+Rcodec SEED_OUT0 SEED_OUT 100
+C23 OIN SEED_OUT 10u
+R9  OIN INN 10k
+R10 INN OUTB 10k
+XU2A VBIAS_OUT INN P9V 0 OUTB OPAB
+R11 OUTB OC 100
+C25 OC JACK_OUT 10u
+R12 JACK_OUT 0 {R12VAL}
+RL  JACK_OUT 0 {RLOAD}
+.ic V(VBIAS_OUT)=0 V(OUTB)=0 V(OC)=0 V(JACK_OUT)=0 V(OIN)=0 V(INN)=0
+
+.options reltol=1e-4 abstol=1e-10 vntol=1e-6 method=gear
+.control
+set wr_singlescale
+set wr_vecnames
+set filetype=ascii
+foreach r12 100k 10k
+  foreach rl 1Meg 10k
+    alter R12 = $r12
+    alter RL = $rl
+    tran 0.5m 6 0 0.2m uic
+    let jack = v(JACK_OUT)
+    wrdata out/05_powerup_R12_{$r12}_RL_{$rl}.txt v(P9V) v(VBIAS_OUT) v(OUTB) jack
+    meas tran vmax MAX v(JACK_OUT) from=0 to=6
+    meas tran vmin MIN v(JACK_OUT) from=0 to=6
+    echo "R12=$r12 RL=$rl" >> out/05_summary.txt
+    print vmax vmin >> out/05_summary.txt
+  end
+end
+quit
+.endc
+.end

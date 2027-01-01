@@ -35,6 +35,13 @@ let zin_ph  = ph(zin)*180/pi
 let gopa_db = db(v(OUTA))
 wrdata out/01_ac.txt gain_db gain_ph zin_mag zin_ph gopa_db
 
+* ---- same with the TAC5242's own 5 kOhm input (review 2026-12-31: if the Seed3 pin goes straight to the codec)
+alter RSEED = 5k
+ac dec 40 0.1 10meg
+let gain_db = db(v(SEED_IN))
+wrdata out/01_ac_5k.txt gain_db
+alter RSEED = 30k
+
 * ---- Transient: THD and clipping onset vs input amplitude ------------------
 foreach amp 0.1 0.3 0.5 0.75 1.0 1.25 1.5 1.6 1.75 2.0 2.5 3.0
   alter @vin[sin] = [ 0 $amp 1k ]

@@ -501,10 +501,11 @@ for num in map(str, range(1, 41)):
 S.text("pins 13, 28-37: free (no-connect).  AGND(20) and DGND(40) both on GND.", 270, 258, 1.5)
 
 # ===================================================================== ANALOG IN
-S.text("ANALOG IN:  jack -> TL072 x1.21 -> clamps -> Seed3 pin 16   (ANALOG.md)", 15, 110, 4, True)
+S.text("ANALOG IN:  jack -> TLC2272 x1.21 (TL072 fallback) -> clamps -> Seed3 pin 16   (ANALOG.md)", 15, 110, 4, True)
 S.box(12, 103, 262, 178)
 YI = 132.54                                      # signal row
 S.place("J1", 24, YI, 0)                         # T (29.08, YI), S (29.08, YI-2.54)
+S.place("R31", 36, 146, 0)                       # tip bleed: pin1 top 142.19 -> tip node; pin2 bottom 149.81 -> GND
 S.place("C20", 44, YI, 90)                       # 40.19 / 47.81
 S.place("R3", 56, 146, 0)                        # pin1 top 142.19 -> node; pin2 bottom 149.81 -> VBIAS_IN
 S.place("R4", 68, YI, 90)                        # 64.19 / 71.81
@@ -524,6 +525,8 @@ S.place("R13", 244, 146, 0)
 S.connect(("J1", "T"), ("C20", "1"))
 S.stub("J1", "S")
 S.connect(("C20", "2"), ("R4", "1"))
+hline_node("R31", "1", YI)
+S.stub("R31", "2")
 hline_node("R3", "1", YI)
 S.stub("R3", "2")
 S.connect(("R4", "2"), ("U1", "3"))

@@ -2,7 +2,7 @@
 <export version="E">
   <design>
     <source>/mnt/user-data/outputs/bt-pedal/hardware/schematic/btpedal.kicad_sch</source>
-    <date>2026-12-28T19:24:08-0800</date>
+    <date>2026-12-31T20:37:17-0800</date>
     <tool>Eeschema 8.0.8+dfsg-1</tool>
     <sheet number="1" name="/" tstamps="/">
       <title_block>
@@ -39,7 +39,7 @@
       <property name="ki_keywords" value="Electrosmith Daisy Seed Microcontroller Module ARM Cortex-M7"/>
       <property name="ki_fp_filters" value="Electrosmith*Daisy*Seed*"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>eacb702f-60f7-473c-be5c-792f49995e68</tstamps>
+      <tstamps>39b80699-18fd-499c-959f-0f3a86a3a6f1</tstamps>
     </comp>
     <comp ref="A2">
       <value>ESP32-C3 Super Mini</value>
@@ -53,7 +53,7 @@
       <property name="Sheetname" value=""/>
       <property name="Sheetfile" value="btpedal.kicad_sch"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>e696ed32-252a-4522-a7d6-630df546f672</tstamps>
+      <tstamps>da718734-a222-4b9d-996a-7e2db53e174a</tstamps>
     </comp>
     <comp ref="C1">
       <value>100u/25V</value>
@@ -70,7 +70,7 @@
       <property name="ki_keywords" value="cap capacitor"/>
       <property name="ki_fp_filters" value="CP_*"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>b896907f-bfab-4712-9285-4008b648fed4</tstamps>
+      <tstamps>57eb6dd0-7283-4f9d-afad-4a9ece00a3c0</tstamps>
     </comp>
     <comp ref="C2">
       <value>100n</value>
@@ -87,7 +87,7 @@
       <property name="ki_keywords" value="cap capacitor"/>
       <property name="ki_fp_filters" value="C_*"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>c858df30-544a-4c4c-8fca-1d60d1638717</tstamps>
+      <tstamps>ad4723bb-77d3-4fab-b1df-f0e11bb81549</tstamps>
     </comp>
     <comp ref="C3">
       <value>100n</value>
@@ -104,7 +104,7 @@
       <property name="ki_keywords" value="cap capacitor"/>
       <property name="ki_fp_filters" value="C_*"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>40a5cf97-10a0-4f9f-af12-b206115b04be</tstamps>
+      <tstamps>11c5721c-6a8c-4c30-aaee-0b07b5bc2ed3</tstamps>
     </comp>
     <comp ref="C4">
       <value>100u/25V</value>
@@ -121,7 +121,7 @@
       <property name="ki_keywords" value="cap capacitor"/>
       <property name="ki_fp_filters" value="CP_*"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>bbc67367-cedc-427d-9293-92ced66eca84</tstamps>
+      <tstamps>93cdd91f-42b4-4d70-91a1-530fb6eb8a8f</tstamps>
     </comp>
     <comp ref="C5">
       <value>100n</value>
@@ -138,7 +138,7 @@
       <property name="ki_keywords" value="cap capacitor"/>
       <property name="ki_fp_filters" value="C_*"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>245d56bc-d82f-4cb4-b9f3-9dfa487f7e74</tstamps>
+      <tstamps>c4b32af5-b2fb-40fb-8c47-0b91766a0422</tstamps>
     </comp>
     <comp ref="C6">
       <value>100u/25V</value>
@@ -155,7 +155,7 @@
       <property name="ki_keywords" value="cap capacitor"/>
       <property name="ki_fp_filters" value="CP_*"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>66f624f5-578d-4374-8cc4-68fb34b1cb8a</tstamps>
+      <tstamps>06a370a2-d323-41c8-bdaf-1415ddb8eb93</tstamps>
     </comp>
     <comp ref="C7">
       <value>100n</value>
@@ -172,7 +172,7 @@
       <property name="ki_keywords" value="cap capacitor"/>
       <property name="ki_fp_filters" value="C_*"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>44bb1bb1-da6c-4765-8654-19b587cd26fa</tstamps>
+      <tstamps>cdf93533-09cb-48b2-a436-d48e2ea26428</tstamps>
     </comp>
     <comp ref="C8">
       <value>47u/25V</value>
@@ -189,7 +189,7 @@
       <property name="ki_keywords" value="cap capacitor"/>
       <property name="ki_fp_filters" value="CP_*"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>e6cfbb27-7ed7-4aba-b4f1-d70d90866cfa</tstamps>
+      <tstamps>61488994-615d-4f14-a5da-e36f8809babf</tstamps>
     </comp>
     <comp ref="C9">
       <value>100n</value>
@@ -206,7 +206,7 @@
       <property name="ki_keywords" value="cap capacitor"/>
       <property name="ki_fp_filters" value="C_*"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>f8785437-bb76-44e7-9c23-972f75976945</tstamps>
+      <tstamps>921404fe-3311-4dd1-b917-d05bd30d421d</tstamps>
     </comp>
     <comp ref="C10">
       <value>47u/25V</value>
@@ -223,7 +223,7 @@
       <property name="ki_keywords" value="cap capacitor"/>
       <property name="ki_fp_filters" value="CP_*"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>2d70084a-571b-46e6-9718-901b184de42d</tstamps>
+      <tstamps>408b778a-df9c-427b-8d15-53748fa859cf</tstamps>
     </comp>
     <comp ref="C11">
       <value>100n</value>
@@ -240,7 +240,7 @@
       <property name="ki_keywords" value="cap capacitor"/>
       <property name="ki_fp_filters" value="C_*"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>3cc465c3-9660-420e-bc35-2f8519c97400</tstamps>
+      <tstamps>75f8cac1-9a16-44ce-a4a5-26138a15ac9a</tstamps>
     </comp>
     <comp ref="C12">
       <value>47u/25V</value>
@@ -257,7 +257,7 @@
       <property name="ki_keywords" value="cap capacitor"/>
       <property name="ki_fp_filters" value="CP_*"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>8bb22aef-18fd-42a6-939a-4e837d0dddfd</tstamps>
+      <tstamps>185d17c8-1f55-48c0-8c70-5aaba955bbd1</tstamps>
     </comp>
     <comp ref="C13">
       <value>100n</value>
@@ -274,7 +274,7 @@
       <property name="ki_keywords" value="cap capacitor"/>
       <property name="ki_fp_filters" value="C_*"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>de394833-bd8e-4b0a-9931-3de99038bdd4</tstamps>
+      <tstamps>f188c81b-c5e8-43a2-953a-113fd52e9f9b</tstamps>
     </comp>
     <comp ref="C14">
       <value>100n</value>
@@ -291,7 +291,7 @@
       <property name="ki_keywords" value="cap capacitor"/>
       <property name="ki_fp_filters" value="C_*"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>074f575f-6bde-4ecf-8e27-943e61d6d6e0</tstamps>
+      <tstamps>a436c0d4-e577-4a86-bb4b-2ed46f1bf8f5</tstamps>
     </comp>
     <comp ref="C15">
       <value>100u/25V</value>
@@ -308,7 +308,7 @@
       <property name="ki_keywords" value="cap capacitor"/>
       <property name="ki_fp_filters" value="CP_*"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>c25da68f-8c41-4b74-b188-d6c0c4cbf59f</tstamps>
+      <tstamps>ff56735c-ded1-4b8b-a6bd-5e7e69799138</tstamps>
     </comp>
     <comp ref="C16">
       <value>100n</value>
@@ -325,7 +325,7 @@
       <property name="ki_keywords" value="cap capacitor"/>
       <property name="ki_fp_filters" value="C_*"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>cc3fb7b6-88db-4569-9bdb-d9481bb82e9e</tstamps>
+      <tstamps>d9cd178b-0a5a-4168-8f60-ef49b72196f9</tstamps>
     </comp>
     <comp ref="C17">
       <value>100n</value>
@@ -342,7 +342,7 @@
       <property name="ki_keywords" value="cap capacitor"/>
       <property name="ki_fp_filters" value="C_*"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>cfd55b90-3146-4f17-b3b9-ccb872562e7c</tstamps>
+      <tstamps>72c33201-fe47-4335-b8d6-d3783b4bc5ed</tstamps>
     </comp>
     <comp ref="C20">
       <value>100n</value>
@@ -359,7 +359,7 @@
       <property name="ki_keywords" value="cap capacitor"/>
       <property name="ki_fp_filters" value="C_*"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>47957a97-14ba-449a-9567-1555a1b44c83</tstamps>
+      <tstamps>5b1aa935-33be-4f67-9220-b2ba9acd501a</tstamps>
     </comp>
     <comp ref="C22">
       <value>10u/50V</value>
@@ -376,7 +376,7 @@
       <property name="ki_keywords" value="cap capacitor"/>
       <property name="ki_fp_filters" value="CP_*"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>18b6b440-8608-4ccc-be7f-d5e170c6b564</tstamps>
+      <tstamps>327dba41-f3d4-42aa-a1f0-ab3f4707f29a</tstamps>
     </comp>
     <comp ref="C23">
       <value>10u/50V</value>
@@ -393,7 +393,7 @@
       <property name="ki_keywords" value="cap capacitor"/>
       <property name="ki_fp_filters" value="CP_*"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>c327f8b4-68e9-440e-b678-af21f978eb66</tstamps>
+      <tstamps>7d8b0647-26d1-4afa-b40d-80593c2b0182</tstamps>
     </comp>
     <comp ref="C25">
       <value>10u/50V</value>
@@ -410,7 +410,7 @@
       <property name="ki_keywords" value="cap capacitor"/>
       <property name="ki_fp_filters" value="CP_*"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>190eedf1-ecbb-4859-98bb-25ec9f8692ce</tstamps>
+      <tstamps>20a624ee-0644-476f-aa2c-a9006224ba5c</tstamps>
     </comp>
     <comp ref="C26">
       <value>100u/25V</value>
@@ -427,7 +427,7 @@
       <property name="ki_keywords" value="cap capacitor"/>
       <property name="ki_fp_filters" value="CP_*"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>dfeda403-40bd-4fa0-842b-bea74931816c</tstamps>
+      <tstamps>64b608f1-50d9-4b3e-89f5-3ed7a423ba8a</tstamps>
     </comp>
     <comp ref="C27">
       <value>1u</value>
@@ -444,7 +444,7 @@
       <property name="ki_keywords" value="cap capacitor"/>
       <property name="ki_fp_filters" value="C_*"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>1b15f321-e5e8-49b8-b97e-e8fe8de0ef9f</tstamps>
+      <tstamps>2a70d85d-a74f-4f93-bc6a-1b15e2f4ddb8</tstamps>
     </comp>
     <comp ref="C28">
       <value>100n</value>
@@ -461,7 +461,7 @@
       <property name="ki_keywords" value="cap capacitor"/>
       <property name="ki_fp_filters" value="C_*"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>a1b8c88f-7d38-4566-a1fa-4818bf44be67</tstamps>
+      <tstamps>2e2d9af4-7c1c-4df7-90bf-2e9f6480431e</tstamps>
     </comp>
     <comp ref="C29">
       <value>100n</value>
@@ -478,7 +478,7 @@
       <property name="ki_keywords" value="cap capacitor"/>
       <property name="ki_fp_filters" value="C_*"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>5bf2f481-1480-469d-9868-502124fddec0</tstamps>
+      <tstamps>7c5a8ce0-b823-4166-8a60-781f4be8a472</tstamps>
     </comp>
     <comp ref="C30">
       <value>100n</value>
@@ -495,7 +495,7 @@
       <property name="ki_keywords" value="cap capacitor"/>
       <property name="ki_fp_filters" value="C_*"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>72641251-f00d-4f8b-a579-75a0a06df736</tstamps>
+      <tstamps>2ab52639-f2e4-4885-9ad1-0cc85532e081</tstamps>
     </comp>
     <comp ref="C31">
       <value>100n</value>
@@ -512,7 +512,7 @@
       <property name="ki_keywords" value="cap capacitor"/>
       <property name="ki_fp_filters" value="C_*"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>fd62a640-62b1-46c1-a069-9f32ae945431</tstamps>
+      <tstamps>7ab1693f-b231-4c17-a121-ac94ef90b101</tstamps>
     </comp>
     <comp ref="C32">
       <value>10u/50V</value>
@@ -529,7 +529,7 @@
       <property name="ki_keywords" value="cap capacitor"/>
       <property name="ki_fp_filters" value="CP_*"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>f2c132c7-0a09-4b08-9e53-016e3621222a</tstamps>
+      <tstamps>49188832-2708-42df-b322-0cf59174efd7</tstamps>
     </comp>
     <comp ref="C34">
       <value>10u/50V</value>
@@ -546,7 +546,7 @@
       <property name="ki_keywords" value="cap capacitor"/>
       <property name="ki_fp_filters" value="CP_*"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>6fc95617-5b79-4cd8-ac78-78f178e8ff7e</tstamps>
+      <tstamps>8fea0061-dbc5-48b7-bca5-0b1d8244d2ec</tstamps>
     </comp>
     <comp ref="D1">
       <value>1N5817</value>
@@ -563,7 +563,7 @@
       <property name="ki_keywords" value="diode Schottky"/>
       <property name="ki_fp_filters" value="TO-???* *_Diode_* *SingleDiode* D_*"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>bce64b8b-a3a4-4619-89a7-600d189bfbc1</tstamps>
+      <tstamps>e2095964-a382-4e82-b343-e56b076961e4</tstamps>
     </comp>
     <comp ref="D2">
       <value>1N4148</value>
@@ -580,7 +580,7 @@
       <property name="ki_keywords" value="diode"/>
       <property name="ki_fp_filters" value="TO-???* *_Diode_* *SingleDiode* D_*"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>f03d6894-1057-4c4f-aedf-33c389d13d7e</tstamps>
+      <tstamps>2cbf254c-00a7-4991-9408-f01868ee3e35</tstamps>
     </comp>
     <comp ref="D3">
       <value>1N5817</value>
@@ -597,7 +597,7 @@
       <property name="ki_keywords" value="diode Schottky"/>
       <property name="ki_fp_filters" value="TO-???* *_Diode_* *SingleDiode* D_*"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>6e543209-c5d1-4154-bdf9-42c17962b2d6</tstamps>
+      <tstamps>dca9780f-b025-4143-872b-92061de03cb2</tstamps>
     </comp>
     <comp ref="D4">
       <value>1N4148</value>
@@ -614,7 +614,7 @@
       <property name="ki_keywords" value="diode"/>
       <property name="ki_fp_filters" value="TO-???* *_Diode_* *SingleDiode* D_*"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>d525511f-f9d5-4fb2-83ca-76db72e2f677</tstamps>
+      <tstamps>ba2c31bc-4837-4c73-ad01-839437c6077d</tstamps>
     </comp>
     <comp ref="D5">
       <value>1N4148</value>
@@ -631,7 +631,7 @@
       <property name="ki_keywords" value="diode"/>
       <property name="ki_fp_filters" value="TO-???* *_Diode_* *SingleDiode* D_*"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>ea475ccf-8db5-4019-ad9f-683b3a18abf3</tstamps>
+      <tstamps>e392743e-bb6d-431a-b7cf-db8f13ba5f5a</tstamps>
     </comp>
     <comp ref="D6">
       <value>RED 5mm</value>
@@ -648,7 +648,7 @@
       <property name="ki_keywords" value="LED diode"/>
       <property name="ki_fp_filters" value="LED* LED_SMD:* LED_THT:*"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>6a179835-49fe-4d90-b516-ea9286f3cd55</tstamps>
+      <tstamps>3b805d23-a9fc-489f-87f8-64307f172bbf</tstamps>
     </comp>
     <comp ref="D7">
       <value>BLUE 5mm</value>
@@ -665,7 +665,7 @@
       <property name="ki_keywords" value="LED diode"/>
       <property name="ki_fp_filters" value="LED* LED_SMD:* LED_THT:*"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>05e25000-9db1-4d17-99c1-c394d93c013a</tstamps>
+      <tstamps>016fadde-0883-4114-9bca-4d6250b6ff6b</tstamps>
     </comp>
     <comp ref="ENC1">
       <value>EC11</value>
@@ -681,7 +681,7 @@
       <property name="ki_keywords" value="rotary switch encoder switch push button"/>
       <property name="ki_fp_filters" value="RotaryEncoder*Switch*"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>d3b31252-91b1-420f-8412-f0e5de75585b</tstamps>
+      <tstamps>c1f04630-eeec-40ee-9e95-46eab84f0a61</tstamps>
     </comp>
     <comp ref="FB1">
       <value>76R@100MHz</value>
@@ -698,7 +698,7 @@
       <property name="ki_keywords" value="L ferrite bead inductor filter"/>
       <property name="ki_fp_filters" value="Inductor_* L_* *Ferrite*"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>4b4cc416-7b64-4d7d-ba20-add6f63ef30b</tstamps>
+      <tstamps>48762636-cff5-4ba4-b083-b50e4d704b3f</tstamps>
     </comp>
     <comp ref="FB2">
       <value>76R@100MHz</value>
@@ -715,7 +715,7 @@
       <property name="ki_keywords" value="L ferrite bead inductor filter"/>
       <property name="ki_fp_filters" value="Inductor_* L_* *Ferrite*"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>559f5d97-55c2-4818-871d-29226ef06a27</tstamps>
+      <tstamps>a1abe905-db82-44ed-8f82-fd06ba15fc8b</tstamps>
     </comp>
     <comp ref="J1">
       <value>1/4in TS IN</value>
@@ -731,7 +731,7 @@
       <property name="ki_keywords" value="audio jack receptacle mono phone headphone TS connector"/>
       <property name="ki_fp_filters" value="Jack*"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>4ed6e052-3ce8-4963-8ca5-1e9282097127</tstamps>
+      <tstamps>e99a0f55-bd84-46b3-b13c-5ee041375a83</tstamps>
     </comp>
     <comp ref="J2">
       <value>1/4in TS OUT L</value>
@@ -747,7 +747,7 @@
       <property name="ki_keywords" value="audio jack receptacle mono phone headphone TS connector"/>
       <property name="ki_fp_filters" value="Jack*"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>34832044-fc3a-4a57-b028-84671afa494b</tstamps>
+      <tstamps>62d8ba8c-66ce-4840-8bd5-e56dae960a5b</tstamps>
     </comp>
     <comp ref="J3">
       <value>1/4in TS OUT R</value>
@@ -763,7 +763,7 @@
       <property name="ki_keywords" value="audio jack receptacle mono phone headphone TS connector"/>
       <property name="ki_fp_filters" value="Jack*"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>d296d509-53a8-4d9a-8230-be0d1166eec3</tstamps>
+      <tstamps>be6bf51e-574a-44df-8265-25c86b467c3d</tstamps>
     </comp>
     <comp ref="J4">
       <value>DC-099 2.1mm</value>
@@ -779,7 +779,7 @@
       <property name="ki_keywords" value="DC power barrel jack connector"/>
       <property name="ki_fp_filters" value="BarrelJack*"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>6b24869a-bb6e-43d9-9ccc-a5bb5650327b</tstamps>
+      <tstamps>bd27ebc0-113a-430c-9d91-56c88cb56932</tstamps>
     </comp>
     <comp ref="J5">
       <value>1/4in TRS EXP</value>
@@ -795,7 +795,7 @@
       <property name="ki_keywords" value="audio jack receptacle stereo headphones phones TRS connector"/>
       <property name="ki_fp_filters" value="Jack*"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>dddeb4cc-02cf-4cf4-b25a-6bad1031ae33</tstamps>
+      <tstamps>43a4ccc4-ec90-477a-8b74-01449925a062</tstamps>
     </comp>
     <comp ref="J6">
       <value>OLED 2.42in SSD1309</value>
@@ -809,7 +809,7 @@
       <property name="Sheetname" value=""/>
       <property name="Sheetfile" value="btpedal.kicad_sch"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>d4dd2847-dcc4-464f-8ce4-5bfcecca1e09</tstamps>
+      <tstamps>e8571153-7470-438d-8f92-d1930ca52c1b</tstamps>
     </comp>
     <comp ref="R1">
       <value>10k</value>
@@ -826,7 +826,7 @@
       <property name="ki_keywords" value="R res resistor"/>
       <property name="ki_fp_filters" value="R_*"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>fdb5d439-9d43-4334-a79b-7bf79e781222</tstamps>
+      <tstamps>95cfeac7-412f-4f01-ac23-7ee7294f1e2c</tstamps>
     </comp>
     <comp ref="R2">
       <value>22k</value>
@@ -843,16 +843,16 @@
       <property name="ki_keywords" value="R res resistor"/>
       <property name="ki_fp_filters" value="R_*"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>df4ddebb-b51c-4750-979e-a23e594ff67c</tstamps>
+      <tstamps>51a377ec-1433-4485-b1fd-e7b852f0b685</tstamps>
     </comp>
     <comp ref="R3">
       <value>1M</value>
       <footprint>Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal</footprint>
-      <description>input impedance / bias</description>
+      <description>input bias; Zin = R31 || R3 = 500k</description>
       <fields>
         <field name="Footprint">Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal</field>
         <field name="Datasheet"/>
-        <field name="Description">input impedance / bias</field>
+        <field name="Description">input bias; Zin = R31 || R3 = 500k</field>
       </fields>
       <libsource lib="Device" part="R" description="Resistor"/>
       <property name="Sheetname" value=""/>
@@ -860,7 +860,7 @@
       <property name="ki_keywords" value="R res resistor"/>
       <property name="ki_fp_filters" value="R_*"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>7bab9e87-0754-4a43-afbd-dc88411287dd</tstamps>
+      <tstamps>9550df8f-eba0-4dfa-a67f-1a0248ac8f22</tstamps>
     </comp>
     <comp ref="R4">
       <value>1k</value>
@@ -877,7 +877,7 @@
       <property name="ki_keywords" value="R res resistor"/>
       <property name="ki_fp_filters" value="R_*"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>9cf5e77e-448e-4dad-b1bf-007bd95405dd</tstamps>
+      <tstamps>ce1e88f7-fe55-4db2-9d4e-9b99ad1ef619</tstamps>
     </comp>
     <comp ref="R5">
       <value>4.7k</value>
@@ -894,7 +894,7 @@
       <property name="ki_keywords" value="R res resistor"/>
       <property name="ki_fp_filters" value="R_*"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>9a8532d9-29cf-445d-8749-b1cc0dfccb7c</tstamps>
+      <tstamps>cc6714f9-3a17-4f4c-a707-b95707ac82f2</tstamps>
     </comp>
     <comp ref="R6">
       <value>22k</value>
@@ -911,7 +911,7 @@
       <property name="ki_keywords" value="R res resistor"/>
       <property name="ki_fp_filters" value="R_*"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>4f4ae1a5-960f-4977-9885-dbff0f29b4f3</tstamps>
+      <tstamps>8871c566-50eb-4c3a-9fd6-14d4575777ca</tstamps>
     </comp>
     <comp ref="R7">
       <value>1k</value>
@@ -928,7 +928,7 @@
       <property name="ki_keywords" value="R res resistor"/>
       <property name="ki_fp_filters" value="R_*"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>f393ec4d-7d1a-459a-bf7a-c330b20edd38</tstamps>
+      <tstamps>c562fe8e-ef5a-4fee-bc60-9611d52256ab</tstamps>
     </comp>
     <comp ref="R8">
       <value>100k</value>
@@ -945,7 +945,7 @@
       <property name="ki_keywords" value="R res resistor"/>
       <property name="ki_fp_filters" value="R_*"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>fd7c610f-c8b5-4ed6-9dcc-00212913fc37</tstamps>
+      <tstamps>f96465e6-4c4b-46cf-b9f1-3b9fbff8d658</tstamps>
     </comp>
     <comp ref="R9">
       <value>10k</value>
@@ -962,7 +962,7 @@
       <property name="ki_keywords" value="R res resistor"/>
       <property name="ki_fp_filters" value="R_*"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>78b3a6f1-d9eb-437b-84ff-f28db197e9ca</tstamps>
+      <tstamps>fb6b9d05-483c-4a55-adcf-ef7bf907f4fd</tstamps>
     </comp>
     <comp ref="R10">
       <value>10k</value>
@@ -979,7 +979,7 @@
       <property name="ki_keywords" value="R res resistor"/>
       <property name="ki_fp_filters" value="R_*"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>088375b1-8c0f-4595-b72d-868d11c70245</tstamps>
+      <tstamps>5ad8f486-6343-48ee-9818-e1e69da89879</tstamps>
     </comp>
     <comp ref="R11">
       <value>100R</value>
@@ -996,16 +996,16 @@
       <property name="ki_keywords" value="R res resistor"/>
       <property name="ki_fp_filters" value="R_*"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>b5bbd368-bb69-497f-8ec2-e0e2e8400491</tstamps>
+      <tstamps>b565de13-2a66-42a6-b692-4770f942b9bc</tstamps>
     </comp>
     <comp ref="R12">
-      <value>100k</value>
+      <value>10k</value>
       <footprint>Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal</footprint>
-      <description>jack pull-down</description>
+      <description>jack pull-down; 10k (was 100k) so the bias power-up ramp is differentiated away (review 2026-12-31)</description>
       <fields>
         <field name="Footprint">Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal</field>
         <field name="Datasheet"/>
-        <field name="Description">jack pull-down</field>
+        <field name="Description">jack pull-down; 10k (was 100k) so the bias power-up ramp is differentiated away (review 2026-12-31)</field>
       </fields>
       <libsource lib="Device" part="R" description="Resistor"/>
       <property name="Sheetname" value=""/>
@@ -1013,7 +1013,7 @@
       <property name="ki_keywords" value="R res resistor"/>
       <property name="ki_fp_filters" value="R_*"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>a1dfc37a-9834-4478-ba99-ed40d8599412</tstamps>
+      <tstamps>f77def9a-6c6a-4801-a17a-41eb4a5a66a8</tstamps>
     </comp>
     <comp ref="R13">
       <value>10k</value>
@@ -1030,7 +1030,7 @@
       <property name="ki_keywords" value="R res resistor"/>
       <property name="ki_fp_filters" value="R_*"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>76d4d1d9-58e5-4bd5-a762-b108699a2373</tstamps>
+      <tstamps>d8efbf25-caa8-4f7c-a924-4b7b3894c8c9</tstamps>
     </comp>
     <comp ref="R14">
       <value>22k</value>
@@ -1047,7 +1047,7 @@
       <property name="ki_keywords" value="R res resistor"/>
       <property name="ki_fp_filters" value="R_*"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>d9441b2b-4170-4a87-919a-d77a826eb931</tstamps>
+      <tstamps>65d4bdca-59f7-4d81-b145-997dddc20d31</tstamps>
     </comp>
     <comp ref="R15">
       <value>22k</value>
@@ -1064,7 +1064,7 @@
       <property name="ki_keywords" value="R res resistor"/>
       <property name="ki_fp_filters" value="R_*"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>89de31df-c6bb-481d-878c-6e8a8f9fc07f</tstamps>
+      <tstamps>0247435a-2e6f-4bc9-aedb-c5baf1b201bc</tstamps>
     </comp>
     <comp ref="R16">
       <value>100k</value>
@@ -1081,7 +1081,7 @@
       <property name="ki_keywords" value="R res resistor"/>
       <property name="ki_fp_filters" value="R_*"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>d9b3447e-3fb5-49aa-be71-065041dc8aa8</tstamps>
+      <tstamps>92fb5cf0-9e07-42d9-b77b-9dfe5c1c88d9</tstamps>
     </comp>
     <comp ref="R17">
       <value>100k</value>
@@ -1098,7 +1098,7 @@
       <property name="ki_keywords" value="R res resistor"/>
       <property name="ki_fp_filters" value="R_*"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>65bcd0d4-7535-4eb8-9600-60cda4c71e2f</tstamps>
+      <tstamps>d5871c09-1712-4883-801d-429fd12f6fda</tstamps>
     </comp>
     <comp ref="R18">
       <value>680R</value>
@@ -1115,7 +1115,7 @@
       <property name="ki_keywords" value="R res resistor"/>
       <property name="ki_fp_filters" value="R_*"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>50897e75-41f9-4b61-bb35-bc65b569d2c6</tstamps>
+      <tstamps>5ddf9dcc-1e1d-4009-8e00-a261a06ce8ce</tstamps>
     </comp>
     <comp ref="R19">
       <value>220R</value>
@@ -1132,7 +1132,7 @@
       <property name="ki_keywords" value="R res resistor"/>
       <property name="ki_fp_filters" value="R_*"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>5927ea84-43f7-4e57-ba51-f9bdbb050ddb</tstamps>
+      <tstamps>3e337b9f-8862-4c5c-a2aa-96cedc62b73d</tstamps>
     </comp>
     <comp ref="R20">
       <value>1k</value>
@@ -1149,7 +1149,7 @@
       <property name="ki_keywords" value="R res resistor"/>
       <property name="ki_fp_filters" value="R_*"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>34f200a3-08f4-4364-b53e-a74628a0aec9</tstamps>
+      <tstamps>e7ae995f-ba7e-4e3d-b291-0e2193692bed</tstamps>
     </comp>
     <comp ref="R21">
       <value>1k</value>
@@ -1166,7 +1166,7 @@
       <property name="ki_keywords" value="R res resistor"/>
       <property name="ki_fp_filters" value="R_*"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>315a1311-11a9-4ba1-9b46-65e4bfeb40c1</tstamps>
+      <tstamps>758583dc-eee5-4d17-b800-f381d6d2bca4</tstamps>
     </comp>
     <comp ref="R22">
       <value>10k</value>
@@ -1183,7 +1183,7 @@
       <property name="ki_keywords" value="R res resistor"/>
       <property name="ki_fp_filters" value="R_*"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>25ec6dff-f6fa-44f8-9ac5-b9977c732350</tstamps>
+      <tstamps>5c82099b-bf1b-4118-8f51-5d1bb85444d4</tstamps>
     </comp>
     <comp ref="R23">
       <value>1M</value>
@@ -1200,7 +1200,7 @@
       <property name="ki_keywords" value="R res resistor"/>
       <property name="ki_fp_filters" value="R_*"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>031995b4-3585-4a73-a55e-c6adbee92bf9</tstamps>
+      <tstamps>c466e8fd-7120-47b2-b93a-69901a4e508e</tstamps>
     </comp>
     <comp ref="R24">
       <value>1k</value>
@@ -1217,7 +1217,7 @@
       <property name="ki_keywords" value="R res resistor"/>
       <property name="ki_fp_filters" value="R_*"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>f70d6a60-9562-44ed-a2da-b2915a978a18</tstamps>
+      <tstamps>0ea8f4c3-8458-4714-b518-e91503e9a40b</tstamps>
     </comp>
     <comp ref="R25">
       <value>10k</value>
@@ -1234,7 +1234,7 @@
       <property name="ki_keywords" value="R res resistor"/>
       <property name="ki_fp_filters" value="R_*"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>65fc222a-d7b6-49ed-8416-9251c5cece38</tstamps>
+      <tstamps>08048efd-71a9-4873-b8d5-052be35fe17d</tstamps>
     </comp>
     <comp ref="R26">
       <value>4.7k</value>
@@ -1251,7 +1251,7 @@
       <property name="ki_keywords" value="R res resistor"/>
       <property name="ki_fp_filters" value="R_*"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>1b728f62-253d-48d7-a413-879685b5139e</tstamps>
+      <tstamps>0ab9417d-2a2b-4d19-bc3f-841fa5363b6f</tstamps>
     </comp>
     <comp ref="R27">
       <value>10k</value>
@@ -1267,7 +1267,7 @@
       <property name="ki_keywords" value="R res resistor"/>
       <property name="ki_fp_filters" value="R_*"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>3001c188-ed6c-4e07-bd8c-10d40ab146a6</tstamps>
+      <tstamps>c6294e50-ad02-4513-887e-2ae22fc6d720</tstamps>
     </comp>
     <comp ref="R28">
       <value>10k</value>
@@ -1283,7 +1283,7 @@
       <property name="ki_keywords" value="R res resistor"/>
       <property name="ki_fp_filters" value="R_*"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>24bab312-536f-4552-83ba-bb1a179b557e</tstamps>
+      <tstamps>39d66164-2709-49a5-990d-c35957992ede</tstamps>
     </comp>
     <comp ref="R29">
       <value>100R</value>
@@ -1300,16 +1300,16 @@
       <property name="ki_keywords" value="R res resistor"/>
       <property name="ki_fp_filters" value="R_*"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>61b80ae1-8470-41b4-a5d6-0c1d80e75d36</tstamps>
+      <tstamps>7856ab70-7da7-418e-84ed-6e0f2a691cce</tstamps>
     </comp>
     <comp ref="R30">
-      <value>100k</value>
+      <value>10k</value>
       <footprint>Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal</footprint>
-      <description>jack pull-down</description>
+      <description>jack pull-down; 10k (was 100k), see R12</description>
       <fields>
         <field name="Footprint">Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal</field>
         <field name="Datasheet"/>
-        <field name="Description">jack pull-down</field>
+        <field name="Description">jack pull-down; 10k (was 100k), see R12</field>
       </fields>
       <libsource lib="Device" part="R" description="Resistor"/>
       <property name="Sheetname" value=""/>
@@ -1317,7 +1317,24 @@
       <property name="ki_keywords" value="R res resistor"/>
       <property name="ki_fp_filters" value="R_*"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>95c10585-f813-46e2-9a9e-c899a4b42da0</tstamps>
+      <tstamps>f7151372-a435-4ddf-b30c-7c63536d123d</tstamps>
+    </comp>
+    <comp ref="R31">
+      <value>1M</value>
+      <footprint>Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal</footprint>
+      <description>tip bleed: keeps the unplugged tip at 0 V so plugging in does not pop (review 2026-12-31)</description>
+      <fields>
+        <field name="Footprint">Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal</field>
+        <field name="Datasheet"/>
+        <field name="Description">tip bleed: keeps the unplugged tip at 0 V so plugging in does not pop (review 2026-12-31)</field>
+      </fields>
+      <libsource lib="Device" part="R" description="Resistor"/>
+      <property name="Sheetname" value=""/>
+      <property name="Sheetfile" value="btpedal.kicad_sch"/>
+      <property name="ki_keywords" value="R res resistor"/>
+      <property name="ki_fp_filters" value="R_*"/>
+      <sheetpath names="/" tstamps="/"/>
+      <tstamps>a58df293-76e7-4122-b913-3470ed31150c</tstamps>
     </comp>
     <comp ref="RV1">
       <value>B10K</value>
@@ -1334,7 +1351,7 @@
       <property name="ki_keywords" value="resistor variable"/>
       <property name="ki_fp_filters" value="Potentiometer*"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>5b9ef94d-360c-4420-b533-804205fc78bd</tstamps>
+      <tstamps>1a28ae1a-dcfe-49cd-9659-d1b362259806</tstamps>
     </comp>
     <comp ref="RV2">
       <value>B10K</value>
@@ -1351,7 +1368,7 @@
       <property name="ki_keywords" value="resistor variable"/>
       <property name="ki_fp_filters" value="Potentiometer*"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>15ed6d86-3ced-48ec-af2e-3b57ff7f161b</tstamps>
+      <tstamps>766bedec-8eee-419f-a642-da95e3211e6d</tstamps>
     </comp>
     <comp ref="RV3">
       <value>B10K</value>
@@ -1368,7 +1385,7 @@
       <property name="ki_keywords" value="resistor variable"/>
       <property name="ki_fp_filters" value="Potentiometer*"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>5dca4e31-cd5e-436c-be79-21e76ab043d8</tstamps>
+      <tstamps>1e1e7b37-66a9-4852-8189-cee4cd410eed</tstamps>
     </comp>
     <comp ref="RV4">
       <value>B10K</value>
@@ -1385,7 +1402,7 @@
       <property name="ki_keywords" value="resistor variable"/>
       <property name="ki_fp_filters" value="Potentiometer*"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>ace1e0f4-fda7-400c-b894-518b216da9af</tstamps>
+      <tstamps>c0bebbad-a92c-4c85-8d4f-94c7ff5c3fb6</tstamps>
     </comp>
     <comp ref="SW1">
       <value>FOOTSW 1</value>
@@ -1400,7 +1417,7 @@
       <property name="Sheetfile" value="btpedal.kicad_sch"/>
       <property name="ki_keywords" value="switch normally-open pushbutton push-button"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>ea499d84-ebf3-4bcf-b6e7-3981eff452b2</tstamps>
+      <tstamps>39361ea1-114b-4d6c-9589-6369c45b435b</tstamps>
     </comp>
     <comp ref="SW2">
       <value>FOOTSW 2</value>
@@ -1415,16 +1432,16 @@
       <property name="Sheetfile" value="btpedal.kicad_sch"/>
       <property name="ki_keywords" value="switch normally-open pushbutton push-button"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>222495fc-54e7-4afa-a40e-32c3ac12f8d1</tstamps>
+      <tstamps>aeaa462b-d9f2-42a1-8d0a-9899ebf9c198</tstamps>
     </comp>
     <comp ref="U1">
-      <value>TL072</value>
+      <value>TLC2272</value>
       <footprint>Package_DIP:DIP-8_W7.62mm_Socket</footprint>
-      <description>A = input buffer, B = VBIAS_IN follower</description>
+      <description>A = input buffer, B = VBIAS_IN follower. TLC2272 (CMOS, input CM down to V-) per the 2026-12-31 review; TL072 is the fallback until it arrives (same pinout, same socket)</description>
       <fields>
         <field name="Footprint">Package_DIP:DIP-8_W7.62mm_Socket</field>
         <field name="Datasheet"/>
-        <field name="Description">A = input buffer, B = VBIAS_IN follower</field>
+        <field name="Description">A = input buffer, B = VBIAS_IN follower. TLC2272 (CMOS, input CM down to V-) per the 2026-12-31 review; TL072 is the fallback until it arrives (same pinout, same socket)</field>
       </fields>
       <libsource lib="Amplifier_Operational" part="TL072" description="Dual Low-Noise JFET-Input Operational Amplifiers, DIP-8/SOIC-8"/>
       <property name="Sheetname" value=""/>
@@ -1432,7 +1449,7 @@
       <property name="ki_keywords" value="dual opamp"/>
       <property name="ki_fp_filters" value="SOIC*3.9x4.9mm*P1.27mm* DIP*W7.62mm* TO*99* OnSemi*Micro8* TSSOP*3x3mm*P0.65mm* TSSOP*4.4x3mm*P0.65mm* MSOP*3x3mm*P0.65mm* SSOP*3.9x4.9mm*P0.635mm* LFCSP*2x2mm*P0.5mm* *SIP* SOIC*5.3x6.2mm*P1.27mm*"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>f3b7ede9-b1fd-44ec-bd9b-aa7e5e515622 2d971f58-5852-49c6-940e-fe28a5b92365 1cbe1053-3fd2-43e8-8d67-c3f8994a6deb</tstamps>
+      <tstamps>99afea57-0d6c-4eb6-8c3e-f59777c43802 6542a544-2a63-4f2c-862c-2aa982a7ffd6 332abf4f-04cc-4a5c-8220-83ec4c6dc147</tstamps>
     </comp>
     <comp ref="U2">
       <value>TL072</value>
@@ -1449,7 +1466,7 @@
       <property name="ki_keywords" value="dual opamp"/>
       <property name="ki_fp_filters" value="SOIC*3.9x4.9mm*P1.27mm* DIP*W7.62mm* TO*99* OnSemi*Micro8* TSSOP*3x3mm*P0.65mm* TSSOP*4.4x3mm*P0.65mm* MSOP*3x3mm*P0.65mm* SSOP*3.9x4.9mm*P0.635mm* LFCSP*2x2mm*P0.5mm* *SIP* SOIC*5.3x6.2mm*P1.27mm*"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>88b01397-f3d4-4a97-9851-4398ec7193d8 6eac2e2d-e407-461f-b6b2-9ad5c168b704 67e2ebea-d829-4d47-9115-02a66939578f</tstamps>
+      <tstamps>dba13630-cdc6-4df5-ab06-b03d362dbe42 7991018a-3143-4aa0-a808-c0fdf4d8b209 43d67f3d-039e-4057-9b3a-ccbc42e3e211</tstamps>
     </comp>
     <comp ref="U4">
       <value>7805</value>
@@ -1466,7 +1483,7 @@
       <property name="ki_keywords" value="Voltage Regulator 1.5A Positive"/>
       <property name="ki_fp_filters" value="TO?252* TO?263* TO?220*"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>5bb3645d-b030-4716-950e-e66fccd2281a</tstamps>
+      <tstamps>7c4b295b-3892-462a-8968-33fa5d404d97</tstamps>
     </comp>
   </components>
   <libparts>
@@ -2140,6 +2157,7 @@
       <node ref="R17" pin="2" pintype="passive"/>
       <node ref="R2" pin="2" pintype="passive"/>
       <node ref="R30" pin="2" pintype="passive"/>
+      <node ref="R31" pin="2" pintype="passive"/>
       <node ref="RV1" pin="1" pinfunction="1" pintype="passive"/>
       <node ref="RV2" pin="1" pinfunction="1" pintype="passive"/>
       <node ref="RV3" pin="1" pinfunction="1" pintype="passive"/>
@@ -2161,6 +2179,7 @@
     <net code="40" name="Net-(C20-Pad1)">
       <node ref="C20" pin="1" pintype="passive"/>
       <node ref="J1" pin="T" pintype="passive"/>
+      <node ref="R31" pin="1" pintype="passive"/>
     </net>
     <net code="41" name="Net-(C20-Pad2)">
       <node ref="C20" pin="2" pintype="passive"/>

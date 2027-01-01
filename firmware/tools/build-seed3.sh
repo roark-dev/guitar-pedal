@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Build the Seed3 firmware. Usage:
-#   bash tools/build-seed3.sh            -> seed3/build/btpedal.bin
-#   bash tools/build-seed3.sh blink      -> seed3/build/btpedal-blink.bin (chunk-0 prove-out)
+#   bash tools/build-seed3.sh            -> seed3/build/btpedal.bin (bootloader app, BOOT_SRAM)
+#   bash tools/build-seed3.sh blink      -> seed3/build/btpedal-blink.bin (step-0 prove-out, internal flash)
+#   bash tools/build-seed3.sh ladder     -> seed3/build/ladder{0-rawled,1-led,2-usblog,3-audio}.bin
+#   bash tools/build-seed3.sh all        -> all of the above
 #   bash tools/build-seed3.sh clean
 # Requires arm-none-eabi-gcc on PATH and lib/ populated by tools/fetch-libs.sh
 # (this script runs fetch-libs.sh automatically if lib/ is missing).
@@ -18,10 +20,13 @@ if [ ! -f "$SEED/lib/libDaisy/build/libdaisy.a" ] || [ ! -f "$SEED/lib/DaisySP/D
 fi
 
 JOBS="$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 2)"
+build_ladder() { for n in 0 1 2 3; do make -C "$SEED" -j"$JOBS" LADDER=$n; done; }
 case "${1:-}" in
-  clean) make -C "$SEED" clean; make -C "$SEED" BLINK=1 clean; exit 0 ;;
-  blink) make -C "$SEED" -j"$JOBS" BLINK=1 ;;
-  *)     make -C "$SEED" -j"$JOBS" ;;
+  clean)  make -C "$SEED" clean; exit 0 ;;   # one build/ dir for every target
+  blink)  make -C "$SEED" -j"$JOBS" BLINK=1 ;;
+  ladder) build_ladder ;;
+  all)    make -C "$SEED" -j"$JOBS"; make -C "$SEED" -j"$JOBS" BLINK=1; build_ladder ;;
+  *)      make -C "$SEED" -j"$JOBS" ;;
 esac
 echo
 ls -la "$SEED"/build/*.bin

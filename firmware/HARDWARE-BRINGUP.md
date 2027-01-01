@@ -19,14 +19,55 @@ Pin numbers refer to `hardware/PINMAP.md` v1.
 
 ## 0. Before anything is wired
 
+Verified on Ben's Seed3 on 2026-12-31 (first hardware run): bootloader v6.4 from the web
+programmer, `btpedal.bin` with `dfu-util`, DIAG lines at 115200. Everything here is done with
+the bare Seed3 on a USB-C cable — no 9 V, nothing wired.
+
+**Two facts about a fresh Seed3 that look like faults and are not:**
+- Out of the box the user LED blinks sharply (factory test program). **A copy of that demo
+  also sits in QSPI**: after you install bootloader v6.4 (0.3) the LED breathes for ~2.5 s
+  and then… the sharp blink is back — the new bootloader found a valid app at QSPI
+  `0x90040000` and jumped to it. It is gone as soon as `btpedal.bin` is written over it (0.4).
+  (Seen on Ben's board; presumably the factory image is bootloader + QSPI demo, which is why
+  flashing our internal-flash blink removed the blink entirely.)
+- The web programmer (https://flash.daisy.audio — the old electro-smith.github.io/Programmer
+  address is a dead redirect) refused `btpedal.bin` with "Attempting to flash an incompatible
+  binary": it inspects the image's reset vector and only accepts internal-flash images
+  (`0x0800….`) and, for the bootloader, QSPI-resident apps (`0x9004….`). Ours is a
+  `BOOT_SRAM` image (vector `0x2400….`: code copied to SRAM, the fast option). It goes in with
+  `dfu-util`, one command. A `BOOT_QSPI` build would be accepted, but libDaisy refuses QSPI
+  erase/write while executing from QSPI, which would kill settings persistence and the custom
+  effect store — so we don't ship one (STATUS.md has the detail).
+
 | Step | Do | Expect | If not |
 |---|---|---|---|
-| 0.1 | Power the bare Seed3 from USB-C only. | Red power LED on. | Try another cable/port. Nothing else matters until this works. |
-| 0.2 | Hold BOOT, tap RESET, release BOOT. `dfu-util -l` | A device `0483:df11` is listed. | `brew install dfu-util`; on macOS there is no driver step. If still missing, cable is charge-only. |
-| 0.3 | Flash the blink: `cd firmware/seed3 && make BLINK=1 program-dfu` (or Daisy Web Programmer with `build/btpedal-blink.bin` at `0x08000000`). | After the "leaving DFU" message the Seed's user LED blinks 1 Hz. | Re-enter DFU (0.2) and retry; check `dfu-util` printed "File downloaded successfully". |
-| 0.4 | Flash the Daisy bootloader once: `make program-boot` (DFU mode first). | After RESET the user LED fades/pulses for ~2 s (bootloader waiting), then stays off (no app yet). | Same as 0.3. The bootloader only needs flashing once; firmware updates reuse it. |
-| 0.5 | Flash the pedal firmware: tap RESET, within 2 s run `make program-dfu` (the bootloader presents DFU as `0483:df11` during that window). | LED stops pulsing; USB serial prints one DIAG line per second: `in_peak -99.9dBFS clip 0 \| adc 500 500 500 500 tip 1000 ring 1000 \| cpu avg 3% max 4% \| fx 1/0 byp 0 mode BYPASS_TAP link 0`. | If `dfu-util` says "No DFU capable USB device", you missed the 2 s window: RESET and retry immediately. |
-| 0.6 | **What normal power-up looks like** (every time, not a fault): for the first ~2 s the Seed's user LED pulses while the bootloader waits for DFU; during that time the codec is not started, so the output jack sits at its bias point (silence, no pop), the OLED is dark and both footswitch LEDs are off. Then the app starts: OLED shows Home, the red LED lights (not bypassed), audio passes. | ~2 s of silence, then Home. | If it stays pulsing for more than ~3 s with nothing on the OLED, the app image is missing or failed to start: redo 0.5. |
+| 0.1 | Power the bare Seed3 from USB-C only (a data cable — charge-only cables are the #1 "nothing shows up"). | Red power LED on; user LED blinks sharply (factory demo). | Try another cable/port. Nothing else matters until this works. |
+| 0.2 | Chrome → https://flash.daisy.audio. Hold **BOOT**, tap **RESET**, release BOOT (user LED goes dark: STM32 ROM DFU). *Connect* → pick "DFU in FS Mode". | The page shows the device connected. | macOS: no driver step. Windows: Zadig (linked from the page). `dfu-util -l` (after `brew install dfu-util`) must list `0483:df11`. |
+| 0.3 | **Bootloader, once per board:** *Bootloader* tab → **v6.4** → flash. Tap RESET. | User LED *breathes* (slow sine) for ~2.5 s, then the factory demo's sharp blink takes over (see above). | No breathe at all: redo 0.2 and check the page said Done. |
+| 0.4 | **Pedal firmware:** tap RESET and, while the LED breathes, hold **BOOT** (a few quick flickers = the bootloader now waits indefinitely, no 2 s race). Then `cd firmware/prebuilt && dfu-util -a 0 -s 0x90040000:leave -D btpedal.bin -d ,0483:df11` (from a source tree: `cd firmware/seed3 && make program-dfu`). | "File downloaded successfully"; the Seed restarts by itself. The user LED now blinks 1 Hz (firmware heartbeat). Serial monitor at 115200 (Chrome: https://googlechromelabs.github.io/serial-terminal/, or Arduino IDE / `screen /dev/cu.usbmodem* 115200`): `Daisy is online`, `btpedal 0.1.0 \| board: Seed3 \| running from: SRAM (BOOT_SRAM via bootloader)`, `sai config 48 kHz / 48`, `audio start`, `audio running`, then one DIAG line per second: `in_peak -86.8dBFS clip 0 \| adc 671 609 593 640 tip 671 ring 593 \| cpu avg 4% max 5% \| fx 1/0 byp 0 mode BYPASS_TAP link 0` (the numbers are Ben's bare board: floating ADC pins read mid-scale-ish garbage, the first line's `in_peak` is the power-up transient). | `dfu-util: No DFU capable USB device`: the bootloader was not held — RESET, hold BOOT during the breathe, retry. LED steady (not blinking) after the flash = alive but stuck in init; the last serial line names the step — run the ladder below and report. |
+| 0.5 | **Later updates**, same as 0.4, or from the pedal's Settings page → *Update firmware (USB)* (the bootloader then waits indefinitely, no buttons). | Same. | — |
+| 0.6 | **What normal power-up looks like** (every time, not a fault): for the first ~2.5 s the Seed's user LED breathes while the bootloader waits for DFU; the codec is not started, so the output jack sits at its bias point (silence, no pop), the OLED is dark and both footswitch LEDs are off. Then the app starts: the user LED switches to a 1 Hz heartbeat, OLED shows Home, the red LED lights (not bypassed), audio passes. | ~2.5 s of silence, then Home. | Breathing for more than ~4 s with nothing on the OLED: the app image is missing or failed to start — redo 0.4. User LED *steady*: stuck in init, see the ladder. |
+
+### 0.x The bring-up ladder (only if 0.4 fails, or to bisect a dead board)
+
+Four tiny internal-flash images that add one thing each. They are all `BOOT_NONE`: flash them
+from the web programmer's **File Upload** tab with the Seed in ROM DFU (0.2) — the page
+accepts internal-flash images — or `dfu-util -a 0 -s 0x08000000:leave -D <file> -d ,0483:df11`.
+**Each one overwrites the bootloader; when you are done, redo 0.3 and 0.4.**
+Files are in `firmware/prebuilt/` (copies of `firmware/seed3/build/`, `make LADDER=n`).
+
+| Rung | Image | What it adds | Pass | Fail means |
+|---|---|---|---|---|
+| 0 | `ladder0-rawled.bin` (1.7 KB) | Nothing: bare registers toggle PC7, no libDaisy call at all. | User LED blinks ~1 Hz. | The image does not run or the LED is not PC7: flashing/boot problem (wrong tab/address, board not reset after flashing), not our code. Check the page said Done, tap RESET, try `dfu-util` with the exact address. |
+| 1 | `ladder1-led.bin` | `hw.Init()` (clocks, QSPI, SDRAM, SAI peripheral, codec reset line) — libDaisy's own Blink. | Blinks 1 Hz. | `hw.Init()` hangs or faults on this board: libDaisy/Seed3 init issue. Report; nothing above this rung will run. |
+| 2 | `ladder2-usblog.bin` | USB serial log. LED steady after Init, one line per step 500 ms apart: `init ok`, `board: … \| running from: …`, `sai config`, `sai config done`, `audio start`, `audio running`, then blinks and prints `alive N s \| stage … \| audio callbacks M` every second. | Blinking; callbacks climb by 1000/s. | LED steady + last line `sai config` → `SetAudioSampleRate` hung (SAI re-init); last line `audio start` → `StartAudio` hung; blinking but callbacks stuck at 0 → SAI/DMA not running (codec clock). Send the last three lines. |
+| 3 | `ladder3-audio.bin` = `btpedal-blink.bin` | The pedal firmware's exact audio bring-up (48 kHz / 48, pass-through) with the LED lit before `StartAudio` and a log. | Blinks; audio in → out unchanged; `alive` lines with climbing callback count. | As rung 2. |
+
+`ladder3` is the image that used to be the step-0 prove-out. Its first version (72,984 B,
+LED only *after* `StartAudio`) never lit the LED on Ben's Seed3 while the main firmware's
+identical init sequence runs fine from the bootloader; the difference is cold boot from
+internal flash vs. starting after the bootloader's own init. The rungs exist to pin that
+down — the pedal itself does not need it any more (its prove-out is 0.4).
 
 ## 1. Audio path (needs: input/output buffers wired, 9 V supply)
 

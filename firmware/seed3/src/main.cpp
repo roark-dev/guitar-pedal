@@ -13,6 +13,8 @@
 #include "hw_config.h"
 #include "hw_controls.h"
 #include "hw_persist.h"
+#include "raw_led.h"
+#include "boot_probe.h"
 
 using namespace daisy;
 using namespace btp;
@@ -137,18 +139,39 @@ void InitOled()
 }
 } // namespace
 
+// Boot-progress log lines (USB serial). Compiled out with BTP_DEBUG_LOG=0.
+#if BTP_DEBUG_LOG
+#define BOOT_LOG(...) hw.PrintLine(__VA_ARGS__)
+#else
+#define BOOT_LOG(...) (void)0
+#endif
+
 int main(void)
 {
+    // Seed user LED ON from the very first instruction, with bare registers so
+    // it does not depend on anything below working. It stays on through init
+    // and becomes a 1 Hz heartbeat once audio runs. Read it as:
+    //   dark     = no power / nothing flashed / not booting
+    //   steady   = alive but stuck in init (the USB log says where)
+    //   blinking = firmware running
+    RawLedInit();
+    RawLedWrite(true);
+
     hw.Init();
     // Flush-to-zero on the FPU: recursive filters never grind through
     // subnormals (host tests cover the explicit flushes in feedback paths).
     __set_FPSCR(__get_FPSCR() | (1u << 24));
 
+#if BTP_DEBUG_LOG
+    hw.StartLog(false); // USB serial first, so an audio-start failure is logged, not silent
+#endif
+    BOOT_LOG("btpedal %s | board: %s | running from: %s", BTPEDAL_FW_VERSION,
+             BoardVersionName(hw.CheckBoardVersion()),
+             MemoryRegionName(System::GetProgramMemoryRegion()));
+
+    BOOT_LOG("sai config 48 kHz / %d", (int)kBlock);
     hw.SetAudioSampleRate(SaiHandle::Config::SampleRate::SAI_48KHZ);
     hw.SetAudioBlockSize(kBlock);
-#if BTP_DEBUG_LOG
-    hw.StartLog(false); // USB serial: CPU load and bring-up messages
-#endif
 
     BuildPools();
     g_persist.Init(hw);
@@ -161,7 +184,9 @@ int main(void)
     g_ui.SetFirmwareVersion(BTPEDAL_FW_VERSION);
     std::memset(g_last_frame, 0xA5, sizeof g_last_frame); // force the first frame
 
+    BOOT_LOG("audio start");
     hw.StartAudio(AudioCallback);
+    BOOT_LOG("audio running");
 
     uint32_t last_ms = System::GetNow(), last_frame_ms = 0, last_log_ms = 0;
     while(true)
@@ -170,6 +195,7 @@ int main(void)
         if(now != last_ms) // 1 kHz control tick (catches up if a frame blit took longer)
         {
             last_ms = now;
+            hw.SetLed((now / 500) & 1); // heartbeat
             g_controls.Tick(now, g_pedal, g_ui);
             g_pedal.Tick(now);
             // Input meter: take the peak since the last tick, hold CLIP for 500 ms.

@@ -81,9 +81,11 @@ cmake -S seed3/virtual -B /tmp/btp-virtual && cmake --build /tmp/btp-virtual -j
 
 ```sh
 bash tools/build-seed3.sh          # -> seed3/build/btpedal.bin        (Daisy bootloader image)
-bash tools/build-seed3.sh blink    # -> seed3/build/btpedal-blink.bin  (chunk-0 pass-through + blink)
-bash tools/build-esp32.sh          # -> esp32c3/build/btpedal_bridge.ino.bin
-bash tools/build-esp32.sh blink    # -> esp32c3/build-blink/blink_c3.ino.bin
+bash tools/build-seed3.sh blink    # -> seed3/build/btpedal-blink.bin  (step-0 pass-through + blink)
+bash tools/build-seed3.sh ladder   # -> seed3/build/ladder{0-rawled,1-led,2-usblog,3-audio}.bin
+bash tools/build-esp32.sh          # -> esp32c3/build/btpedal_bridge.ino{.bin,.merged.bin}
+bash tools/build-esp32.sh blink    # -> esp32c3/build-blink/blink_c3.ino{.bin,.merged.bin}
+bash tools/build-esp32.sh example  # -> esp32c3/build-example/NimBLE_Server.ino.merged.bin (bisect image)
 ```
 
 Build options (`make` variables in `seed3/`): `BTP_DEBUG_LOG=0` silences the USB-serial
@@ -116,12 +118,17 @@ timing, so follow the order:
    ```
    The pedal restarts into the new firmware by itself.
 
-No terminal? The [Daisy Web Programmer](https://electro-smith.github.io/Programmer/)
-(Chrome) can flash both the bootloader ("Flash Bootloader Image") and `btpedal.bin`
-("Flash to Bootloader"); pick `seed3/build/btpedal.bin`.
+The [Daisy Web Programmer](https://flash.daisy.audio) (Chrome; the old
+electro-smith.github.io/Programmer address is a dead redirect) flashes the bootloader
+(*Bootloader* tab → v6.4) and internal-flash images (*File Upload* tab), but it **refuses
+`btpedal.bin`**: the page inspects the reset vector and our `BOOT_SRAM` image (vector in
+SRAM, `0x2400….`) is not one of the two shapes it accepts. `dfu-util` is the one command
+that does it (`brew install dfu-util`; exact line above). `firmware/prebuilt/FLASH-FROM-MAC.md`
+is the no-toolchain walk-through, verified on Ben's board.
 
-The chunk-0 blink is an internal-flash image: BOOT+RESET, then `make BLINK=1 program-dfu`
-(address `0x08000000`). Flashing it overwrites the bootloader; redo step 1 afterwards.
+The blink and the bring-up ladder (`make BLINK=1`, `make LADDER=0..3`) are internal-flash
+images: BOOT+RESET, then `program-dfu` (address `0x08000000`) or the web programmer's File
+Upload tab. Flashing one overwrites the bootloader; redo step 1 afterwards.
 
 ## 5. Flash the ESP32-C3
 
@@ -146,12 +153,14 @@ firmware/
     core/           hardware-independent: param, json, codec_util, primitives (DSP),
                     graph (parser/validator/runtime), builtin_graphs, effect_bank,
                     knob_mapper, tap_tempo, line_buffer, pedal (+protocol.cpp), ui/
-    src/            target glue: main.cpp, hw_config.h (PINMAP v1), hw_controls (gestures live in core/controls_logic), hw_persist
+    src/            target glue: main.cpp, hw_config.h (PINMAP v1), hw_controls (gestures live in core/controls_logic), hw_persist,
+                    raw_led.h/boot_probe.h (boot diagnostics), ladder/ (bring-up rungs 0-3; rung 3 = btpedal-blink)
     tests/          doctest suites; out/ holds the rendered OLED screens
     demo/           render_demo (WAVs), render_graph (CLI over hostdsp), prims_dump
     lib/            libDaisy, DaisySP (gitignored; fetch-libs.sh)
   esp32c3/
     btpedal_bridge/ sketch + bridge_core.h    tests/ host tests    blink_c3/ chunk-0 blink
+    lib/NimBLE-Arduino (vendored 2.6.1 by build-esp32.sh; >= 2.3.8 required with core 3.3.7+)
     TEST-WITH-NRF-CONNECT.md
   hostdsp/          btp_dsp.h/.cpp C library over the engine for the app, sources.txt, tests
   seed3/virtual/    virtual_pedal: firmware core + bridge behind TCP, OLED PNG, stdin controls, tests

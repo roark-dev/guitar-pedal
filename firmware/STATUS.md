@@ -1,21 +1,42 @@
 # Firmware status
 
-Last updated: 2026-12-30 (firmware agent). All nine chunks have something runnable and
-tested on the host; nothing has run on real hardware yet. Scripts live on a `noexec` mount
-in the build sandbox, so they are invoked as `bash tools/<script>.sh`; host binaries were
-built with `BTP_BUILD_DIR=/home/claude/build`.
+Last updated: 2026-12-31 (firmware agent). All nine chunks have something runnable and
+tested on the host. **First hardware run 2026-12-31:** `btpedal.bin` boots on Ben's Seed3
+(codec alive, DIAG lines, 4 % CPU); the ESP32-C3 bridge crash-looped (NimBLE-Arduino 2.3.6 vs
+arduino-esp32 3.3.13 — fixed, see changelog); the old step-0 blink never lit the LED (ladder
+built, root cause open). Scripts live on a `noexec` mount in the build sandbox, so they are
+invoked as `bash tools/<script>.sh`; host binaries were built with `BTP_BUILD_DIR=/home/claude/build`.
+
+## First hardware data points (Ben's boards, 2026-12-31)
+
+| Measurement | Value | Condition |
+|---|---|---|
+| Seed3 detected | `board: Seed3` (libDaisy PH6 strap), runs from SRAM via bootloader v6.4 | `btpedal.bin` 164,160 B, dfu-util to 0x90040000 |
+| CPU load, factory state (A = Delay cost 22, B = None), 48 kHz / 48, **400 MHz** (libDaisy default, `hw.Init()` without boost) | `cpu avg 4% max 5%` | bare board, nothing wired, no link |
+| Input noise floor, peak over 1 s | `in_peak -86.8 dBFS` (first line `0.5` then `-38.6` = power-up transient) | bare Seed3, input pins floating, no input buffer yet |
+| Raw ADC, floating pins | `adc 671 609 593 640 tip 671 ring 593` | nothing wired: meaningless but stable — proves the ADC path |
+| ESP32-C3 | chip MAC `38:44:be:46:43:18`, 4 MB flash (`Flash ID 164046`), esptool-js write + md5 OK | advertised name therefore `BTPedal-431A` (BLE address = MAC + 2) |
+
+Cost-table calibration from the CPU number: 4 % of 400 MHz at 48 kHz ≈ 330 cycles/sample for
+the whole callback (Delay graph + the fixed per-block work: peak meter, two slots' fade/bypass
+mixing, control-signal blocks). The table predicts Delay at 220 cycles/sample (cost 22 × 10),
+so the model is within ~1.5× including overhead — the budget of **100 per slot corresponds to
+roughly 12–18 % CPU per slot at 400 MHz**, i.e. both slots maxed out land around 30–40 %.
+Nothing changes in the table (it lives in `primitives.json`, byte-identical); the budget is
+simply known to be conservative. `hw.Init(true)` (480 MHz) is available if headroom is ever
+wanted; not enabled, the measured configuration is the shipped one.
 
 ## Chunk table
 
 | Chunk | Status | One-command test | Result |
 |---|---|---|---|
-| 0 Toolchains | DONE | `bash tools/build-seed3.sh blink && bash tools/build-esp32.sh blink` | Seed3 `btpedal-blink.bin` = 72,984 B (internal flash); ESP32-C3 `blink_c3.ino.bin` = 281,968 B |
+| 0 Toolchains | DONE | `bash tools/build-seed3.sh all && bash tools/build-esp32.sh all` | Seed3 `btpedal-blink.bin` = 88,292 B (internal flash; = ladder rung 3), ladder rungs 0–2 = 1,740 / 68,024 / 88,516 B; ESP32-C3 `blink_c3.ino.bin` = 281,968 B, `NimBLE_Server.ino.bin` (bisect example) = 591,552 B |
 | 1 DSP core | DONE — re-implemented on the chunk-7 graph engine | `BTP_BUILD_DIR=/tmp/b bash tools/test-host.sh` (suite `graph`) | the six built-ins are graphs; acceptance tests (tap-tempo accuracy ±0.5 %, reverb decay, bounded output, no denormals, no NaN) pass |
 | 2 Demo audio | DONE | same script (renders `demo-audio/`, exits non-zero on any peak > −0.5 dBFS) | 12 WAVs, 6.0 s, 48 kHz mono 16-bit; all peaks ≤ −3.2 dBFS; table below |
 | 3 Protocol (revised two-slot v1) | DONE | same script (suites `protocol`, `knobs`, `json`; ESP32 `bridge`) | **94 request vectors + 6 framing + 12 bridge vectors replay byte-exactly**; throttling, click-free swaps, modes, tap averaging, persistence tested |
 | 4 OLED UI | DONE (knob-map editor removed 2026-12-28 per Ben) | same script (suite `ui`; PNGs in `seed3/tests/out/`) | 9 screens rendered: Home ×4 (incl. CLIP), effect list ×2, settings ×2, tuner; page cycle Home → list A → list B → Settings → Home |
-| 5 Seed3 hardware glue | DONE (compiles; not run on hardware) | `bash tools/build-seed3.sh` | `btpedal.bin` = **163,472 B** (Daisy bootloader image, runs from SRAM: 33 % of 480 KB), SDRAM 11.6 MB; `HARDWARE-BRINGUP.md` written |
-| 6 ESP32-C3 bridge | DONE (compiles; not run on hardware) | `bash tools/build-esp32.sh` | `btpedal_bridge.ino.bin` = **600,640 B** (EV LINK keepalive added) (19 % of 3 MB app partition); `esp32c3/TEST-WITH-NRF-CONNECT.md` written |
+| 5 Seed3 hardware glue | DONE — **runs on Ben's Seed3** (2026-12-31: codec, DIAG, 4 % CPU) | `bash tools/build-seed3.sh` | `btpedal.bin` = **164,160 B** (Daisy bootloader image, runs from SRAM: 33 % of 480 KB), SDRAM 11.6 MB; `HARDWARE-BRINGUP.md` step 0 rewritten from the real run |
+| 6 ESP32-C3 bridge | DONE — first image crash-looped on hardware (NimBLE-Arduino 2.3.6 + core 3.3.13), **rebuilt with NimBLE-Arduino 2.6.1 + USB console banner/heartbeat; awaiting Ben's re-flash** | `bash tools/build-esp32.sh` | `btpedal_bridge.ino.bin` = **606,096 B** (19 % of 3 MB app partition), merged 4 MB image (SHA-256 `8db9701c…`); `esp32c3/TEST-WITH-NRF-CONNECT.md` has the console banner and the crash signature |
 | 7 Custom effect graphs | DONE (pitch deferred) | same script (suite `graph` + `protocol` upload vectors) | WobbleVerb example parses/runs/renders; 27 malformed cases rejected with the exact `ERR GRAPH` reasons; chunked upload round-trips; `protocol/primitives.json` generated |
 | 9 Virtual pedal (`seed3/virtual/`) | DONE | same script (builds `virtual_pedal`, runs `virtual_tests`: 4 cases / 269 assertions, 93 of 94 request vectors replayed byte-exactly over TCP + bring-up scenario; scripted smoke session) | `virtual_pedal --port 7331 --oled-png /tmp/btpedal-oled.png`; TCP 127.0.0.1:7331, real bridge + Seed3 path, 48 kHz audio thread, 1 kHz control tick, OLED PNG/ASCII, stdin/script controls, file-backed persistence |
 | 8 Host DSP library + `render_graph` | DONE | same script (builds `hostdsp/` with clang `-std=c++17`, runs its 5 cases / 537 assertions incl. a concurrent load/render test, checks `render_graph` == `render_demo` bit for bit) | `libbtp_dsp.a` (244 KB, clang 18 strict C++17, header compiles as C99); `render_graph` CLI; WobbleVerb via the library is byte-identical to `demo-audio/wobbleverb.wav` |
@@ -42,12 +63,12 @@ parser/validator on every boot.
 | Component | Version / commit | Source |
 |---|---|---|
 | arm-none-eabi-gcc | 13.2.1 (Ubuntu `gcc-arm-none-eabi` 15:13.2.rel1-2) | apt |
-| libDaisy | `d74d16d4` (v9.0.0-13) — first line with Seed3/TAC5242 support | github.com/electro-smith/libDaisy |
-| DaisySP | `2c72eaf9` (V1.0.0-30) | github.com/electro-smith/DaisySP |
-| DaisySP-LGPL | `c89d380c` (holds ReverbSc) | github.com/Electro-smith/DaisySP-LGPL |
+| libDaisy | `d74d16d4` (v9.0.0-13 = upstream master 2026-12-14) — v9.0.0 added Seed3 detection (PH6 strap) and 192 kHz; the Seed3 codec is driven through the same reset-pin path as the Seed rev4 (no I2C driver in libDaisy, none needed) — verified: `board: Seed3`, audio alive | github.com/daisyaudio/libDaisy (org renamed from electro-smith; old URLs redirect) |
+| DaisySP | `2c72eaf9` (V1.0.0-30) | github.com/daisyaudio/DaisySP |
+| DaisySP-LGPL | `c89d380c` (holds ReverbSc) | github.com/daisyaudio/DaisySP-LGPL |
 | arduino-cli | 1.6.1 | GitHub release tarball |
 | esp32 Arduino core | 3.3.13 (ESP32-C3 tool subset only) | GitHub release assets |
-| NimBLE-Arduino | 2.3.6 | GitHub release tarball (vendored into `esp32c3/lib/`, gitignored) |
+| NimBLE-Arduino | **2.6.1** (was 2.3.6 — crashes at init on arduino-esp32 ≥ 3.3.7; 2.3.8 is the minimum) | GitHub release tarball (vendored into `esp32c3/lib/`, gitignored; `build-esp32.sh` replaces a wrong version) |
 
 Network workarounds (documented, not fought): `espressif.github.io`, `downloads.arduino.cc`
 and `www.github.com` are blocked in the sandbox. The identical `package_esp32_index.json`
@@ -81,6 +102,7 @@ Generated artefacts (regenerated by `tools/test-host.sh`, never hand-edited):
 listed here with a one-liner.
 
 **Firmware changelog:**
+- 2026-12-31 (first hardware night) — **Seed3: `btpedal.bin` runs** (bootloader v6.4 via flash.daisy.audio, app via `dfu-util -a 0 -s 0x90040000:leave`; web programmer refuses BOOT_SRAM images). Boot order in `main.cpp` changed so a failure is never silent: raw-register LED on first, USB log before the first SAI call, one line per init step, 1 Hz heartbeat when running. **Bring-up ladder** added (`make LADDER=0..3` → `ladder0-rawled` 1,740 B bare-register LED, `ladder1-led` 68,024 B `hw.Init()`+blink, `ladder2-usblog` 88,516 B one log line per step 500 ms apart, `ladder3-audio` 88,292 B = the new `btpedal-blink.bin`: LED lit before `StartAudio`, log, callback counter); `src/blink_main.cpp` replaced by `src/ladder/*.cpp` + `src/raw_led.h` + `src/boot_probe.h`. Root cause of the old blink's dark LED is **still open** — by inspection libDaisy's Seed3 support is fine (v9.0.0 detects PH6, codec via reset pin, the bootloader proves cold `Init()` works, the main firmware proves `StartAudio` works warm); the ladder bisects cold-boot vs warm. **BOOT_QSPI evaluated and rejected**: libDaisy refuses QSPI writes while executing from QSPI → no persistence (detail in chunk 5). **ESP32-C3: crash-loop root-caused and fixed.** Serial capture: `Instruction access fault`, `MEPC 0x0`, `RA 0x420385d0` = `r_lld_env_init` ← `btdm_controller_init` ← `esp_bt_controller_init` ← `NimBLEDevice::init` (symbolised against the ELF `a65ddef04…`). arduino-esp32 ≥ 3.3.7 frees the BLE controller memory in `initArduino()` unless a library declares BLE use (`bleInUse()` / `esp32-hal-alloc-ble-mem.h`); NimBLE-Arduino 2.3.6 predates that and never did → the controller initialises into freed memory and calls a null pointer. NimBLE-Arduino 2.3.8 (2026-03-02) is the fix ("Crash on init with esp32 devices with Arduino core 3.3.7 and later"); vendored **2.6.1** (2026-12-20), `build-esp32.sh` now replaces a wrong vendored version and builds `--clean` (arduino-cli's cache trusted stale 2.3.6 objects on this mount). Sketch: USB-CDC console (never UART0) with a boot banner (core/NimBLE/IDF versions, chip rev, flash size, name `BTPedal-xxxx`, address, advertising result) and a 5 s status line (adv/connected, RSSI, MTU, line counters, free heap); `g_server->start()` replaces the deprecated `svc->start()`; scan response enabled *before* `setName` so the 128-bit NUS UUID sits in the 31-byte advertisement and the name in the scan response; `adv->start()` result checked and printed. `BridgeCore` gained passive counters (`GetStats()`, `Rssi()`, `Mtu()`; +1 host test case, 5/5 pass). Bisect image `bash tools/build-esp32.sh example` → `build-example/NimBLE_Server.ino.merged.bin`. Also fixed while there: `Link.setRxBufferSize()` was called *after* `begin()` (a no-op on core 3.x, leaving the default 256 B UART RX buffer) — now 4 KB set before `begin()`; console TX timeout 0 so a paused terminal can never stall the bridge. New images: bridge app 606,096 B (`btpedal_bridge.ino.bin`), ELF SHA-256 `6894eb4a…`, merged `8db9701c…`. Docs: HARDWARE-BRINGUP.md step 0 rewritten from the real run (+ ladder table), `prebuilt/FLASH-FROM-MAC.md` rewritten (flash.daisy.audio, hold-BOOT-to-wait, dfu-util line, factory-demo note, ESP console), TEST-WITH-NRF-CONNECT.md (esptool-js path, console banner, port-drops-on-reset, crash signature), README programmer paragraph, fetch-libs.sh URLs → daisyaudio org. `vectors.json`/`primitives.json` untouched (SHA-256 identical). Not done: nothing on this round ran on hardware yet — Ben's re-flash decides.
 - 2026-12-30 (Ben's real-screen finding) — OLED knob labels no longer clip: every `Param` now carries an OLED-only `short_name` (≤ 7 chars) derived in firmware from the protocol name — a dictionary of usual abbreviations (Feedback → Fdbk, PreDelay → PreDly, Resonance → Reso, Threshold → Thresh, Attack → Atk, Release → Rel, …) with a vowel-dropping fallback for anything else (`ShortDisplayName()` in `param.cpp`, tested). Applies to built-ins and graph-defined params alike; EFFECT_GRAPH.md defines no optional short-name field, so nothing was added to the JSON. **No protocol change**: `PRM`/`EV MAP` and `vectors.json`/`primitives.json` byte-identical (SHA-256 checked). OLED renders regenerated (`seed3/tests/out/`: "2A Fdbk", "4B Size"). The virtual-pedal test harness got wider quiescence windows (it had one timing failure right after a clean build on the 2-core sandbox; 4/4 passes since). `seed3/build` refreshed (clean build): `btpedal.bin` 163,472 B, `btpedal-blink.bin` 72,984 B; ESP32 600,640 B.
 - 2026-12-30 — chunk 9, virtual pedal (`seed3/virtual/`, see its README for the transport contract). Core seams, all zero-cost on target: `core/controls_logic.h/.cpp` (footswitch/encoder/expression gesture logic moved out of `src/hw_controls.cpp`, which now only debounces and reads the ADC; identical behaviour), `Ui::Reset()`, `Ui::OpenList()` (encoder long-push now opens the list with the cursor on the loaded effect, like the short push). **Real issue found and fixed on target:** after a Seed3 reset while the phone stays connected, the Seed3 did not know the phone was there (no `EV KNOB`) until the next reconnect; the ESP32 bridge now repeats `EV LINK 1` every 2 s while connected (`BridgeCore::Tick`, idempotent on the Seed3; bridge test added). `tools/fetch-libs.sh` skips the ARM builds when no ARM compiler is present (host-only setups). `render_graph` and the virtual pedal share `seed3/demo/wav_io.h`. No protocol change: `vectors.json`/`primitives.json` byte-identical after regeneration (SHA-256 checked). Seed3 image 162,692 B; ESP32 bridge 600,640 B.
 - 2026-12-28 22:46 — knob-map editor removed from the OLED per Ben; map is app-configured. No protocol change: `vectors.json`/`primitives.json` are byte-identical after regeneration. Host suites re-run: 38 cases / 3,179 assertions pass (one assertion fewer: the editor test).
@@ -92,7 +114,7 @@ Engine facts:
 - Per engine instance: pools of 5 delay lines (2.0 s), 10 moddelay lines (70 ms), 2 ReverbSc + predelay; sized from `budget / cost`, so any graph that passes the cost check always compiles. Two instances per slot (active + staging) × two slots = 11.6 MB, all in SDRAM on target (`BTP_BIG_BSS`, POD-only section).
 - Slot switch: the main thread compiles into the staging instance and publishes `pending_swap` with a release-store; the audio thread acquire-loads it, fades the slot to dry over 5 ms, swaps the active index, fades back in. The same atomics make the host library correct under a real second thread (Apple Silicon); parameter floats remain relaxed word-sized writes read once per block (documented in `pedal.h`). ON/OFF and global bypass use the same 5 ms ramps. Test: max sample-to-sample step across an Overdrive→Reverb swap on a 0.5 FS tone < 0.12 (the tone's own slew is 0.05). A slot that is off keeps running its graph (constant CPU, warm buffers); no trails in v1.
 - Control ports carry one value per 1 ms block; receivers ramp across the block (gain, mix2, moddelay) or slew (delay time 50 ms, filter coefficients per block).
-- Costs (budget 100): reverb 45, delay 20, moddelay 10, shaper 6, filter 4, tone 3, gain/mix2/env/bitcrush 2, lfo/dcblock 1. Built-ins: Delay 22, Tremolo 3, Reverb 47, Overdrive 16, Chorus 13; WobbleVerb 58. Cost ≈ Cortex-M7 cycles/sample ÷ 10, host-estimated; **to be calibrated on hardware** from the CPU-load readout (Settings page / USB log).
+- Costs (budget 100): reverb 45, delay 20, moddelay 10, shaper 6, filter 4, tone 3, gain/mix2/env/bitcrush 2, lfo/dcblock 1. Built-ins: Delay 22, Tremolo 3, Reverb 47, Overdrive 16, Chorus 13; WobbleVerb 58. Cost ≈ Cortex-M7 cycles/sample ÷ 10, host-estimated; **first calibration point 2026-12-31:** Delay alone measures `cpu avg 4%` at 400 MHz incl. fixed overhead (≈ 330 cycles/sample vs 220 predicted), so budget 100 ≈ 12–18 % CPU per slot — conservative, unchanged (see "First hardware data points").
 - `pitch` is deferred and not advertised by `PRIMS`.
 - Catalogue extensions over EFFECT_GRAPH.md (in primitives.json): `lfo.depth/offset`, `delay.mod_depth_ms`, `filter.mod_oct`; the shaper includes a 3 Hz DC blocker; exposed params may carry a `values` list (enum display). Shaper is 2× oversampled (4th-order Butterworth both ways).
 - Default knob map (pure function, re-applied on every `FX`): one slot loaded → knobs 1..4 = its params 0..3; both loaded → knobs 1..3 = A params 0..2, knob 4 = B param 0; missing params stay `-`.
@@ -173,9 +195,22 @@ bootloader's app image at 0x40000). `main.cpp`: 48 kHz / 48-sample blocks, FPU f
 mono in → both outputs, polarity negated, 1 kHz control tick, OLED at ≤ 20 fps only when the
 frame changed, one DIAG line per second over USB serial (`BTP_DEBUG_LOG`): input peak dBFS + clip flag, raw ADC ×6, CPU load, state.
 
-Flash: the image (161 KB) exceeds the 128 KB internal flash, so the default build is
+Flash: the image (164 KB) exceeds the 128 KB internal flash, so the default build is
 `APP_TYPE=BOOT_SRAM` (Daisy bootloader, image in QSPI, runs from SRAM). Procedure in
-README §4; `make program-boot` once, then `make program-dfu`.
+README §4 and `prebuilt/FLASH-FROM-MAC.md`; bootloader once (web programmer or `make
+program-boot`), then `make program-dfu` / the `dfu-util` line. **Why not `BOOT_QSPI`** (the
+shape the web programmer would accept): libDaisy's `QSPIHandle` refuses every erase/write
+while the program executes from QSPI (`CheckProgramMemory()` → `E_INVALID_MODE`, guarding
+`WritePage`, `EraseSector`, `EraseBlock64K`, `WriteEnable`), so a QSPI-resident build would
+silently lose settings persistence and the 16-record custom-graph store — `UPLOAD`/`COMMIT`
+would work until the next power cycle. Execution from QSPI is also slower (libDaisy's own
+words: "a fair bit slower"). Not shipped; the one extra `brew install dfu-util` is the price.
+
+Boot sequence since 2026-12-31 (`main.cpp`): the Seed's user LED is driven high with bare
+registers as the first instruction of `main()`, `hw.StartLog(false)` comes right after
+`hw.Init()` (before any SAI call), each init step logs a line (`btpedal <ver> | board: … |
+running from: …`, `sai config`, `audio start`, `audio running`), and once running the LED is
+a 1 Hz heartbeat. LED steady = stuck in init and the log names the step; dark = not booting.
 
 ## Chunk 6 — ESP32-C3 bridge (`esp32c3/`)
 
@@ -216,7 +251,7 @@ All five requests were cheap and are done:
    libDaisy's `CpuLoadMeter`, and the USB serial log prints `cpu avg N% max N%` every 2 s.
    Not added to `STATE?` (it would change a wire format the app already builds against); a
    `CPU?` debug query can be added later if wanted. Expected load with Delay + Reverb loaded:
-   well under 50 % at 480 MHz; the figure measured on hardware recalibrates the cost table.
+   well under 50 % (measured 2026-12-31: Delay alone 4 % at the libDaisy default 400 MHz; see "First hardware data points").
 
 ## Assumptions (running list)
 
@@ -228,7 +263,7 @@ All five requests were cheap and are done:
 6. A slot that is off keeps running (constant CPU); no trails on bypass/off in v1.
 7. Expression is display-only (`KNOBS?` 5th value); a TS momentary plug acts as tap tempo. The PINMAP "EXP jack mode" menu setting is not implemented yet (auto-detect only).
 8. Tuner is a placeholder screen; no pitch detection in v1.
-9. Cost table is host-estimated; the budget of 100 is conservative on purpose.
+9. Cost table is host-estimated; the budget of 100 is conservative on purpose (confirmed by the first CPU measurement: ≈ 12–18 % per slot).
 10. The hold gesture on the right switch (BYPASS_TAP) also registers the press as a tap; a single tap never changes the tempo so this is harmless unless tapped within the previous 2 s.
 
 ## Open questions for the electrical agent

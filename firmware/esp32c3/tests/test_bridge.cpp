@@ -151,3 +151,23 @@ TEST_CASE("EV LINK 1 is repeated every 2 s while connected (Seed3 reboot safety)
     core.Tick(9000);
     CHECK(io.uart.empty()); // nothing while disconnected
 }
+
+TEST_CASE("status counters count whole lines and notification chunks, never change behaviour")
+{
+    FakeIo     io;
+    BridgeCore core;
+    core.Init(&io, "0.1.0");
+    CHECK(core.GetStats().lines_from_phone == 0);
+    core.SetConnected(true, -50, 0);
+    core.SetMtu(23); // 20-byte chunks
+    const std::string req = "FX A 3\nESP?\n";
+    core.FeedBle(reinterpret_cast<const uint8_t*>(req.data()), req.size());
+    CHECK(core.GetStats().lines_from_phone == 2);
+    CHECK(io.uart.find("FX A 3\n") != std::string::npos);
+    const std::string rep = "OK\nPRM 1 3 Size % 0 1000 700\n"; // 27-char line -> 2 chunks
+    core.FeedUart(reinterpret_cast<const uint8_t*>(rep.data()), rep.size());
+    CHECK(core.GetStats().lines_from_pedal == 2);
+    CHECK(core.GetStats().notifications == 1 /*ESP reply*/ + 1 /*OK*/ + 2 /*PRM*/);
+    CHECK(core.Rssi() == -50);
+    CHECK(core.Mtu() == 23);
+}

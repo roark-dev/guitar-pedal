@@ -5,9 +5,17 @@ You need: the ESP32-C3 Super Mini on USB, a jumper wire, and the free
 
 ## 1. Flash
 
+**No toolchain (the Mac):** Chrome → https://espressif.github.io/esptool-js/ → *Connect*
+(pick the "USB JTAG/serial debug unit" port; if it is not offered, hold **BOOT**, tap
+**RESET**, release BOOT, retry) → Flash Address **`0`** → file
+`firmware/prebuilt/esp32c3_bridge_merged.bin` (a full 4 MB image: bootloader + partition
+table + app) → *Program*. Expect "Wrote 4194304 bytes … Flash md5 verified". Then tap RESET.
+
+**From a source tree:**
+
 ```sh
 cd firmware
-bash tools/build-esp32.sh                     # -> esp32c3/build/btpedal_bridge.ino.bin
+bash tools/build-esp32.sh                     # -> esp32c3/build/btpedal_bridge.ino{.bin,.merged.bin}
 arduino-cli upload --fqbn esp32:esp32:esp32c3:CDCOnBoot=cdc -p /dev/cu.usbmodem* \
     --input-dir esp32c3/build esp32c3/btpedal_bridge
 ```
@@ -15,6 +23,66 @@ arduino-cli upload --fqbn esp32:esp32:esp32c3:CDCOnBoot=cdc -p /dev/cu.usbmodem*
 If the board is not found: hold **BOOT**, tap **RESET**, release BOOT, run the
 upload again. After flashing, tap RESET. The blue LED on the board stays **off**
 (nothing connected yet).
+
+### 1a. The USB console — read this before scanning
+
+The Super Mini's USB-C is the C3's own USB-serial port ("USB JTAG/serial debug unit").
+Open it at any baud (115200 is fine) with the Chrome serial terminal
+(https://googlechromelabs.github.io/serial-terminal/), Arduino IDE's monitor or
+`screen /dev/cu.usbmodem* 115200`. **The port disappears at every RESET** (the USB
+device itself restarts) — after a reset, reconnect the terminal; do not press RESET
+again to "wake it up", you would only restart the cycle. The first lines are printed
+~0.5 s after reset, so with the terminal reconnected a little late you still get the
+5-second status lines.
+
+What a healthy bridge prints:
+
+```
+btpedal bridge 0.1.0 | arduino-esp32 3.3.13 | NimBLE-Arduino 2.6.1 | ESP-IDF v5.5.6-436-ga45de8ccca1 | ESP32-C3 rev 4, 4096 KB flash
+name BTPedal-431A | address 38:44:be:46:43:1a | advertising
+[5 s] advertising | rssi 0 | mtu 23 | lines phone->pedal 0, pedal->phone 0, notifications 0 | heap 2xxxxx free
+[10 s] advertising | ...
+connected: 5c:xx:xx:xx:xx:xx        <- nRF Connect tapped Connect
+mtu 128                              <- or whatever the phone negotiated
+[15 s] connected | rssi -48 | mtu 128 | lines phone->pedal 2, pedal->phone 2, notifications 3 | heap ...
+disconnected (reason 531), advertising restarted
+```
+
+The advertised name is **`BTPedal-` + the last four hex digits of the Bluetooth address**
+(the address the banner prints, which is the Wi-Fi MAC + 2: MAC `…:43:18` → BLE
+`…:43:1a` → `BTPedal-431A`). The banner tells you the exact string to look for.
+
+`IDLE (not advertising!)` in a status line, or `advertising FAILED` in the banner, means
+NimBLE refused to start advertising — copy the lines and report; the phone cannot see the
+board in that state.
+
+### 1b. Crash-loop signature (fixed 2026-12-31; here so nobody chases it again)
+
+If the console repeats this every ~1 s the image was built with a NimBLE-Arduino older than
+2.3.8 on arduino-esp32 3.3.7 or newer:
+
+```
+btdm: bss start 0x3fcdf0a8, len 40
+btdm: data start 0x3fcdf09c, data start rom 0x400591fc, len 12
+MAGIC fadebead VERSION 0001000b
+MAGIC fadebead VERSION 00010001
+Guru Meditation Error: Core  0 panic'ed (Instruction access fault). Exception was unhandled.
+MEPC    : 0x00000000  RA      : 0x420385d0 ...   MCAUSE  : 0x00000001  MTVAL   : 0x00000000
+```
+
+(`RA` symbolises to `r_lld_env_init` ← `btdm_controller_init` ← `esp_bt_controller_init`
+← `NimBLEDevice::init`.) Cause: since core 3.3.7 `initArduino()` frees the BLE controller's
+memory before `setup()` unless a library declares it uses BLE (`bleInUse()` /
+`esp32-hal-alloc-ble-mem.h`); NimBLE-Arduino ≤ 2.3.7 never did, so the controller
+initialises into freed memory and calls through a null pointer. Our first image had
+NimBLE-Arduino 2.3.6 + core 3.3.13 and did exactly this on Ben's board. `tools/build-esp32.sh`
+now vendors NimBLE-Arduino 2.6.1 (replacing an older copy in `esp32c3/lib/` automatically)
+and builds with `--clean`. Bisect image: `bash tools/build-esp32.sh example` →
+`esp32c3/build-example/NimBLE_Server.ino.merged.bin` (`prebuilt/esp32c3_nimble_example_merged.bin`),
+the library's own server example with the same core, library and board flags: flash it at 0,
+it prints "Advertising Started" and shows up as **`NimBLE-Server`**. If that crashes
+identically the toolchain/library pair is wrong; if it runs and the bridge does not, the bug
+is in our sketch.
 
 ## 2. Loopback jumper
 
@@ -55,9 +123,12 @@ within a second.
 
 ## 5. If something is off
 
-- **No `BTPedal-xxxx` in the scan**: the sketch did not start. Open a serial
-  monitor on the USB port at 115200 and press RESET; a crash prints a
-  backtrace. Make sure you flashed with `CDCOnBoot=cdc` (the build script does).
+- **No `BTPedal-xxxx` in the scan**: open the USB console (1a). No banner and no
+  status lines → the sketch did not start (a crash prints a register dump and
+  "Rebooting…", see 1b); banner with `advertising` but nothing in nRF Connect →
+  check the phone's Bluetooth is on and the scanner's filter (the name is in the
+  scan response; iOS lists it by name, some Android scanners need "show unnamed"
+  off). Make sure you flashed with `CDCOnBoot=cdc` (the build script does).
 - **Connects, but nothing comes back, not even `EV LINK 1`**: the jumper is
   not between GPIO4 and GPIO5 (on the Super Mini they are labelled `4` and `5`
   on the same side as `GND`), or notifications are not subscribed.

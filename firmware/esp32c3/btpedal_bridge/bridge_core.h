@@ -51,6 +51,17 @@ class BridgeCore
     void SetMtu(size_t mtu) { mtu_ = mtu < 23 ? 23 : mtu; }
     void SetRssi(int rssi) { rssi_ = rssi; }
     bool Connected() const { return connected_; }
+    int  Rssi() const { return rssi_; }
+    size_t Mtu() const { return mtu_; }
+
+    // Passive counters for the sketch's status line (never affect behaviour).
+    struct Stats
+    {
+        uint32_t lines_from_phone = 0; // complete lines received over BLE
+        uint32_t lines_from_pedal = 0; // complete lines received over UART
+        uint32_t notifications    = 0; // BLE notifications sent (chunks)
+    };
+    const Stats& GetStats() const { return stats_; }
 
     void SetConnected(bool on, int rssi = 0, uint32_t now_ms = 0)
     {
@@ -89,6 +100,7 @@ class BridgeCore
             ble_.buf[ble_.len++] = b;
             if(b == '\n')
             {
+                stats_.lines_from_phone++;
                 if(IsEspQuery(ble_.buf, ble_.len))
                     AnswerEsp();
                 else
@@ -120,6 +132,7 @@ class BridgeCore
             uart_.buf[uart_.len++] = b;
             if(b == '\n')
             {
+                stats_.lines_from_pedal++;
                 if(uart_.len >= 4 && std::memcmp(uart_.buf, "VER ", 4) == 0)
                     SendAugmentedVersion();
                 else
@@ -221,6 +234,7 @@ class BridgeCore
         for(size_t off = 0; off < len; off += chunk)
         {
             const size_t n = len - off < chunk ? len - off : chunk;
+            stats_.notifications++;
             io_->BleTx(data + off, n);
         }
     }
@@ -233,6 +247,7 @@ class BridgeCore
     int      rssi_         = 0;
     size_t   mtu_          = kDefaultMtu;
     uint32_t last_link_ms_ = 0;
+    Stats    stats_{};
 };
 
 } // namespace btp

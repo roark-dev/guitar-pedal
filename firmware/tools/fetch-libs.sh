@@ -3,8 +3,10 @@
 # ReverbSc) at pinned commits into firmware/seed3/lib/, then build both static
 # libraries. Idempotent: re-running checks out the pinned commit again.
 #
-# Pinned commits (2026-12-28):
-#   libDaisy  v9.0.0-13-gd74d16d4  — first release line with Seed3 (TAC5242) support
+# Pinned commits (2026-12-28; still upstream master on 2026-12-31):
+#   libDaisy  v9.0.0-13-gd74d16d4  — v9.0.0 is the first release that detects the
+#             Seed3 (PH6 strap) and drives its codec; verified on Ben's Seed3.
+#   (the GitHub org moved from electro-smith to daisyaudio; old URLs redirect)
 #   DaisySP   V1.0.0-30-g2c72eaf
 #   DaisySP-LGPL c89d380           — ReverbSc lives here since DaisySP 1.0
 #
@@ -31,15 +33,15 @@ clone_at() { # url dir commit
   git -C "$dir" checkout --quiet "$commit"
 }
 
-clone_at https://github.com/electro-smith/libDaisy.git "$LIB/libDaisy" "$LIBDAISY_COMMIT"
+clone_at https://github.com/daisyaudio/libDaisy.git "$LIB/libDaisy" "$LIBDAISY_COMMIT"
 # Only the submodules the firmware build needs (skips googletest and CMSIS-DSP).
 git -C "$LIB/libDaisy" submodule update --init --depth 1 \
   Drivers/CMSIS_5 Drivers/CMSIS-Device/ST/STM32H7xx \
   Drivers/STM32H7xx_HAL_Driver Middlewares/ST/STM32_USB_Device_Library
 
-clone_at https://github.com/electro-smith/DaisySP.git "$LIB/DaisySP" "$DAISYSP_COMMIT"
-git -C "$LIB/DaisySP" config submodule.DaisySP-LGPL.url https://github.com/Electro-smith/DaisySP-LGPL
-clone_at https://github.com/Electro-smith/DaisySP-LGPL.git "$LIB/DaisySP/DaisySP-LGPL" "$DAISYSP_LGPL_COMMIT"
+clone_at https://github.com/daisyaudio/DaisySP.git "$LIB/DaisySP" "$DAISYSP_COMMIT"
+git -C "$LIB/DaisySP" config submodule.DaisySP-LGPL.url https://github.com/daisyaudio/DaisySP-LGPL
+clone_at https://github.com/daisyaudio/DaisySP-LGPL.git "$LIB/DaisySP/DaisySP-LGPL" "$DAISYSP_LGPL_COMMIT"
 
 JOBS="$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 2)"
 if command -v arm-none-eabi-gcc >/dev/null 2>&1; then

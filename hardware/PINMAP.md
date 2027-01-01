@@ -138,4 +138,5 @@ possible; the ladder exists so a plain guitar cable plus a two-button box also w
   - OLED powered from 3V3D (pin 38); ESP32 from the 7805 5 V rail (POWER.md).
   - LED resistor values stated (red 680 Ω, blue 220 Ω — both on the shopping delta; sized for equal ≈2 mA because either LED may show a slot state).
   - TRS jack doubles as a two-button external footswitch input: detection table + recommended box wiring added.
+- **v1.1 (2026-12-31)** — **J7 rear USB-C port** (Ben's decision): a flanged panel-mount USB-C extension (female on the wall → male plug into the Seed3's own USB-C) for closed-box firmware updates. No pin change: it is the Seed3's USB, nothing else. The Seed3 header has no 5 V pin, so a laptop on J7 cannot reach the pedal's rails; USB + 9 V together is the vendor-approved case. Expect ground-loop hum while a laptop is attached (POWER.md).
 - **v0** — initial draft from the planning agent.

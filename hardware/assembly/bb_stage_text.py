@@ -60,7 +60,8 @@ PLAY_TEST_INTRO = (
     "**leads of 15 cm or less** to the breadboard. **Expect more hum and hiss than the finished pedal**: the breadboard has no metal box around it, "
     "the jumpers and the jack wires are unshielded antennas, and the ground is a chain of rail jumpers instead of a solid plane — the perfboard in the "
     "enclosure fixes all three. A steady low hum that drops when you touch the guitar strings is normal here; a loud buzz that changes when you move "
-    "the jack leads means a sleeve wire is off.")
+    "the jack leads means a sleeve wire is off. **Laptop plugged in while you play = extra hum**: its USB ground meets the pedal's audio ground "
+    "(and the amp's mains earth) — a ground loop, not a fault. Flash, then unplug the USB before judging the sound.")
 
 # (what to do, what you should hear/see, if not -> where to look)
 PLAY_TEST_ROWS = [

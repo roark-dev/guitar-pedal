@@ -12,6 +12,7 @@ Inventory = the parts list in the brief. Quantities below are **for the full ste
 | 220R (resistor 1/4 W) | 1 | 0 | **1** | R19 blue LED series | ≈2.0 mA; blue LEDs need the lower value because Vf ≈ 2.75 V. 1 kΩ on hand gives 0.45 mA (visible but dim). 150–330 Ω fine. |
 | B10K (Pot) | 4 | 3 | **1** | RV4 knob 4 | Ben decided on four knobs; the brief lists three. Alpha 16 mm B10K, same as the others. |
 | 100u/25V (electrolytic) | 5 | 4 | **1** | C1, C4, C6, C15, C26 | Design uses 5, brief lists 4. Alternative without buying: make C26 a 47 µF **and** drop C12 (bias PSRR at 100 Hz goes from −63 to −56 dB — still fine). |
+| USB-C panel-mount extension, female flange → male plug, 0.2–0.3 m (J7) | 1 | 0 | **1** | rear-port firmware updates with the box closed | Amazon ≈ $5–9 ("USB C panel mount extension cable female to male 0.3 m with screws"), SparkFun CAB-15455 ($15) or Adafruit 4218 (round, $10). USB 2.0 is enough; flange with 2 × M3 on 18 mm centres; screws usually included. |
 
 ## Zero spares — buy a few extra (cheap insurance for a first build)
 

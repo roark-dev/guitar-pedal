@@ -10,7 +10,7 @@ Owner: electrical agent. Workspace: `hardware/`. Last update: 2026-12-30 — all
 | `POWER.md` | topology, budget (300 mA typ / 638 mA worst at 9 V), 7805 thermal, OLED on 3V3D, reverse polarity, ferrites, decoupling table, test criteria |
 | `ANALOG.md` + `spice/` | TL072 input buffer / output buffer / bias PSRR / pass-through simulated in ngspice; plots in `spice/out/` |
 | `schematic/` | KiCad 8 project, `btpedal.pdf`, `svg/btpedal.svg`, ERC 0/0, netlist XML; generated from `tools/btpedal_netlist.py` |
-| `BOM.csv`, `SHOPPING-DELTA.md` | one row per part; what Ben must buy vs the on-hand list |
+| `BOM.csv`, `SHOPPING-DELTA.md` | one row per part (+ J7 rear USB-C extension, a non-schematic panel item); what Ben must buy vs the on-hand list |
 | `BREADBOARD.md` | staged build A–H with expected readings, tolerances, "if X check Y" |
 | `PERFBOARD.md` | 30 × 24 placement on the 70 × 90 board, zones, ground strategy, hole tables, soldering order |
 | **`ASSEMBLY.md`** | the 235-step illustrated guide (Parts 0–4) that the orchestrator lifts into Ben's plan; pictures in `assembly/img/` (SVG + PNG); 47 probe-placement pictures under the checkpoint tables; play test after Checkpoint H |
@@ -116,3 +116,10 @@ The relay said "4 mm"; the enclosure agent clarified that the "4 walls" in PRINT
 4. **"9 V current" rows** (B16, D27) assumed a specific method for the diagram: meter in series at the DC jack — red probe on the red (sleeve) wire end, black probe in A col 2 with the wire lifted. The text only said "9 V current".
 5. **ESP32-C3 Super Mini pin order** is an assumption (clones differ); the step says to check the silkscreen first.
 6. The white jumper/lead is drawn light grey on the cream board — low contrast in both the pictures and the viewer; cosmetic.
+
+## Changelog 2026-12-31 — J7 rear USB-C port (Ben approved; enclosure agent cutting the hole)
+
+- **J7 spec chosen:** flanged panel-mount USB-C extension, female socket on a **2-screw flange with 18 mm hole centres / Ø3 mm holes**, 20–30 cm pigtail to a **male USB-C plug**, USB 2.0 (480 Mbit, data + VBUS) is all the Seed3's DFU/CDC needs. References: SparkFun CAB-15455 (15 cm, M3 × 10 screws supplied, $15), Amazon "USB C panel mount extension cable female to male 0.3 m with screws" (≈ $5–9, same 18 mm flange), Adafruit 4218 is the *round* nut-mounted variant (Ø21.5 mm hole, $10) if the enclosure agent prefers a round hole. Screws: 2 × **M3 × 8–10** pan-head (supplied) — countersunk M3 or M2.5 self-tappers only if the enclosure agent's flange recess/pilots call for it; BOM note says to align with `enclosure/DIMENSIONS.md`. Added to `BOM.csv` (J7, Category Cable, panel part, not on the schematic) and to SHOPPING-DELTA "must buy" (Amazon ≈ $5).
+- **Electrical:** the Seed3 header has **no 5 V pin** (36/37 = USB HS data, unused), so a laptop on J7 can only feed the Seed3's own VBUS; USB + VIN together is Electrosmith's rated case. D3 is unaffected — it guards the *ESP32's* USB socket against back-feeding the 7805 rail, a different path. Worst-case path and the ground-loop expectation written in POWER.md (decisions table + grounding paragraph), PINMAP.md v1.1 changelog, and the play-test intro (ASSEMBLY.md + viewer): hum with a laptop attached is a ground loop, unplug after flashing.
+- **ASSEMBLY.md:** Part 3 gets two steps (mount the flange with two screws; pigtail to the Seed3 with a gentle loop + one zip tie on a standoff) and a J7 row in the panel-parts table; Part 4 gets the closed-box check (serial DIAG lines through the rear port; Settings → Update firmware (USB) enumerates `0483:df11`). Now 238 steps; **Part 1 numbering (7–207) unchanged**, viewer rebuilt and still passes its ASSEMBLY.md cross-check.
+- Open for the enclosure agent: hole position/cut-out and screw type in DIMENSIONS.md (BOM/ASSEMBLY say "per DIMENSIONS.md"); pigtail length 20–30 cm assumes the port is on the rear or left wall within ~20 cm of the Seed3's USB-C at the left wall.

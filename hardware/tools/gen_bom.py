@@ -76,6 +76,16 @@ for ref in sorted(C, key=refkey):
     rows.append(dict(Ref=ref, Value=c["value"], Category=cat[0], Description=c["desc"], Symbol=c["lib"], Footprint=c["fp"],
                      Panel="yes" if c["panel"] else "", Group=c["group"], Optional="yes" if c["group"] == "analog_r" else "",
                      OnHandType="yes" if cat in INV else "no", Notes=c["note"]))
+# ---- mechanical / cable items that are not on the schematic ---------------------
+J7_DESC = ("USB-C panel-mount extension for closed-box firmware updates: female USB-C on a 2-screw flange "
+           "(18 mm hole centres, 3 mm holes) → 20–30 cm pigtail → male USB-C plug into the Seed3. USB 2.0 is enough.")
+J7_NOTE = ("Flange screws: 2 × M3 (x 8–10 mm pan-head, usually supplied; countersunk if the enclosure agent countersinks the flange — "
+           "align with enclosure/DIMENSIONS.md; M2.5 self-tappers into pilot holes are the alternative). "
+           "Reference parts: SparkFun CAB-15455 (15 cm, 18 mm centres, M3); Amazon \"USB C panel mount extension cable female to male 0.3 m with screws\" ≈ $5–9; "
+           "Adafruit 4218 is the ROUND nut-mounted version (Ø21.5 mm hole) — fine too if the enclosure agent prefers a round hole.")
+MECH = [dict(Ref="J7", Value="USB-C panel-mount extension 0.2–0.3 m", Category="Cable", Description=J7_DESC, Symbol="(not on the schematic: plugs into the Seed3's own USB-C)",
+             Footprint="flange 2 x M3 @ 18 mm", Panel="yes", Group="digital", Optional="", OnHandType="no", Notes=J7_NOTE)]
+rows += MECH
 with open(os.path.join(HW, "BOM.csv"), "w", newline="") as f:
     w = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
     w.writeheader()
@@ -112,6 +122,9 @@ for cat, used_for, why in must:
     if cat == ("Pot", "B10K"):
         need = 4
     lines.append(f"| {cat[1]} ({'resistor 1/4 W' if cat[0]=='R' else 'electrolytic' if cat[0]=='C_el' else cat[0]}) | {need} | {have} | **{max(0, need-have)}** | {used_for} | {why} |")
+lines.append("| USB-C panel-mount extension, female flange → male plug, 0.2–0.3 m (J7) | 1 | 0 | **1** | rear-port firmware updates with the box closed "
+             "| Amazon ≈ $5–9 (\"USB C panel mount extension cable female to male 0.3 m with screws\"), SparkFun CAB-15455 ($15) or Adafruit 4218 (round, $10). USB 2.0 is enough; "
+             "flange with 2 × M3 on 18 mm centres; screws usually included. |")
 
 lines += ["", "## Zero spares — buy a few extra (cheap insurance for a first build)", "",
           "| Part | Qty needed | On hand | Comment |", "|---|---:|---:|---|"]

@@ -28,6 +28,7 @@ Decisions, each with the reason:
 | ESP32-C3 supply | +5 V from 7805 → FB2 → D3 → "5V" pin | The Super Mini's 5V pin is the USB VBUS node; D3 lets the USB cable be plugged in for flashing while the pedal is on 9 V without back-feeding the 5 V rail. Its on-board ME6211 LDO drops 4.7 V → 3.3 V (0.47 W at 335 mA peak, pulses only). |
 | LEDs | GPIO direct, series R, **equal current ≈2 mA** (red 680 Ω, blue 220 Ω) | Electrosmith's pedal kit drives its red LED with 1 kΩ and the RGB LED with 2 kΩ straight from GPIO, so direct drive is vendor practice. Equal current because firmware may assign either LED to a slot state. STM32H750 (DS12556) absolute max is ±20 mA per I/O, so 2 mA is a 10× margin. Currents: red (3.2 − 1.9)/680 = 1.9 mA; blue (3.2 − 2.75)/220 = 2.0 mA; with the on-hand 1 kΩ: 1.3 mA / 0.45 mA. |
 | 7805 heatsink | **fit it** | Worst case 1.25 W → Tj 106 °C bare, 121 °C in a 40 °C box; 64/79 °C with the heatsink. |
+| Rear USB-C port (J7) for closed-box firmware updates | panel-mount extension straight into the Seed3's own USB-C; **no other connection** | The laptop's 5 V only ever reaches the Seed3's on-board VBUS node: the Seed3 header has **no 5 V pin** (pins 36/37 are USB HS data, unused; 38 = 3V3D, 39 = VIN, 40 = GND), so USB + 9 V together is exactly the case Electrosmith rates as safe (the Seed's on-board power path ORs USB and VIN; nothing can flow from USB back into the 9 V rail or the 7805 rail). D3 is not in this path at all — it covers the other case, the ESP32's own USB socket being plugged while the 7805 rail is up. **Worst-case current path with a laptop on the rear port and 9 V on:** laptop 5 V → Seed3 VBUS → Seed3 regulators → the Seed3's 3V3 loads (pots, bias divider, OLED ≈ 150 mA) and back to the laptop over the USB ground, which is tied to the pedal ground at the Seed3 (AGND = DGND) — the TL072s and the ESP32 keep drawing from 9 V / 7805 untouched. The only new effect is a **ground loop** (laptop earth ↔ amp earth through the pedal): expect hum while the laptop is connected during play; normal — unplug after flashing. |
 
 ## 2. Power budget
 
@@ -153,7 +154,9 @@ for a few more.
 Grounding: one ground. AGND (pin 20) and DGND (pin 40) are both connected to the pedal's ground
 plane; the Seed datasheet (Fig. 1.1) requires AGND tied to DGND. Lay out so that the ESP32's and
 7805's return currents do not flow through the op-amp ground run (PERFBOARD.md). Audio jack
-sleeves connect to the analog end of the ground.
+sleeves connect to the analog end of the ground. A laptop on the rear USB-C port (J7) or on the
+ESP32's socket ties its USB ground to this ground: with the amp plugged in at the same time that is
+a mains ground loop → hum. Harmless; it is a flashing connection, not a playing one.
 
 ## 8. Test criteria (multimeter, stage A/B of BREADBOARD.md)
 
